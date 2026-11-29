@@ -132,6 +132,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * The columns they have hidden in the list tables.
+     *
+     * @return HasMany<UserTableSetting, $this>
+     */
+    public function tableSettings(): HasMany
+    {
+        return $this->hasMany(UserTableSetting::class);
+    }
+
+    /**
      * @return HasMany<Membership, $this>
      */
     public function memberships(): HasMany
