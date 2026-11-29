@@ -46,6 +46,8 @@ tests/Browser/run.sh                     # real-browser tests, run from the host
 
 ## What we expect in a change
 
+The full standard is in [docs/standards.md](docs/standards.md); its "Definition of done" list is in the pull request template. In short:
+
 - **Security first.** Check permissions on the server, never show user input as HTML, and add no inline scripts. Follow the security rules in the README. Data a role may not see is left out of the server's response, not just hidden in the page.
 - **Performance.** Avoid repeated queries in lists, and test new filters against the demo data.
 - **Readable code.** Use clear names and small functions. Comments explain _why_, not _what_.

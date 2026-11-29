@@ -53,7 +53,9 @@ The projects module (PPR) uses the same layout under `Ppr`/`ppr`. Core never use
 
 ## Rules for every change
 
-- **Security must be flawless.** Follow the security rules in the README.
+Every change meets [docs/standards.md](docs/standards.md), the security and code quality standard. Read the sections a change touches before building. Before reporting a change as done, go through its "Definition of done" list and put the result in the summary and the pull request (the template in `.github/PULL_REQUEST_TEMPLATE.md` holds a short form; the full list is in the standard); an item that isn't met is named, with the reason. A rule learned the hard way gets a fix, a test that fails without it, and a line under "Things that are easy to break" below.
+
+- **Security must be flawless.** Follow the security rules in the README and the security standard in `docs/standards.md`: deny by default, leave data out of the response rather than hide it, 404 for what a person may not know exists, ids only in logs.
 - **Performance is a top priority.** Avoid repeated queries in lists, and check new lists and filters against the demo data (about 2,000 suppliers, a project of about 3,000 packages). Long lists draw only the rows on screen (see `PackageTreeTable.vue`). Don't use CSS `:has()` rules such as Tailwind's `has-*` and `group-has-*` on elements that wrap the page: the browser re-checks them after every change, which made scrolling the package list stutter. Turn Xdebug off (`XDEBUG_MODE=off`) when timing pages.
 - **Code explains itself** through clear names and small functions. Comments are for why, not what.
 - **Controllers follow CRUD where it makes sense.** Use only `index`, `create`, `store`, `show`, `edit`, `update` and `destroy`, and leave out the ones a feature doesn't need. An action that doesn't fit CRUD, or a controller that would have only one method, becomes a single-action controller named verb + noun (for example `ArchiveSupplierController`).
