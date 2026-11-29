@@ -2,9 +2,10 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useDebounceFn } from '@vueuse/core';
 import { FileUp, Plus, Search, TriangleAlert } from '@lucide/vue';
-import { reactive, watch } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
 import SupplierImportController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierImportController';
+import { DataTable, DataTableColumnMenu } from '@/components/data-table';
 import Heading from '@/components/Heading.vue';
 import Pagination from '@/components/Pagination.vue';
 import RiskLevelBadge from '@/components/srm/risk/RiskLevelBadge.vue';
@@ -14,7 +15,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import type { Paginated } from '@/types';
+import { useColumnSettings } from '@/composables/useColumnSettings';
+import type { ReloadCallbacks } from '@/composables/useServerSort';
+import { useServerSort } from '@/composables/useServerSort';
+import type { DataTableColumn, Paginated, TableSort } from '@/types';
 import type {
     Category,
     RiskLevel,
@@ -44,12 +48,37 @@ const props = defineProps<{
         certificates_expiring: boolean;
         rating_overdue: boolean;
         contracts_action_soon: boolean;
+        sort: TableSort;
     };
     statuses: SelectOption[];
     riskLevels: SelectOption[];
     categories: Category[];
+    hiddenColumns: string[];
     can: { create: boolean; viewContracts: boolean };
 }>();
+
+const TABLE_KEY = 'srm.suppliers';
+const DEFAULT_SORT: TableSort = { column: 'name', direction: 'asc' };
+
+const columns = computed<DataTableColumn[]>(() => [
+    { key: 'name', label: trans('Name'), sortable: true, hideable: false },
+    { key: 'supplier_number', label: trans('Supplier no.'), sortable: true },
+    { key: 'location', label: trans('Location'), sortable: true },
+    { key: 'categories', label: trans('Categories') },
+    {
+        key: 'latest_rating_score',
+        label: trans('Rating'),
+        sortable: true,
+        class: 'whitespace-nowrap',
+    },
+    { key: 'risk_level', label: trans('Risk') },
+    { key: 'status', label: trans('Status'), sortable: true },
+]);
+
+const { hiddenColumns, toggle: toggleColumn } = useColumnSettings(
+    TABLE_KEY,
+    props.hiddenColumns,
+);
 
 const filters = reactive({
     search: props.filters.search,
@@ -63,10 +92,11 @@ const filters = reactive({
     contractsActionSoon: props.filters.contracts_action_soon,
 });
 
-function applyFilters(): void {
+function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
     router.get(
         SupplierController.index.url(),
         {
+            ...sorting.queryParams(),
             search: filters.search || undefined,
             status: filters.status || undefined,
             risk: filters.risk || undefined,
@@ -82,11 +112,17 @@ function applyFilters(): void {
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            ...callbacks,
         },
     );
 }
 
-watch(() => filters.search, useDebounceFn(applyFilters, 300));
+const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, applyFilters);
+
+watch(
+    () => filters.search,
+    useDebounceFn(() => applyFilters(), 300),
+);
 watch(
     () => [
         filters.status,
@@ -98,7 +134,7 @@ watch(
         filters.ratingOverdue,
         filters.contractsActionSoon,
     ],
-    applyFilters,
+    () => applyFilters(),
 );
 </script>
 
@@ -212,101 +248,72 @@ watch(
                 <Checkbox v-model="filters.archived" />
                 {{ $t('Show archived') }}
             </Label>
+            <div class="ml-auto">
+                <DataTableColumnMenu
+                    :columns="columns"
+                    :sort="sorting.sort.value"
+                    :hidden-columns="hiddenColumns"
+                    @toggle="toggleColumn"
+                />
+            </div>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border">
-            <table class="w-full text-sm">
-                <thead class="bg-muted/50 text-left text-muted-foreground">
-                    <tr>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Name') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Supplier no.') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Location') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Categories') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Rating') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Risk') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Status') }}
-                        </th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y">
-                    <tr
-                        v-for="supplier in suppliers.data"
-                        :key="supplier.id"
-                        class="hover:bg-muted/30"
-                    >
-                        <td class="px-4 py-3 font-medium">
-                            <Link
-                                :href="
-                                    SupplierController.show({
-                                        supplier: supplier.id,
-                                    })
-                                "
-                                class="hover:underline"
-                            >
-                                {{ supplier.name }}
-                            </Link>
-                            <p
-                                v-if="supplier.missing_certificates.length > 0"
-                                class="mt-1 flex items-center gap-1 text-xs font-normal text-red-600 dark:text-red-400"
-                            >
-                                <TriangleAlert class="size-3.5 shrink-0" />
-                                {{
-                                    $t('Missing: :certificates', {
-                                        certificates:
-                                            supplier.missing_certificates.join(
-                                                ', ',
-                                            ),
-                                    })
-                                }}
-                            </p>
-                        </td>
-                        <td class="px-4 py-3 text-muted-foreground">
-                            {{ supplier.supplier_number }}
-                        </td>
-                        <td class="px-4 py-3">
-                            {{
-                                [supplier.city, supplier.country]
-                                    .filter(Boolean)
-                                    .join(', ')
-                            }}
-                        </td>
-                        <td class="px-4 py-3 text-muted-foreground">
-                            {{ supplier.categories.join(', ') }}
-                        </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            {{ supplier.latest_rating_score ?? '—' }}
-                        </td>
-                        <td class="px-4 py-3">
-                            <RiskLevelBadge :level="supplier.risk_level" />
-                        </td>
-                        <td class="px-4 py-3">
-                            <SupplierStatusBadge :status="supplier.status" />
-                        </td>
-                    </tr>
-                    <tr v-if="suppliers.data.length === 0">
-                        <td
-                            colspan="7"
-                            class="px-4 py-10 text-center text-muted-foreground"
-                        >
-                            {{ $t('No suppliers found.') }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <DataTable
+            :columns="columns"
+            :rows="suppliers.data"
+            row-key="id"
+            :label="$t('Suppliers')"
+            :empty-text="$t('No suppliers found.')"
+            :sort="sorting.sort.value"
+            :loading="sorting.loading.value"
+            :hidden-columns="hiddenColumns"
+            @update:sort="sorting.setSort"
+        >
+            <template #cell-name="{ row: supplier }">
+                <Link
+                    :href="SupplierController.show({ supplier: supplier.id })"
+                    class="font-medium hover:underline"
+                >
+                    {{ supplier.name }}
+                </Link>
+                <p
+                    v-if="supplier.missing_certificates.length > 0"
+                    class="mt-1 flex items-center gap-1 text-xs text-red-600 dark:text-red-400"
+                >
+                    <TriangleAlert class="size-3.5 shrink-0" />
+                    {{
+                        $t('Missing: :certificates', {
+                            certificates:
+                                supplier.missing_certificates.join(', '),
+                        })
+                    }}
+                </p>
+            </template>
+            <template #cell-supplier_number="{ row: supplier }">
+                <span class="text-muted-foreground">
+                    {{ supplier.supplier_number }}
+                </span>
+            </template>
+            <template #cell-location="{ row: supplier }">
+                {{
+                    [supplier.city, supplier.country].filter(Boolean).join(', ')
+                }}
+            </template>
+            <template #cell-categories="{ row: supplier }">
+                <span class="text-muted-foreground">
+                    {{ supplier.categories.join(', ') }}
+                </span>
+            </template>
+            <template #cell-latest_rating_score="{ row: supplier }">
+                {{ supplier.latest_rating_score ?? '—' }}
+            </template>
+            <template #cell-risk_level="{ row: supplier }">
+                <RiskLevelBadge :level="supplier.risk_level" />
+            </template>
+            <template #cell-status="{ row: supplier }">
+                <SupplierStatusBadge :status="supplier.status" />
+            </template>
+        </DataTable>
 
         <Pagination :paginator="suppliers" />
     </div>

@@ -193,8 +193,8 @@ class SupplierRiskTest extends TestCase
         });
         $this->get(route('suppliers.index'))->assertOk();
 
-        // 10 for the list, plus 4 to open the company (see SupplierListTest).
-        $this->assertLessThanOrEqual(10 + 4, $queries);
+        // 11 for the list (one of them the person's hidden columns), plus 4 to open the company (see SupplierListTest).
+        $this->assertLessThanOrEqual(11 + 4, $queries);
     }
 
     private function withRating(Supplier $supplier, string $score): Supplier
