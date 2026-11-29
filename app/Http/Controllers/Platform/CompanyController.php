@@ -12,6 +12,7 @@ use App\Http\Requests\Platform\StoreCompanyRequest;
 use App\Http\Requests\Platform\UpdateCompanyRequest;
 use App\Models\Company;
 use App\Models\User;
+use App\Tables\ColumnSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,14 +27,31 @@ class CompanyController extends Controller
 {
     private const int COMPANIES_PER_PAGE = 25;
 
-    public function index(Request $request): Response
+    public const string TABLE_KEY = 'platform.companies';
+
+    /**
+     * The columns the list can be ordered by. The status orders active companies before suspended
+     * ones (a yes/no, so neither end is ever empty); the members column is the count the query
+     * already makes.
+     */
+    private const array SORTABLE_COLUMNS = [
+        'name' => 'companies.name',
+        'slug' => 'companies.slug',
+        'status' => '(companies.suspended_at IS NOT NULL)',
+        'members' => 'active_members_count',
+        'created_at' => 'companies.created_at',
+    ];
+
+    public function index(Request $request, ColumnSettings $columnSettings): Response
     {
         $search = ListFilters::search($request);
+        $sort = ListFilters::sort($request, self::SORTABLE_COLUMNS, 'name');
 
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        $companies = Company::query()
+        // A closure, so that saving a column choice (which asks only for hiddenColumns) doesn't run the list query.
+        $companies = fn () => Company::query()
             ->select(['id', 'name', 'slug', 'suspended_at', 'is_demo', 'created_at'])
             ->withCount([
                 'memberships as active_members_count' => fn (Builder $memberships) => ActiveMembers::only($memberships),
@@ -44,35 +62,34 @@ class CompanyController extends Controller
             ])
             ->with('pendingAdminInvitation:id,memberships.company_id,known_name,known_email')
             ->when($search !== '', fn ($query) => $query->whereAny(['name', 'slug'], 'ilike', Like::containing($search)))
-            ->orderBy('name')
-            ->orderBy('id')
+            ->tap(fn (Builder $query) => $sort->applyTo($query, 'companies.id'))
             ->paginate(self::COMPANIES_PER_PAGE)
-            ->withQueryString();
-
-        $companies->through(fn (Company $company) => [
-            'id' => $company->id,
-            'name' => $company->name,
-            'slug' => $company->slug,
-            'is_suspended' => $company->isSuspended(),
-            'is_demo' => $company->is_demo,
-            'active_members_count' => $company->getAttribute('active_members_count'),
-            'pending_invitations_count' => $company->getAttribute('pending_invitations_count'),
-            'created_at' => $company->created_at?->toDateString(),
-            // Only for a company nobody can run yet: whom the waiting admin invitation went to,
-            // as the platform (or the company) typed it.
-            'first_admin_invitation' => $company->getAttribute('active_admins_count') === 0
-                ? ['name' => $company->pendingAdminInvitation?->known_name, 'email' => $company->pendingAdminInvitation?->known_email]
-                : null,
-            // The members themselves are searched only when the platform admin chooses one
-            // (SearchMembersToPromoteController).
-            'members_to_promote_count' => $company->getAttribute('active_admins_count') === 0
-                ? $company->getAttribute('members_to_promote_count')
-                : 0,
-        ]);
+            ->withQueryString()
+            ->through(fn (Company $company) => [
+                'id' => $company->id,
+                'name' => $company->name,
+                'slug' => $company->slug,
+                'is_suspended' => $company->isSuspended(),
+                'is_demo' => $company->is_demo,
+                'active_members_count' => $company->getAttribute('active_members_count'),
+                'pending_invitations_count' => $company->getAttribute('pending_invitations_count'),
+                'created_at' => $company->created_at?->toDateString(),
+                // Only for a company nobody can run yet: whom the waiting admin invitation went to,
+                // as the platform (or the company) typed it.
+                'first_admin_invitation' => $company->getAttribute('active_admins_count') === 0
+                    ? ['name' => $company->pendingAdminInvitation?->known_name, 'email' => $company->pendingAdminInvitation?->known_email]
+                    : null,
+                // The members themselves are searched only when the platform admin chooses one
+                // (SearchMembersToPromoteController).
+                'members_to_promote_count' => $company->getAttribute('active_admins_count') === 0
+                    ? $company->getAttribute('members_to_promote_count')
+                    : 0,
+            ]);
 
         return Inertia::render('platform/companies/Index', [
             'companies' => $companies,
-            'filters' => ['search' => $search],
+            'filters' => ['search' => $search, 'sort' => $sort->toArray()],
+            'hiddenColumns' => $columnSettings->hiddenColumns($platformAdmin, self::TABLE_KEY),
         ]);
     }
 

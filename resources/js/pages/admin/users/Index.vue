@@ -2,14 +2,16 @@
 import { Head, router } from '@inertiajs/vue3';
 import { useDebounceFn } from '@vueuse/core';
 import { MoreHorizontal, Search } from '@lucide/vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import DeactivateMembershipController from '@/actions/App/Http/Controllers/Admin/DeactivateMembershipController';
 import MembershipController from '@/actions/App/Http/Controllers/Admin/MembershipController';
 import ReactivateMembershipController from '@/actions/App/Http/Controllers/Admin/ReactivateMembershipController';
 import ResendInvitationController from '@/actions/App/Http/Controllers/Admin/ResendInvitationController';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
+import { DataTable, DataTableColumnMenu } from '@/components/data-table';
 import Heading from '@/components/Heading.vue';
 import Pagination from '@/components/Pagination.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -21,8 +23,16 @@ import { Input } from '@/components/ui/input';
 import ChangeRoleDialog from '@/components/users/ChangeRoleDialog.vue';
 import InviteUserDialog from '@/components/users/InviteUserDialog.vue';
 import MembershipStatusBadge from '@/components/users/MembershipStatusBadge.vue';
-import { Badge } from '@/components/ui/badge';
-import type { Member, Paginated, RoleOption } from '@/types';
+import { useColumnSettings } from '@/composables/useColumnSettings';
+import type { ReloadCallbacks } from '@/composables/useServerSort';
+import { useServerSort } from '@/composables/useServerSort';
+import type {
+    DataTableColumn,
+    Member,
+    Paginated,
+    RoleOption,
+    TableSort,
+} from '@/types';
 import { trans } from '@/lib/i18n';
 
 defineOptions({
@@ -38,29 +48,59 @@ defineOptions({
 
 const props = defineProps<{
     users: Paginated<Member>;
-    filters: { search: string };
+    filters: { search: string; sort: TableSort };
     roles: RoleOption[];
+    hiddenColumns: string[];
 }>();
+
+const TABLE_KEY = 'core.members';
+const DEFAULT_SORT: TableSort = { column: 'name', direction: 'asc' };
+
+// The status is worked out on the server from several dates, so the list can't be ordered by it.
+const columns = computed<DataTableColumn[]>(() => [
+    { key: 'name', label: trans('Name'), sortable: true, hideable: false },
+    { key: 'email', label: trans('Email'), sortable: true },
+    { key: 'role', label: trans('Role'), sortable: true },
+    { key: 'status', label: trans('Status') },
+    {
+        key: 'actions',
+        label: trans('Actions'),
+        hideLabel: true,
+        hideable: false,
+        align: 'right',
+    },
+]);
+
+const { hiddenColumns, toggle: toggleColumn } = useColumnSettings(
+    TABLE_KEY,
+    props.hiddenColumns,
+);
 
 const memberChangingRole = ref<Member | null>(null);
 const memberBeingDeactivated = ref<Member | null>(null);
 
 const search = ref(props.filters.search);
 
-const searchMembers = useDebounceFn((term: string) => {
+function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
     router.get(
         MembershipController.index.url(),
-        { search: term || undefined },
+        { ...sorting.queryParams(), search: search.value || undefined },
         {
             only: ['users', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            ...callbacks,
         },
     );
-}, 300);
+}
 
-watch(search, searchMembers);
+const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, applyFilters);
+
+watch(
+    search,
+    useDebounceFn(() => applyFilters(), 300),
+);
 
 function roleLabel(member: Member): string {
     return props.roles.find((role) => role.value === member.role)?.label ?? '';
@@ -104,124 +144,106 @@ function resendInvitation(member: Member): void {
             <InviteUserDialog :roles="roles" />
         </div>
 
-        <div class="relative max-w-sm">
-            <Search
-                class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-                v-model="search"
-                type="search"
-                :placeholder="$t('Search by name or email')"
-                :aria-label="$t('Search users')"
-                class="pl-9"
-            />
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="relative w-full max-w-sm">
+                <Search
+                    class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                    v-model="search"
+                    type="search"
+                    :placeholder="$t('Search by name or email')"
+                    :aria-label="$t('Search users')"
+                    class="pl-9"
+                />
+            </div>
+            <div class="ml-auto">
+                <DataTableColumnMenu
+                    :columns="columns"
+                    :sort="sorting.sort.value"
+                    :hidden-columns="hiddenColumns"
+                    @toggle="toggleColumn"
+                />
+            </div>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border">
-            <table class="w-full text-sm">
-                <thead class="bg-muted/50 text-left text-muted-foreground">
-                    <tr>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Name') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Email') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Role') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Status') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3">
-                            <span class="sr-only">{{ $t('Actions') }}</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y">
-                    <tr v-for="member in users.data" :key="member.id">
-                        <td class="px-4 py-3 font-medium">
-                            {{ member.name }}
-                            <span
-                                v-if="member.isYou"
-                                class="font-normal text-muted-foreground"
-                                >{{ $t('(you)') }}</span
-                            >
-                            <Badge
-                                v-if="member.isPlatformAdmin"
-                                variant="outline"
-                                class="ml-2"
-                                :title="
-                                    $t(
-                                        'Runs this service. Platform admins never need to be in a company: deactivate them if you didn\'t invite them.',
-                                    )
-                                "
-                                >{{ $t('Platform admin') }}</Badge
-                            >
-                        </td>
-                        <td class="px-4 py-3">{{ member.email }}</td>
-                        <td class="px-4 py-3">{{ roleLabel(member) }}</td>
-                        <td class="px-4 py-3">
-                            <MembershipStatusBadge :status="member.status" />
-                        </td>
-                        <td class="px-4 py-3 text-right">
-                            <DropdownMenu v-if="hasActions(member)">
-                                <DropdownMenuTrigger as-child>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        :aria-label="
-                                            $t('Actions for :name', {
-                                                name: member.name,
-                                            })
-                                        "
-                                    >
-                                        <MoreHorizontal />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem
-                                        v-if="member.can.update"
-                                        @select="memberChangingRole = member"
-                                    >
-                                        {{ $t('Change role') }}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        v-if="member.can.resendInvitation"
-                                        @select="resendInvitation(member)"
-                                    >
-                                        {{ $t('Resend invitation') }}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        v-if="member.can.reactivate"
-                                        @select="reactivate(member)"
-                                    >
-                                        {{ $t('Reactivate') }}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        v-if="member.can.deactivate"
-                                        variant="destructive"
-                                        @select="
-                                            memberBeingDeactivated = member
-                                        "
-                                    >
-                                        {{ $t('Deactivate') }}
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </td>
-                    </tr>
-                    <tr v-if="users.data.length === 0">
-                        <td
-                            colspan="5"
-                            class="px-4 py-10 text-center text-muted-foreground"
+        <DataTable
+            :columns="columns"
+            :rows="users.data"
+            row-key="id"
+            :label="$t('Users')"
+            :empty-text="$t('No users found.')"
+            :sort="sorting.sort.value"
+            :loading="sorting.loading.value"
+            :hidden-columns="hiddenColumns"
+            @update:sort="sorting.setSort"
+        >
+            <template #cell-name="{ row: member }">
+                <span class="font-medium">{{ member.name }}</span>
+                <span v-if="member.isYou" class="ml-1 text-muted-foreground">{{
+                    $t('(you)')
+                }}</span>
+                <Badge
+                    v-if="member.isPlatformAdmin"
+                    variant="outline"
+                    class="ml-2"
+                    :title="
+                        $t(
+                            'Runs this service. Platform admins never need to be in a company: deactivate them if you didn\'t invite them.',
+                        )
+                    "
+                    >{{ $t('Platform admin') }}</Badge
+                >
+            </template>
+            <template #cell-role="{ row: member }">
+                {{ roleLabel(member) }}
+            </template>
+            <template #cell-status="{ row: member }">
+                <MembershipStatusBadge :status="member.status" />
+            </template>
+            <template #cell-actions="{ row: member }">
+                <DropdownMenu v-if="hasActions(member)">
+                    <DropdownMenuTrigger as-child>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            :aria-label="
+                                $t('Actions for :name', { name: member.name })
+                            "
                         >
-                            {{ $t('No users found.') }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+                            <MoreHorizontal />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                            v-if="member.can.update"
+                            @select="memberChangingRole = member"
+                        >
+                            {{ $t('Change role') }}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            v-if="member.can.resendInvitation"
+                            @select="resendInvitation(member)"
+                        >
+                            {{ $t('Resend invitation') }}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            v-if="member.can.reactivate"
+                            @select="reactivate(member)"
+                        >
+                            {{ $t('Reactivate') }}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            v-if="member.can.deactivate"
+                            variant="destructive"
+                            @select="memberBeingDeactivated = member"
+                        >
+                            {{ $t('Deactivate') }}
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </template>
+        </DataTable>
 
         <Pagination :paginator="users" />
     </div>

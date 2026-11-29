@@ -28,16 +28,17 @@ class ListFiltersTest extends TestCase
         Supplier::factory()->count(2)->create();
         $this->actingAs(User::factory()->create());
 
-        $this->get(route('suppliers.index').'?search[]=a&status[]=&risk[]=high')
+        $this->get(route('suppliers.index').'?search[]=a&status[]=&risk[]=high&sort[]=name&direction[]=desc')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->has('suppliers.data', 2)
                 ->where('filters.search', '')
                 ->where('filters.status', null)
-                ->where('filters.risk', null));
+                ->where('filters.risk', null)
+                ->where('filters.sort', ['column' => 'name', 'direction' => 'asc']));
     }
 
-    public function test_the_project_list_treats_a_search_that_is_not_text_as_no_search_and_matches_typed_wildcards_literally()
+    public function test_the_project_list_treats_a_filter_that_is_not_text_as_no_filter_and_matches_typed_wildcards_literally()
     {
         $user = User::factory()->admin()->create();
         $members = Project::factory()->withMember($user, ProjectRole::ProjectManager);
@@ -45,9 +46,12 @@ class ListFiltersTest extends TestCase
         $members->create(['name' => 'Office 100% renewal', 'code' => 'P2']);
         $this->actingAs($user);
 
-        $this->get(route('projects.index').'?search[]=a')
+        $this->get(route('projects.index').'?search[]=a&sort[]=code&direction[]=desc')
             ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->has('projects.data', 2));
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('projects.data', 2)
+                ->where('filters.search', '')
+                ->where('filters.sort', ['column' => 'name', 'direction' => 'asc']));
 
         $this->get(route('projects.index', ['search' => '%']))
             ->assertInertia(fn (AssertableInertia $page) => $page
@@ -61,9 +65,12 @@ class ListFiltersTest extends TestCase
         User::factory()->create(['name' => 'Bo Buyer', 'email' => 'bo_buyer@example.com']);
         $this->actingAs($admin);
 
-        $this->get(route('admin.users.index').'?search[]=a')
+        $this->get(route('admin.users.index').'?search[]=a&sort[]=name&direction[]=desc')
             ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->has('users.data', 2));
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('users.data', 2)
+                ->where('filters.search', '')
+                ->where('filters.sort', ['column' => 'name', 'direction' => 'asc']));
 
         $this->get(route('admin.users.index', ['search' => '_']))
             ->assertInertia(fn (AssertableInertia $page) => $page
@@ -79,9 +86,12 @@ class ListFiltersTest extends TestCase
         $this->actingAs($platformAdmin)
             ->withSession(['auth.password_confirmed_at' => time(), StrongSignIn::SESSION_KEY => $platformAdmin->id]);
 
-        $this->get(route('platform.companies.index').'?search[]=a')
+        $this->get(route('platform.companies.index').'?search[]=a&sort[]=name&direction[]=desc')
             ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->has('companies.data', 2));
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('companies.data', 2)
+                ->where('filters.search', '')
+                ->where('filters.sort', ['column' => 'name', 'direction' => 'asc']));
 
         $this->get(route('platform.companies.index', ['search' => '%']))
             ->assertInertia(fn (AssertableInertia $page) => $page
