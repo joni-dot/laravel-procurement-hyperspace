@@ -1,5 +1,15 @@
 import { companyWithoutAdmin, otherCompany, users } from '../support/test-data';
+import type { Page } from '@playwright/test';
 import { expect, test } from '../support/test';
+
+/** The answer to the quiet save of the column choice. */
+function waitForColumnSave(page: Page): Promise<unknown> {
+    return page.waitForResponse(
+        (response) =>
+            response.url().includes('/settings/tables/') &&
+            response.request().method() === 'PUT',
+    );
+}
 
 test('a platform admin creates a company, changes its address, suspends and reopens it', async ({
     page,
@@ -153,4 +163,110 @@ test('a platform admin makes a member the admin of a company whose admins have a
     await expect(
         row.getByRole('button', { name: `Invite the first admin of ${name}` }),
     ).toHaveCount(0);
+});
+
+test('the companies list can be sorted by a column, with a placeholder while the new order loads', async ({
+    page,
+}) => {
+    await page.goto('/platform/companies');
+    const table = page.getByRole('table', { name: 'Companies' });
+    await expect(
+        table.getByRole('columnheader', { name: 'Name' }),
+    ).toHaveAttribute('aria-sort', 'ascending');
+
+    // Hold the sorted answer back, so the loading state can be seen.
+    await page.route(
+        (url) => url.searchParams.get('sort') === 'slug',
+        async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            await route.continue();
+        },
+    );
+
+    await table.getByRole('button', { name: 'Address' }).click();
+    await expect(page.getByTestId('table-skeleton')).toBeVisible();
+    await expect(
+        table
+            .getByRole('columnheader', { name: 'Address' })
+            .getByRole('status'),
+    ).toBeVisible();
+
+    await expect(page.getByTestId('table-skeleton')).toHaveCount(0);
+    await expect(page).toHaveURL(/sort=slug/);
+    await expect(page).toHaveURL(/direction=asc/);
+    await expect(
+        table.getByRole('columnheader', { name: 'Address' }),
+    ).toHaveAttribute('aria-sort', 'ascending');
+
+    const addresses = await table
+        .getByRole('row')
+        .locator('td:nth-child(2)')
+        .allInnerTexts();
+    expect(addresses.length).toBeGreaterThan(1);
+    expect(addresses).toEqual(
+        [...addresses].sort((a, b) =>
+            a.localeCompare(b, undefined, { sensitivity: 'base' }),
+        ),
+    );
+
+    // The order stays while searching and is kept in the address.
+    await page
+        .getByRole('searchbox', { name: 'Search companies' })
+        .fill('browser');
+    await expect(page).toHaveURL(/search=browser/);
+    await expect(page).toHaveURL(/sort=slug/);
+});
+
+test('a platform admin can choose the columns of the companies list and the choice is remembered', async ({
+    page,
+}) => {
+    await page.goto('/platform/companies');
+    const table = page.getByRole('table', { name: 'Companies' });
+    await expect(
+        table.getByRole('columnheader', { name: 'Created' }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Columns' }).click();
+    // The name and the actions can't be hidden, so every row keeps its buttons.
+    await expect(
+        page.getByRole('menuitemcheckbox', { name: 'Name' }),
+    ).toHaveCount(0);
+    await expect(
+        page.getByRole('menuitemcheckbox', { name: 'Actions' }),
+    ).toHaveCount(0);
+    let saved = waitForColumnSave(page);
+    await page.getByRole('menuitemcheckbox', { name: 'Created' }).click();
+    await saved;
+    // The open menu hides the page from assistive technology, so close it before looking at the table.
+    await page.keyboard.press('Escape');
+    await expect(
+        table.getByRole('columnheader', { name: 'Created' }),
+    ).toHaveCount(0);
+    await expect(
+        table.getByRole('columnheader', { name: 'Name' }),
+    ).toBeVisible();
+
+    // Saved on the server, so the choice survives a full reload.
+    await expect
+        .poll(async () => {
+            await page.reload();
+            return table.getByRole('columnheader', { name: 'Created' }).count();
+        })
+        .toBe(0);
+
+    // Show it again, so the other tests see every column.
+    await page.getByRole('button', { name: 'Columns' }).click();
+    saved = waitForColumnSave(page);
+    await page.getByRole('menuitemcheckbox', { name: 'Created' }).click();
+    await saved;
+    await page.keyboard.press('Escape');
+    await expect(
+        table.getByRole('columnheader', { name: 'Created' }),
+    ).toBeVisible();
+    await expect
+        .poll(async () => {
+            await page.reload();
+            return table.getByRole('columnheader', { name: 'Created' }).count();
+        })
+        .toBe(1);
 });

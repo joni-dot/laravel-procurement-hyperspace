@@ -14,6 +14,7 @@ use App\Http\Requests\Admin\InviteMemberRequest;
 use App\Http\Requests\Admin\UpdateMembershipRequest;
 use App\Models\Membership;
 use App\Models\User;
+use App\Tables\ColumnSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,8 @@ class MembershipController extends Controller
 {
     private const int MEMBERS_PER_PAGE = 25;
 
+    public const string TABLE_KEY = 'core.members';
+
     /**
      * Only active members are shown with their account's own (current) name and address. Before
      * someone joins, the company knows them only by what the inviter typed, and after they're
@@ -38,15 +41,24 @@ class MembershipController extends Controller
 
     private const string EMAIL = 'CASE WHEN memberships.joined_at IS NOT NULL AND memberships.deactivated_at IS NULL THEN users.email ELSE memberships.known_email END';
 
+    /** The columns the list can be ordered by. The status is worked out in PHP (Membership::status()), so not that one. */
+    private const array SORTABLE_COLUMNS = [
+        'name' => self::NAME,
+        'email' => self::EMAIL,
+        'role' => 'memberships.role',
+    ];
+
     public function __construct(private readonly CurrentCompany $currentCompany) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, ColumnSettings $columnSettings): Response
     {
         /** @var User $actor */
         $actor = $request->user();
         $search = ListFilters::search($request);
+        $sort = ListFilters::sort($request, self::SORTABLE_COLUMNS, 'name');
 
-        $members = Membership::query()
+        // A closure, so that saving a column choice (which asks only for hiddenColumns) doesn't run the list query.
+        $members = fn () => Membership::query()
             ->join('users', 'users.id', '=', 'memberships.user_id')
             ->where('memberships.company_id', $this->currentCompany->id())
             ->select([
@@ -59,8 +71,7 @@ class MembershipController extends Controller
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereRaw(self::NAME.' ILIKE ?', [Like::containing($search)])
                 ->orWhereRaw(self::EMAIL.' ILIKE ?', [Like::containing($search)])))
-            ->orderByRaw(self::NAME)
-            ->orderBy('memberships.id')
+            ->tap(fn (Builder $query) => $sort->applyTo($query, 'memberships.id'))
             ->paginate(self::MEMBERS_PER_PAGE)
             ->withQueryString()
             ->through(fn (Membership $membership) => [
@@ -83,8 +94,9 @@ class MembershipController extends Controller
 
         return Inertia::render('admin/users/Index', [
             'users' => $members,
-            'filters' => ['search' => $search],
+            'filters' => ['search' => $search, 'sort' => $sort->toArray()],
             'roles' => Role::options(),
+            'hiddenColumns' => $columnSettings->hiddenColumns($actor, self::TABLE_KEY),
         ]);
     }
 

@@ -15,6 +15,7 @@ import CompanyController from '@/actions/App/Http/Controllers/Platform/CompanyCo
 import ReopenCompanyController from '@/actions/App/Http/Controllers/Platform/ReopenCompanyController';
 import SuspendCompanyController from '@/actions/App/Http/Controllers/Platform/SuspendCompanyController';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
+import { DataTable, DataTableColumnMenu } from '@/components/data-table';
 import Heading from '@/components/Heading.vue';
 import Pagination from '@/components/Pagination.vue';
 import CompanyDialog from '@/components/platform/CompanyDialog.vue';
@@ -22,8 +23,16 @@ import FirstAdminDialog from '@/components/platform/FirstAdminDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useColumnSettings } from '@/composables/useColumnSettings';
+import type { ReloadCallbacks } from '@/composables/useServerSort';
+import { useServerSort } from '@/composables/useServerSort';
 import { formatDate } from '@/lib/format';
-import type { Paginated, PlatformCompanyRow } from '@/types';
+import type {
+    DataTableColumn,
+    Paginated,
+    PlatformCompanyRow,
+    TableSort,
+} from '@/types';
 import { trans } from '@/lib/i18n';
 
 defineOptions({
@@ -36,8 +45,33 @@ defineOptions({
 
 const props = defineProps<{
     companies: Paginated<PlatformCompanyRow>;
-    filters: { search: string };
+    filters: { search: string; sort: TableSort };
+    hiddenColumns: string[];
 }>();
+
+const TABLE_KEY = 'platform.companies';
+const DEFAULT_SORT: TableSort = { column: 'name', direction: 'asc' };
+
+const columns = computed<DataTableColumn[]>(() => [
+    { key: 'name', label: trans('Name'), sortable: true, hideable: false },
+    { key: 'slug', label: trans('Address'), sortable: true },
+    { key: 'status', label: trans('Status'), sortable: true },
+    { key: 'members', label: trans('Members'), sortable: true },
+    { key: 'created_at', label: trans('Created'), sortable: true },
+    {
+        key: 'actions',
+        label: trans('Actions'),
+        hideLabel: true,
+        hideable: false,
+        align: 'right',
+        class: 'whitespace-nowrap',
+    },
+]);
+
+const { hiddenColumns, toggle: toggleColumn } = useColumnSettings(
+    TABLE_KEY,
+    props.hiddenColumns,
+);
 
 const isAdding = ref(false);
 const isAddingDemo = ref(false);
@@ -57,20 +91,26 @@ const companyNeedingAdmin = computed(
 
 const search = ref(props.filters.search);
 
-const searchCompanies = useDebounceFn((term: string) => {
+function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
     router.get(
         CompanyController.index.url(),
-        { search: term || undefined },
+        { ...sorting.queryParams(), search: search.value || undefined },
         {
             only: ['companies', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            ...callbacks,
         },
     );
-}, 300);
+}
 
-watch(search, searchCompanies);
+const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, applyFilters);
+
+watch(
+    search,
+    useDebounceFn(() => applyFilters(), 300),
+);
 
 function memberSummary(company: PlatformCompanyRow): string {
     const count = company.active_members_count;
@@ -112,140 +152,110 @@ function memberSummary(company: PlatformCompanyRow): string {
             </div>
         </div>
 
-        <div class="relative max-w-sm">
-            <Search
-                class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-                v-model="search"
-                type="search"
-                :placeholder="$t('Search by name or address')"
-                :aria-label="$t('Search companies')"
-                class="pl-9"
-            />
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="relative w-full max-w-sm">
+                <Search
+                    class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                    v-model="search"
+                    type="search"
+                    :placeholder="$t('Search by name or address')"
+                    :aria-label="$t('Search companies')"
+                    class="pl-9"
+                />
+            </div>
+            <div class="ml-auto">
+                <DataTableColumnMenu
+                    :columns="columns"
+                    :sort="sorting.sort.value"
+                    :hidden-columns="hiddenColumns"
+                    @toggle="toggleColumn"
+                />
+            </div>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border">
-            <table class="w-full text-sm">
-                <thead class="bg-muted/50 text-left text-muted-foreground">
-                    <tr>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Name') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Address') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Status') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Members') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
-                            {{ $t('Created') }}
-                        </th>
-                        <th scope="col" class="px-4 py-3">
-                            <span class="sr-only">{{ $t('Actions') }}</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y">
-                    <tr v-for="company in companies.data" :key="company.id">
-                        <td class="px-4 py-3 font-medium">
-                            {{ company.name }}
-                            <Badge
-                                v-if="company.is_demo"
-                                variant="outline"
-                                class="ml-2"
-                                >{{ $t('Demo') }}</Badge
-                            >
-                        </td>
-                        <td class="px-4 py-3 font-mono text-xs">
-                            /{{ company.slug }}
-                        </td>
-                        <td class="px-4 py-3">
-                            <Badge
-                                :variant="
-                                    company.is_suspended
-                                        ? 'destructive'
-                                        : 'secondary'
-                                "
-                            >
-                                {{
-                                    company.is_suspended
-                                        ? $t('Suspended')
-                                        : $t('Active')
-                                }}
-                            </Badge>
-                        </td>
-                        <td class="px-4 py-3">{{ memberSummary(company) }}</td>
-                        <td class="px-4 py-3">
-                            {{ formatDate(company.created_at) }}
-                        </td>
-                        <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <Button
-                                v-if="company.first_admin_invitation"
-                                variant="ghost"
-                                size="icon-sm"
-                                :aria-label="
-                                    company.members_to_promote_count > 0
-                                        ? $t('Choose a new admin for :name', {
-                                              name: company.name,
-                                          })
-                                        : $t(
-                                              'Invite the first admin of :name',
-                                              { name: company.name },
-                                          )
-                                "
-                                @click="companyNeedingAdminId = company.id"
-                            >
-                                <UserPlus />
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                :aria-label="
-                                    $t('Edit :name', { name: company.name })
-                                "
-                                @click="companyBeingEdited = company"
-                            >
-                                <Pencil />
-                            </Button>
-                            <Button
-                                v-if="company.is_suspended"
-                                variant="ghost"
-                                size="icon-sm"
-                                :aria-label="
-                                    $t('Reopen :name', { name: company.name })
-                                "
-                                @click="companyBeingReopened = company"
-                            >
-                                <Play />
-                            </Button>
-                            <Button
-                                v-else
-                                variant="ghost"
-                                size="icon-sm"
-                                :aria-label="
-                                    $t('Suspend :name', { name: company.name })
-                                "
-                                @click="companyBeingSuspended = company"
-                            >
-                                <Pause />
-                            </Button>
-                        </td>
-                    </tr>
-                    <tr v-if="companies.data.length === 0">
-                        <td
-                            colspan="6"
-                            class="px-4 py-10 text-center text-muted-foreground"
-                        >
-                            {{ $t('No companies found.') }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <DataTable
+            :columns="columns"
+            :rows="companies.data"
+            row-key="id"
+            :label="$t('Companies')"
+            :empty-text="$t('No companies found.')"
+            :sort="sorting.sort.value"
+            :loading="sorting.loading.value"
+            :hidden-columns="hiddenColumns"
+            @update:sort="sorting.setSort"
+        >
+            <template #cell-name="{ row: company }">
+                <span class="font-medium">{{ company.name }}</span>
+                <Badge v-if="company.is_demo" variant="outline" class="ml-2">
+                    {{ $t('Demo') }}
+                </Badge>
+            </template>
+            <template #cell-slug="{ row: company }">
+                <span class="font-mono text-xs">/{{ company.slug }}</span>
+            </template>
+            <template #cell-status="{ row: company }">
+                <Badge
+                    :variant="
+                        company.is_suspended ? 'destructive' : 'secondary'
+                    "
+                >
+                    {{ company.is_suspended ? $t('Suspended') : $t('Active') }}
+                </Badge>
+            </template>
+            <template #cell-members="{ row: company }">
+                {{ memberSummary(company) }}
+            </template>
+            <template #cell-created_at="{ row: company }">
+                {{ formatDate(company.created_at) }}
+            </template>
+            <template #cell-actions="{ row: company }">
+                <Button
+                    v-if="company.first_admin_invitation"
+                    variant="ghost"
+                    size="icon-sm"
+                    :aria-label="
+                        company.members_to_promote_count > 0
+                            ? $t('Choose a new admin for :name', {
+                                  name: company.name,
+                              })
+                            : $t('Invite the first admin of :name', {
+                                  name: company.name,
+                              })
+                    "
+                    @click="companyNeedingAdminId = company.id"
+                >
+                    <UserPlus />
+                </Button>
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    :aria-label="$t('Edit :name', { name: company.name })"
+                    @click="companyBeingEdited = company"
+                >
+                    <Pencil />
+                </Button>
+                <Button
+                    v-if="company.is_suspended"
+                    variant="ghost"
+                    size="icon-sm"
+                    :aria-label="$t('Reopen :name', { name: company.name })"
+                    @click="companyBeingReopened = company"
+                >
+                    <Play />
+                </Button>
+                <Button
+                    v-else
+                    variant="ghost"
+                    size="icon-sm"
+                    :aria-label="$t('Suspend :name', { name: company.name })"
+                    @click="companyBeingSuspended = company"
+                >
+                    <Pause />
+                </Button>
+            </template>
+        </DataTable>
 
         <Pagination :paginator="companies" />
     </div>

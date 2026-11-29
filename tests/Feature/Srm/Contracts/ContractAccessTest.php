@@ -62,6 +62,8 @@ class ContractAccessTest extends TestCase
                 ->where('supplier.contracts_count', 2)
                 ->where('supplier.contracts', [])
                 ->where('can.viewContracts', false)
+                // The tables' column settings are the viewer's own, never a contract's data.
+                ->where('hiddenColumns', ['srm.contracts' => [], 'srm.certificates' => []])
             );
     }
 

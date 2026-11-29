@@ -94,6 +94,22 @@ export const projects = {
         code: 'LL8',
         packageCount: 300,
     },
+    // For the package list's sorting test. The member is a viewer here. Its packages, in tree order:
+    // Walls (Zinc coating, Anchor plate, Mid beam), Base (Bolts), Doors. Only Anchor plate has an owner.
+    sorting: {
+        id: 11,
+        name: 'Sorting Project',
+        code: 'SO11',
+        treeOrder: [
+            'Walls',
+            'Zinc coating',
+            'Anchor plate',
+            'Mid beam',
+            'Base',
+            'Bolts',
+            'Doors',
+        ],
+    },
 } as const;
 
 // Every number of the dashboard project, as ProjectAttention counts them. The member is a package owner

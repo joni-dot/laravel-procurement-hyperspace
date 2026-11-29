@@ -15,6 +15,7 @@ use App\Modules\Ppr\Http\Requests\Projects\UpdateProjectMemberRequest;
 use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectMember;
+use App\Tables\ColumnSettings;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,9 @@ use Inertia\Response;
 
 class ProjectMemberController extends Controller
 {
-    public function index(Request $request, Project $project): Response
+    public const string TABLE_KEY = 'ppr.project_members';
+
+    public function index(Request $request, Project $project, ColumnSettings $columnSettings): Response
     {
         $canManage = $request->user()->can('manageMembers', $project);
 
@@ -53,6 +56,7 @@ class ProjectMemberController extends Controller
             'project' => ProjectHeader::for($project, $request->user()),
             'members' => $members,
             'roles' => ProjectRole::options(),
+            'hiddenColumns' => $columnSettings->hiddenColumns($request->user(), self::TABLE_KEY),
             // Only loaded when the "Add member" dialog opens, and only for people who may add members.
             ...($canManage ? ['userOptions' => Inertia::optional(fn () => $this->peopleNotInProject($project))] : []),
         ]);

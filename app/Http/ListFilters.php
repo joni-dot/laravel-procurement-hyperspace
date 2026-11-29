@@ -32,6 +32,30 @@ final class ListFilters
         return $value === '' ? null : $enumClass::tryFrom($value);
     }
 
+    /**
+     * The order of a list: "?sort=name&direction=desc". A column that isn't in the allowlist, or a
+     * direction other than asc or desc, means the default order.
+     *
+     * @param  non-empty-array<string, literal-string>  $sortable  column key as the page names it => the SQL to order by, written in code
+     * @param  'asc'|'desc'  $defaultDirection
+     */
+    public static function sort(Request $request, array $sortable, string $default, string $defaultDirection = 'asc'): ListSort
+    {
+        $column = self::text($request, 'sort');
+        $direction = self::text($request, 'direction');
+
+        if (! array_key_exists($column, $sortable)) {
+            $column = $default;
+            $direction = $defaultDirection;
+        }
+
+        if (! in_array($direction, ['asc', 'desc'], true)) {
+            $direction = $defaultDirection;
+        }
+
+        return new ListSort($column, $direction, $sortable[$column]);
+    }
+
     private static function text(Request $request, string $key): string
     {
         $value = $request->input($key);

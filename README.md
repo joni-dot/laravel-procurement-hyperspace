@@ -394,6 +394,16 @@ Procurement Hyperspace is a single-page app, so a click never reloads the whole 
 
 `resources/js/composables/useNavigationState.ts` alone decides what counts as a page change and when it is slow.
 
+## List tables
+
+Every list (suppliers, projects, packages, company users, platform companies, and the contracts, certificates and members tables on detail pages) is one shared table in the style of shadcn-vue's data table.
+
+- **Sorting.** Click a column heading to sort by it; click again for the other direction. Lists that come from the server a page at a time (suppliers, projects, company users, platform companies) are sorted by the database, so the order covers every page, not just the rows on screen. While the newly ordered rows load, the heading's arrow becomes a spinner and the rows give way to grey placeholder rows of the same height; the page itself never dims. The order is kept in the page address (`?sort=name&direction=desc`), so it survives a reload, the Back button and paging, and can be shared as a link. Small tables that are loaded whole (project members, a supplier's contracts and certificates) and the package tree sort in the browser; the package tree sorts the packages under each parent and keeps the tree.
+- **What can be sorted.** In the server-sorted lists, plain values and counts. Values worked out after the query (a supplier's risk level, a member's status) can't be sorted by the database, so their headings aren't buttons. The package tree sorts in the browser, where its risk and dates are already worked out, so every column but the actions can be sorted there. The column the list is sorted by can't be hidden, so the order is always visible.
+- **Choosing columns.** The **Columns** button opens a menu with a checkbox per column. The column with the row's link (the name, or a package's number and title) and the actions column always stay. The choice is saved per account the moment it is made, quietly in the background, and comes back on every device. The only thing stored is the column names (`user_table_settings`, one row per account and table), never any data from the table.
+
+For developers: a list controller names its sortable columns in an allowlist mapping the page's column key to the SQL to order by, and reads the order with `ListFilters::sort()`; a key that isn't in the list means the default order. Hidden columns come from `App\Tables\ColumnSettings` and are saved through `PUT /settings/tables/{table}`. The Vue side is `resources/js/components/data-table` with the composables `useServerSort`, `useClientSort` and `useColumnSettings`; the supplier list is the reference.
+
 ## Languages
 
 The interface is in English, built so that other languages can be added later without changing the code.

@@ -47,6 +47,10 @@ const props = defineProps<{
         viewSpend: boolean;
     };
     sections: PageSection[];
+    hiddenColumns: {
+        'srm.contracts': string[];
+        'srm.certificates': string[];
+    };
 }>();
 
 setLayoutProps({
@@ -275,6 +279,7 @@ function restore(): void {
             :certificates="supplier.certificates"
             :certificate-types="certificateTypes"
             :can-edit="can.update"
+            :hidden-columns="hiddenColumns['srm.certificates']"
         />
 
         <ContractList
@@ -282,6 +287,7 @@ function restore(): void {
             :supplier-id="supplier.id"
             :contracts="supplier.contracts"
             :can-edit="can.update"
+            :hidden-columns="hiddenColumns['srm.contracts']"
         />
         <section v-else class="space-y-2">
             <Heading variant="small" :title="$t('Contracts')" />

@@ -98,17 +98,92 @@ class SupplierListTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('suppliers.data', 2));
     }
 
+    public function test_the_list_can_be_sorted_by_each_sortable_column_in_both_directions()
+    {
+        Supplier::factory()->create(['name' => 'Beta', 'supplier_number' => 'S-2', 'city' => 'Oulu', 'latest_rating_score' => 3.5, 'status' => SupplierStatus::Active]);
+        Supplier::factory()->create(['name' => 'Alpha', 'supplier_number' => 'S-3', 'city' => 'Helsinki', 'latest_rating_score' => 4.5, 'status' => SupplierStatus::Blocked]);
+        Supplier::factory()->create(['name' => 'Gamma', 'supplier_number' => 'S-1', 'city' => 'Tampere', 'latest_rating_score' => 1.5, 'status' => SupplierStatus::Inactive]);
+
+        $expected = [
+            'name' => ['Alpha', 'Beta', 'Gamma'],
+            'supplier_number' => ['Gamma', 'Beta', 'Alpha'],
+            'location' => ['Alpha', 'Beta', 'Gamma'],
+            'latest_rating_score' => ['Gamma', 'Beta', 'Alpha'],
+            'status' => ['Beta', 'Alpha', 'Gamma'],
+        ];
+
+        foreach ($expected as $column => $ascending) {
+            $this->get(route('suppliers.index', ['sort' => $column, 'direction' => 'asc']))
+                ->assertInertia(fn ($page) => $page
+                    ->where('suppliers.data', fn ($data) => $data->pluck('name')->all() === $ascending)
+                    ->where('filters.sort', ['column' => $column, 'direction' => 'asc']));
+
+            $this->get(route('suppliers.index', ['sort' => $column, 'direction' => 'desc']))
+                ->assertInertia(fn ($page) => $page
+                    ->where('suppliers.data', fn ($data) => $data->pluck('name')->all() === array_reverse($ascending))
+                    ->where('filters.sort', ['column' => $column, 'direction' => 'desc']));
+        }
+    }
+
+    public function test_location_sorts_by_city_then_country_and_a_country_alone_still_counts()
+    {
+        Supplier::factory()->create(['name' => 'Oulu Sweden', 'city' => 'Oulu', 'country_code' => 'SE']);
+        Supplier::factory()->create(['name' => 'Country only', 'city' => '', 'country_code' => 'DE']);
+        Supplier::factory()->create(['name' => 'Oulu Finland', 'city' => 'Oulu', 'country_code' => 'FI']);
+        Supplier::factory()->create(['name' => 'Nowhere', 'city' => null, 'country_code' => 'ZA']);
+
+        $this->get(route('suppliers.index', ['sort' => 'location', 'direction' => 'asc']))
+            ->assertInertia(fn ($page) => $page
+                ->where('suppliers.data', fn ($data) => $data->pluck('name')->all() === ['Country only', 'Oulu Finland', 'Oulu Sweden', 'Nowhere']));
+    }
+
+    public function test_suppliers_without_a_value_come_last_whichever_way_the_list_is_sorted()
+    {
+        Supplier::factory()->create(['name' => 'Rated low', 'latest_rating_score' => 1]);
+        Supplier::factory()->create(['name' => 'Unrated', 'latest_rating_score' => null]);
+        Supplier::factory()->create(['name' => 'Rated high', 'latest_rating_score' => 5]);
+
+        foreach (['asc' => ['Rated low', 'Rated high', 'Unrated'], 'desc' => ['Rated high', 'Rated low', 'Unrated']] as $direction => $names) {
+            $this->get(route('suppliers.index', ['sort' => 'latest_rating_score', 'direction' => $direction]))
+                ->assertInertia(fn ($page) => $page
+                    ->where('suppliers.data', fn ($data) => $data->pluck('name')->all() === $names));
+        }
+    }
+
+    public function test_an_unknown_sort_column_or_direction_means_the_default_order()
+    {
+        Supplier::factory()->create(['name' => 'Beta']);
+        Supplier::factory()->create(['name' => 'Alpha']);
+
+        foreach ([
+            ['sort' => 'risk_level', 'direction' => 'desc'],
+            ['sort' => 'name; drop table suppliers', 'direction' => 'asc'],
+            ['sort' => 'name', 'direction' => 'sideways'],
+            ['sort' => ['name'], 'direction' => ['desc']],
+        ] as $query) {
+            $this->get(route('suppliers.index', $query))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('suppliers.data.0.name', 'Alpha')
+                    ->where('filters.sort', ['column' => 'name', 'direction' => 'asc']));
+        }
+    }
+
     public function test_the_number_of_queries_does_not_grow_with_the_number_of_suppliers()
     {
         $categories = Category::factory()->count(3)->create();
         Supplier::factory()->count(25)->create()->each(fn (Supplier $supplier) => $supplier->categories()->attach($categories));
 
-        DB::enableQueryLog();
-        $this->get(route('suppliers.index'))->assertOk();
+        foreach ([[], ['sort' => 'latest_rating_score', 'direction' => 'desc']] as $query) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('suppliers.index', $query))->assertOk();
 
-        // 6 for the list, plus 4 to open the company: find it, check the membership, set the
-        // database's company and remember it as the last one used. Plus 3 for the menu: the
-        // person's companies, their open invitations and their unread project notifications.
-        $this->assertLessThanOrEqual(6 + 4 + 3, count(DB::getQueryLog()));
+            // 7 for the list (one of them the person's hidden columns), plus 4 to open the company: find
+            // it, check the membership, set the database's company and remember it as the last one used.
+            // Plus 3 for the menu: the person's companies, their open invitations and their unread
+            // project notifications.
+            $this->assertLessThanOrEqual(7 + 4 + 3, count(DB::getQueryLog()));
+        }
     }
 }

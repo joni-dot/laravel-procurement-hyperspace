@@ -122,7 +122,8 @@ class CompanyManagementTest extends TestCase
         $response = $this->actingAs($this->platformAdmin)->get(route('platform.companies.index'))->assertOk();
 
         $response->assertDontSee($supplier->name);
-        $this->assertSame([], array_values(array_diff(array_unique($tables), ['companies', 'memberships', 'users', 'sessions'])));
+        // The platform admin's own column choice is theirs, not a company's.
+        $this->assertSame([], array_values(array_diff(array_unique($tables), ['companies', 'memberships', 'users', 'sessions', 'user_table_settings'])));
     }
 
     public function test_a_platform_admin_creates_a_company_and_invites_its_first_admin()

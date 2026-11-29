@@ -25,6 +25,7 @@ use App\Modules\Ppr\Policies\PackagePolicy;
 use App\Modules\Ppr\Risk\ProjectRisks;
 use App\Modules\Ppr\Scheduling\ProjectSchedules;
 use App\Pages\PageSections;
+use App\Tables\ColumnSettings;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\RedirectResponse;
@@ -37,12 +38,15 @@ use Inertia\Response;
 
 class PackageController extends Controller
 {
+    /** The list's name in the person's saved column choices. */
+    public const string TABLE_KEY = 'ppr.packages';
+
     /**
-     * The whole package tree at once: the page filters and folds it without asking the server again.
-     * The tree is deferred: it is the slow part with thousands of packages, so the page opens without it
-     * and asks for it in a second request right away.
+     * The whole package tree at once: the page filters, orders and folds it without asking the server
+     * again. The tree is deferred: it is the slow part with thousands of packages, so the page opens
+     * without it and asks for it in a second request right away.
      */
-    public function index(Request $request, Project $project): Response
+    public function index(Request $request, Project $project, ColumnSettings $columnSettings): Response
     {
         $user = $request->user();
         // Read once, so the rows' risks and due dates and the "today" the list filters with are the same day,
@@ -59,6 +63,9 @@ class PackageController extends Controller
             'categoryRequired' => $project->number_includes_category,
             'statuses' => PackageStatus::options(),
             'purchaseTypes' => PurchaseType::options(),
+            // With the page, not deferred, so the placeholder table shows the person's columns from the start;
+            // a closure, so the tree's own reload doesn't read it again.
+            'hiddenColumns' => fn () => $columnSettings->hiddenColumns($user, self::TABLE_KEY),
             'can' => ['create' => $user->can('create', [Package::class, $project])],
         ]);
     }

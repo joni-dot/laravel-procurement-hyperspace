@@ -21,6 +21,7 @@ use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Models\SupplierSpend;
 use App\Modules\Srm\Suppliers\SupplierDetails;
 use App\Pages\PageSections;
+use App\Tables\ColumnSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,8 +33,26 @@ class SupplierController extends Controller
 {
     private const int SUPPLIERS_PER_PAGE = 25;
 
-    public function index(Request $request, SupplierRisk $supplierRisk): Response
+    public const string TABLE_KEY = 'srm.suppliers';
+
+    /** The two tables on the supplier page. */
+    public const string CONTRACTS_TABLE_KEY = 'srm.contracts';
+
+    public const string CERTIFICATES_TABLE_KEY = 'srm.certificates';
+
+    /** The columns the list can be ordered by. Risk and categories are worked out after the query, so not these. */
+    private const array SORTABLE_COLUMNS = [
+        'name' => 'suppliers.name',
+        'supplier_number' => 'suppliers.supplier_number',
+        // The cell shows "city, country"; the country is sorted by its code, the nearest the database has to its name.
+        'location' => "concat_ws(', ', nullif(suppliers.city, ''), suppliers.country_code)",
+        'latest_rating_score' => 'suppliers.latest_rating_score',
+        'status' => 'suppliers.status',
+    ];
+
+    public function index(Request $request, SupplierRisk $supplierRisk, ColumnSettings $columnSettings): Response
     {
+        $sort = ListFilters::sort($request, self::SORTABLE_COLUMNS, 'name');
         $canViewContracts = $request->user()->can('viewDetails', Contract::class);
 
         $filters = [
@@ -46,42 +65,48 @@ class SupplierController extends Controller
             'certificates_expiring' => $request->boolean('certificates_expiring'),
             'rating_overdue' => $request->boolean('rating_overdue'),
             'contracts_action_soon' => $canViewContracts && $request->boolean('contracts_action_soon'),
+            'sort' => $sort->toArray(),
         ];
 
-        $suppliers = Supplier::query()
-            ->select(['id', 'name', 'supplier_number', 'status', 'country_code', 'city', 'latest_rating_score', 'risk_override'])
-            ->with('categories:id,name')
-            ->when(
-                $filters['archived'],
-                fn ($query) => $query->whereNotNull('archived_at'),
-                fn ($query) => $query->whereNull('archived_at'),
-            )
-            ->when($filters['search'] !== '', fn ($query) => $query->search($filters['search']))
-            ->when($filters['status'], fn ($query, $status) => $query->where('status', $status))
-            ->when($filters['risk'], fn ($query, $level) => $query->withRiskLevel($level))
-            ->when($filters['category'], fn ($query, $categoryId) => $query->whereRelation('categories', 'categories.id', $categoryId))
-            ->when($filters['missing_certificates'], fn ($query) => $query->missingRequiredCertificates())
-            ->when($filters['certificates_expiring'], fn ($query) => $query->withExpiringCertificateNotReplaced())
-            ->when($filters['rating_overdue'], fn ($query) => $query->ratingOverdue())
-            ->when($filters['contracts_action_soon'], fn ($query) => $query->whereHas('contracts', fn ($contracts) => $contracts->needingActionSoon()))
-            ->orderBy('name')
-            ->paginate(self::SUPPLIERS_PER_PAGE)
-            ->withQueryString();
+        // A closure, so that saving a column choice (which asks only for hiddenColumns) doesn't run the list query.
+        $suppliers = function () use ($filters, $sort, $supplierRisk) {
+            $suppliers = Supplier::query()
+                ->select(['id', 'name', 'supplier_number', 'status', 'country_code', 'city', 'latest_rating_score', 'risk_override'])
+                ->with('categories:id,name')
+                ->when(
+                    $filters['archived'],
+                    fn ($query) => $query->whereNotNull('archived_at'),
+                    fn ($query) => $query->whereNull('archived_at'),
+                )
+                ->when($filters['search'] !== '', fn ($query) => $query->search($filters['search']))
+                ->when($filters['status'], fn ($query, $status) => $query->where('status', $status))
+                ->when($filters['risk'], fn ($query, $level) => $query->withRiskLevel($level))
+                ->when($filters['category'], fn ($query, $categoryId) => $query->whereRelation('categories', 'categories.id', $categoryId))
+                ->when($filters['missing_certificates'], fn ($query) => $query->missingRequiredCertificates())
+                ->when($filters['certificates_expiring'], fn ($query) => $query->withExpiringCertificateNotReplaced())
+                ->when($filters['rating_overdue'], fn ($query) => $query->ratingOverdue())
+                ->when($filters['contracts_action_soon'], fn ($query) => $query->whereHas('contracts', fn ($contracts) => $contracts->needingActionSoon()))
+                ->tap(fn ($query) => $sort->applyTo($query, 'suppliers.id'))
+                ->paginate(self::SUPPLIERS_PER_PAGE)
+                ->withQueryString();
 
-        $risks = $supplierRisk->assess($suppliers->getCollection());
+            $risks = $supplierRisk->assess($suppliers->getCollection());
 
-        $suppliers->through(fn (Supplier $supplier) => [
-            'id' => $supplier->id,
-            'name' => $supplier->name,
-            'supplier_number' => $supplier->supplier_number,
-            'status' => $supplier->status,
-            'country' => Countries::getName($supplier->country_code, app()->getLocale()),
-            'city' => $supplier->city,
-            'categories' => $supplier->categories->pluck('name'),
-            'missing_certificates' => $risks[$supplier->id]['missing_certificates'],
-            'latest_rating_score' => $supplier->latest_rating_score,
-            'risk_level' => $risks[$supplier->id]['level'],
-        ]);
+            $suppliers->through(fn (Supplier $supplier) => [
+                'id' => $supplier->id,
+                'name' => $supplier->name,
+                'supplier_number' => $supplier->supplier_number,
+                'status' => $supplier->status,
+                'country' => Countries::getName($supplier->country_code, app()->getLocale()),
+                'city' => $supplier->city,
+                'categories' => $supplier->categories->pluck('name'),
+                'missing_certificates' => $risks[$supplier->id]['missing_certificates'],
+                'latest_rating_score' => $supplier->latest_rating_score,
+                'risk_level' => $risks[$supplier->id]['level'],
+            ]);
+
+            return $suppliers;
+        };
 
         return Inertia::render('srm/suppliers/Index', [
             'suppliers' => $suppliers,
@@ -89,6 +114,7 @@ class SupplierController extends Controller
             'statuses' => SupplierStatus::options(),
             'riskLevels' => RiskLevel::options(),
             'categories' => Category::query()->orderBy('name')->get(['id', 'name']),
+            'hiddenColumns' => $columnSettings->hiddenColumns($request->user(), self::TABLE_KEY),
             'can' => [
                 'create' => $request->user()->can('create', Supplier::class),
                 'viewContracts' => $canViewContracts,
@@ -96,7 +122,7 @@ class SupplierController extends Controller
         ]);
     }
 
-    public function show(Request $request, Supplier $supplier, SupplierDetails $supplierDetails, CommentFeed $commentFeed): Response
+    public function show(Request $request, Supplier $supplier, SupplierDetails $supplierDetails, CommentFeed $commentFeed, ColumnSettings $columnSettings): Response
     {
         $canViewContracts = $request->user()->can('viewDetails', Contract::class);
         $canViewSpend = $request->user()->can('viewAny', SupplierSpend::class);
@@ -109,6 +135,7 @@ class SupplierController extends Controller
             'riskLevels' => RiskLevel::options(),
             'currencies' => Currency::options(),
             'certificateTypes' => fn () => CertificateType::query()->orderBy('name')->get(['id', 'name']),
+            'hiddenColumns' => fn () => $columnSettings->hiddenColumnsFor($request->user(), [self::CONTRACTS_TABLE_KEY, self::CERTIFICATES_TABLE_KEY]),
             'can' => [
                 'update' => $request->user()->can('update', $supplier),
                 'archive' => $request->user()->can('archive', $supplier),
