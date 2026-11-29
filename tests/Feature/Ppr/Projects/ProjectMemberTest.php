@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Membership;
 use App\Models\User;
 use App\Modules\Ppr\Enums\ProjectRole;
+use App\Modules\Ppr\Http\Controllers\Projects\ProjectMemberController;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectMember;
 use Tests\Concerns\RefreshDatabase;
@@ -46,6 +47,22 @@ class ProjectMemberTest extends TestCase
                 ->where('project.can.manageMembers', false)
                 ->missing('members.0.password')
                 ->reload(fn ($reload) => $reload->missing('userOptions'), only: 'userOptions'));
+    }
+
+    public function test_hidden_columns_of_the_members_list_come_from_this_persons_own_saved_choice()
+    {
+        $viewer = User::factory()->create();
+        ProjectMember::factory()->for($this->project)->for($viewer)->create(['role' => ProjectRole::Viewer]);
+        $viewer->tableSettings()->create(['table_key' => ProjectMemberController::TABLE_KEY, 'hidden_columns' => ['email']]);
+        $this->manager->tableSettings()->create(['table_key' => ProjectMemberController::TABLE_KEY, 'hidden_columns' => ['role']]);
+
+        $this->actingAs($viewer)
+            ->get(route('projects.members.index', $this->project))
+            ->assertInertia(fn ($page) => $page->where('hiddenColumns', ['email']));
+
+        $this->actingAs($this->manager)
+            ->get(route('projects.members.index', $this->project))
+            ->assertInertia(fn ($page) => $page->where('hiddenColumns', ['role']));
     }
 
     public function test_the_people_offered_are_active_members_of_this_company_and_not_yet_project_members()

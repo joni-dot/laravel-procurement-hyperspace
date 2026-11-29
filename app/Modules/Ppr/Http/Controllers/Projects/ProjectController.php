@@ -16,6 +16,7 @@ use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectMember;
 use App\Modules\Ppr\Numbering\PackageNumberFormat;
+use App\Tables\ColumnSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -26,12 +27,27 @@ class ProjectController extends Controller
 {
     private const int PROJECTS_PER_PAGE = 25;
 
-    public function index(Request $request): Response
+    public const string TABLE_KEY = 'ppr.projects';
+
+    /**
+     * The columns the list can be ordered by. "Your role" orders by the role's stored value, which
+     * sorts in the same order as the English labels; admins without a role in a project come last.
+     */
+    private const array SORTABLE_COLUMNS = [
+        'code' => 'projects.code',
+        'name' => 'projects.name',
+        'my_role' => 'my_role',
+        'members_count' => 'members_count',
+    ];
+
+    public function index(Request $request, ColumnSettings $columnSettings): Response
     {
         $user = $request->user();
         $search = ListFilters::search($request);
+        $sort = ListFilters::sort($request, self::SORTABLE_COLUMNS, 'name');
 
-        $projects = Project::query()
+        // A closure, so that saving a column choice (which asks only for hiddenColumns) doesn't run the list query.
+        $projects = fn () => Project::query()
             ->visibleTo($user)
             ->select(['id', 'name', 'code'])
             ->addSelect(['my_role' => ProjectMember::query()
@@ -40,7 +56,7 @@ class ProjectController extends Controller
                 ->where('user_id', $user->id)])
             ->withCount('members')
             ->when($search !== '', fn ($query) => $query->whereAny(['name', 'code'], 'ilike', Like::containing($search)))
-            ->orderBy('name')
+            ->tap(fn ($query) => $sort->applyTo($query, 'projects.id'))
             ->paginate(self::PROJECTS_PER_PAGE)
             ->withQueryString()
             ->through(fn (Project $project) => [
@@ -55,7 +71,8 @@ class ProjectController extends Controller
 
         return Inertia::render('ppr/projects/Index', [
             'projects' => $projects,
-            'filters' => ['search' => $search],
+            'filters' => ['search' => $search, 'sort' => $sort->toArray()],
+            'hiddenColumns' => $columnSettings->hiddenColumns($user, self::TABLE_KEY),
             'can' => ['create' => $canCreate],
             // Only loaded when the "New project" dialog opens, and only for people who may create projects.
             ...($canCreate ? ['managerOptions' => Inertia::optional(fn () => $this->managerOptions())] : []),

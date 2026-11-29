@@ -1,65 +1,98 @@
 <script setup lang="ts">
+import { DataTableSortButton } from '@/components/data-table';
+import { widthRemOf } from '@/lib/ppr/packageColumns';
+import { cn } from '@/lib/utils';
+import type { DataTableColumn, SortDirection, TableSort } from '@/types';
+
 /**
- * The column widths and headings of the package table, shared with its loading placeholder.
+ * The column widths and headings of the package table, shared with its loading placeholder. Only the
+ * columns the person has chosen are drawn; a sortable heading asks for a new order when clicked.
  */
-defineProps<{
+const props = defineProps<{
+    // The shown columns, in order.
+    columns: DataTableColumn[];
     numberColumnWidth: string;
+    // The current order; null is the tree order.
+    sort: TableSort | null;
 }>();
+
+const emit = defineEmits<{
+    'update:sort': [sort: TableSort];
+}>();
+
+function directionOf(column: DataTableColumn): SortDirection | null {
+    return props.sort?.column === column.key ? props.sort.direction : null;
+}
+
+function ariaSort(
+    column: DataTableColumn,
+): 'ascending' | 'descending' | 'none' | undefined {
+    if (!column.sortable) {
+        return undefined;
+    }
+
+    const direction = directionOf(column);
+
+    return direction === 'asc'
+        ? 'ascending'
+        : direction === 'desc'
+          ? 'descending'
+          : 'none';
+}
+
+function sortBy(column: DataTableColumn): void {
+    emit('update:sort', {
+        column: column.key,
+        direction: directionOf(column) === 'asc' ? 'desc' : 'asc',
+    });
+}
+
+function widthOf(column: DataTableColumn): string | undefined {
+    if (column.key === 'number') {
+        return props.numberColumnWidth;
+    }
+
+    const rem = widthRemOf(column.key);
+
+    return rem === undefined ? undefined : `${rem}rem`;
+}
 </script>
 
 <template>
     <!-- Fixed widths, so the columns stay put while rows come and go during scrolling. -->
     <colgroup>
-        <col class="font-mono" :style="{ width: numberColumnWidth }" />
-        <col />
-        <col class="w-28" />
-        <col class="w-24" />
-        <col class="w-40" />
-        <col class="w-28" />
-        <col class="w-28" />
-        <col class="w-20" />
-        <col class="w-28" />
-        <col class="w-32" />
-        <col class="w-32" />
-        <col class="w-26" />
+        <col
+            v-for="column in columns"
+            :key="column.key"
+            :class="{ 'font-mono': column.key === 'number' }"
+            :style="{ width: widthOf(column) }"
+        />
     </colgroup>
     <thead class="bg-muted/50 text-left text-muted-foreground">
         <tr aria-rowindex="1">
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Number') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Title') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Status') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Risk') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Next milestone') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Need date') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Expected') }}
-            </th>
-            <th scope="col" class="px-4 py-3 text-right font-medium">
-                {{ $t('Float') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Type') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Owner') }}
-            </th>
-            <th scope="col" class="px-4 py-3 font-medium">
-                {{ $t('Buyer') }}
-            </th>
-            <th scope="col" class="px-4 py-3">
-                <span class="sr-only">{{ $t('Actions') }}</span>
+            <th
+                v-for="column in columns"
+                :key="column.key"
+                scope="col"
+                :aria-sort="ariaSort(column)"
+                :class="
+                    cn(
+                        'px-4 py-3 font-medium',
+                        column.align === 'right' && 'text-right',
+                    )
+                "
+            >
+                <span v-if="column.key === 'actions'" class="sr-only">
+                    {{ column.label }}
+                </span>
+                <DataTableSortButton
+                    v-else-if="column.sortable"
+                    :label="column.label"
+                    :direction="directionOf(column)"
+                    :loading="false"
+                    @sort="sortBy(column)"
+                />
+                <template v-else>{{ column.label }}</template>
             </th>
         </tr>
     </thead>

@@ -178,8 +178,13 @@ class ProjectAccessTest extends TestCase
         Project::factory()->count(10)->withMember($user)->create();
 
         $queriesForEleven = $this->countQueries(fn () => $this->actingAs($user)->get(route('projects.index')));
+        $queriesForElevenSorted = $this->countQueries(fn () => $this->actingAs($user)
+            ->get(route('projects.index', ['sort' => 'members_count', 'direction' => 'desc'])));
 
         $this->assertSame($queriesForOne, $queriesForEleven);
+        $this->assertSame($queriesForOne, $queriesForElevenSorted);
+        // One more than before the list could be sorted and its columns chosen: the person's hidden columns.
+        $this->assertLessThanOrEqual(8, $queriesForOne);
     }
 
     public function test_a_mistyped_project_address_is_not_found()

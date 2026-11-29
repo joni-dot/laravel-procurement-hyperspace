@@ -8,9 +8,11 @@ import PackageTreeColumns from '@/components/ppr/packages/PackageTreeColumns.vue
 import QuickAddPackage from '@/components/ppr/packages/QuickAddPackage.vue';
 import { buttonVariants } from '@/components/ui/button';
 import { visitLinkInApp } from '@/lib/inAppLinks';
+import { widthRemBesidesNumber } from '@/lib/ppr/packageColumns';
 import { packageRowViews } from '@/lib/ppr/packageRowView';
 import { packageTableWidths } from '@/lib/ppr/packageTableWidths';
 import { cn } from '@/lib/utils';
+import type { DataTableColumn, TableSort } from '@/types';
 import type { PackageRow, ProjectCategory, PurchaseType } from '@/types/ppr';
 
 /**
@@ -22,8 +24,12 @@ const props = defineProps<{
     projectId: number;
     // Every package of the project, so the number column fits the longest number however the list is filtered.
     packages: PackageRow[];
-    // The packages to show, in tree order.
+    // The packages to show, in tree order (or with the sub-packages of each package ordered by a column).
     rows: PackageRow[];
+    // The columns the person has chosen, in order.
+    columns: DataTableColumn[];
+    // The current order; null is the tree order.
+    sort: TableSort | null;
     // While filtering: the packages that match. The others are shown only to place a match in the tree.
     matchingIds: ReadonlySet<number> | null;
     parents: ReadonlySet<number>;
@@ -38,6 +44,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+    'update:sort': [sort: TableSort];
     toggleFolded: [row: PackageRow];
     addUnder: [row: PackageRow];
     closeAdding: [];
@@ -45,7 +52,12 @@ const emit = defineEmits<{
 
 // A typical row. Rows are measured once drawn, so this only has to be close.
 const ESTIMATED_ROW_HEIGHT = 60;
-const COLUMN_COUNT = 12;
+
+const columnCount = computed(() => props.columns.length);
+// Looked up once per cell, so a hidden column costs nothing while scrolling.
+const shown = computed(
+    () => new Set(props.columns.map((column) => column.key)),
+);
 
 const foldButtonClass = cn(
     buttonVariants({ variant: 'ghost', size: 'icon' }),
@@ -140,7 +152,11 @@ const widths = computed(() => {
         longest = Math.max(longest, row.number.length);
     }
 
-    return packageTableWidths(deepest, longest);
+    return packageTableWidths(
+        deepest,
+        longest,
+        widthRemBesidesNumber(props.columns),
+    );
 });
 
 function measure(element: Element | ComponentPublicInstance | null): void {
@@ -179,13 +195,19 @@ defineExpose({ scrollToStart });
             ref="table"
             class="w-full table-fixed text-sm"
             :style="{ minWidth: widths.table }"
+            :aria-label="$t('Packages')"
             :aria-rowcount="items.length + 1"
         >
-            <PackageTreeColumns :number-column-width="widths.numberColumn" />
+            <PackageTreeColumns
+                :columns="columns"
+                :number-column-width="widths.numberColumn"
+                :sort="sort"
+                @update:sort="emit('update:sort', $event)"
+            />
             <tbody ref="body" class="divide-y" @click="visitLinkInApp">
                 <tr v-if="spaceAbove > 0" aria-hidden="true">
                     <td
-                        :colspan="COLUMN_COUNT"
+                        :colspan="columnCount"
                         class="p-0"
                         :style="{ height: `${spaceAbove}px` }"
                     />
@@ -237,7 +259,7 @@ defineExpose({ scrollToStart });
                                 {{ item.row.title }}
                             </a>
                         </td>
-                        <td class="px-4 py-2">
+                        <td v-if="shown.has('status')" class="px-4 py-2">
                             <span
                                 data-slot="badge"
                                 :class="item.view.status.className"
@@ -245,7 +267,7 @@ defineExpose({ scrollToStart });
                                 {{ item.view.status.label }}
                             </span>
                         </td>
-                        <td class="px-4 py-2">
+                        <td v-if="shown.has('risk')" class="px-4 py-2">
                             <span
                                 v-if="item.view.risk"
                                 :title="item.view.risk.summary"
@@ -262,7 +284,10 @@ defineExpose({ scrollToStart });
                                 }}</span>
                             </span>
                         </td>
-                        <td class="px-4 py-2">
+                        <td
+                            v-if="shown.has('next_milestone')"
+                            class="px-4 py-2"
+                        >
                             <template v-if="item.row.nextMilestoneName">
                                 <div>{{ item.row.nextMilestoneName }}</div>
                                 <div
@@ -274,13 +299,20 @@ defineExpose({ scrollToStart });
                             </template>
                             <template v-else>–</template>
                         </td>
-                        <td class="px-4 py-2 whitespace-nowrap">
+                        <td
+                            v-if="shown.has('need_date')"
+                            class="px-4 py-2 whitespace-nowrap"
+                        >
                             {{ item.view.needDate }}
                         </td>
-                        <td class="px-4 py-2 whitespace-nowrap">
+                        <td
+                            v-if="shown.has('expected')"
+                            class="px-4 py-2 whitespace-nowrap"
+                        >
                             {{ item.view.expectedNeedDate }}
                         </td>
                         <td
+                            v-if="shown.has('float')"
                             class="px-4 py-2 text-right whitespace-nowrap tabular-nums"
                             :class="{
                                 'text-destructive': item.view.float?.isLate,
@@ -298,11 +330,15 @@ defineExpose({ scrollToStart });
                                 }}</span>
                             </span>
                         </td>
-                        <td class="px-4 py-2">
+                        <td v-if="shown.has('type')" class="px-4 py-2">
                             {{ item.view.purchaseType }}
                         </td>
-                        <td class="px-4 py-2">{{ item.row.ownerName }}</td>
-                        <td class="px-4 py-2">{{ item.row.buyerName }}</td>
+                        <td v-if="shown.has('owner')" class="px-4 py-2">
+                            {{ item.row.ownerName }}
+                        </td>
+                        <td v-if="shown.has('buyer')" class="px-4 py-2">
+                            {{ item.row.buyerName }}
+                        </td>
                         <td class="px-4 py-2 text-right whitespace-nowrap">
                             <button
                                 v-if="canCreate"
@@ -331,7 +367,7 @@ defineExpose({ scrollToStart });
                         :aria-rowindex="item.index + 2"
                     >
                         <td
-                            :colspan="COLUMN_COUNT"
+                            :colspan="columnCount"
                             class="bg-muted/30 px-4 py-3"
                         >
                             <!-- Stays in view when the table is scrolled sideways, so its buttons can always be reached. -->
@@ -356,14 +392,14 @@ defineExpose({ scrollToStart });
                 </template>
                 <tr v-if="spaceBelow > 0" aria-hidden="true">
                     <td
-                        :colspan="COLUMN_COUNT"
+                        :colspan="columnCount"
                         class="p-0"
                         :style="{ height: `${spaceBelow}px` }"
                     />
                 </tr>
                 <tr v-if="items.length === 0">
                     <td
-                        :colspan="COLUMN_COUNT"
+                        :colspan="columnCount"
                         class="px-4 py-10 text-center text-muted-foreground"
                     >
                         <slot name="empty" />

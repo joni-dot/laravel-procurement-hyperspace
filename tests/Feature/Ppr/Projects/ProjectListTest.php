@@ -1,0 +1,124 @@
+<?php
+
+namespace Tests\Feature\Ppr\Projects;
+
+use App\Models\User;
+use App\Modules\Ppr\Enums\ProjectRole;
+use App\Modules\Ppr\Http\Controllers\Projects\ProjectController;
+use App\Modules\Ppr\Models\Project;
+use Inertia\Testing\AssertableInertia;
+use Tests\Concerns\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * The order of the project list comes from the address and the hidden columns from the person's own
+ * saved choice. Only the columns the controller allows become SQL; anything else means the default.
+ */
+class ProjectListTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_the_list_can_be_sorted_by_code_name_and_members_count_in_both_directions()
+    {
+        $user = User::factory()->create();
+        Project::factory()->withMember($user)->withMember(User::factory()->create())->withMember(User::factory()->create())
+            ->create(['name' => 'Beta', 'code' => 'P2']);
+        Project::factory()->withMember($user)
+            ->create(['name' => 'Alpha', 'code' => 'P3']);
+        Project::factory()->withMember($user)->withMember(User::factory()->create())
+            ->create(['name' => 'Gamma', 'code' => 'P1']);
+
+        $expected = [
+            'code' => ['Gamma', 'Beta', 'Alpha'],
+            'name' => ['Alpha', 'Beta', 'Gamma'],
+            'members_count' => ['Alpha', 'Gamma', 'Beta'],
+        ];
+
+        foreach ($expected as $column => $ascending) {
+            $this->actingAs($user)
+                ->get(route('projects.index', ['sort' => $column, 'direction' => 'asc']))
+                ->assertInertia(fn (AssertableInertia $page) => $page
+                    ->where('projects.data', fn ($data) => $data->pluck('name')->all() === $ascending)
+                    ->where('filters.sort', ['column' => $column, 'direction' => 'asc']));
+
+            $this->actingAs($user)
+                ->get(route('projects.index', ['sort' => $column, 'direction' => 'desc']))
+                ->assertInertia(fn (AssertableInertia $page) => $page
+                    ->where('projects.data', fn ($data) => $data->pluck('name')->all() === array_reverse($ascending))
+                    ->where('filters.sort', ['column' => $column, 'direction' => 'desc']));
+        }
+    }
+
+    public function test_the_list_can_be_sorted_by_the_persons_role_with_projects_they_have_no_role_in_last()
+    {
+        $admin = User::factory()->admin()->create();
+        Project::factory()->withMember($admin, ProjectRole::Viewer)->create(['name' => 'Viewing']);
+        Project::factory()->withMember($admin, ProjectRole::Buyer)->create(['name' => 'Buying']);
+        Project::factory()->withMember($admin, ProjectRole::ProjectManager)->create(['name' => 'Managing']);
+        Project::factory()->create(['name' => 'Admin only']);
+
+        $expected = [
+            'asc' => ['Buying', 'Managing', 'Viewing', 'Admin only'],
+            'desc' => ['Viewing', 'Managing', 'Buying', 'Admin only'],
+        ];
+
+        foreach ($expected as $direction => $names) {
+            $this->actingAs($admin)
+                ->get(route('projects.index', ['sort' => 'my_role', 'direction' => $direction]))
+                ->assertInertia(fn (AssertableInertia $page) => $page
+                    ->where('projects.data', fn ($data) => $data->pluck('name')->all() === $names)
+                    ->where('projects.data.3.myRole', null));
+        }
+    }
+
+    public function test_an_unknown_sort_column_or_direction_means_the_default_order()
+    {
+        $user = User::factory()->create();
+        Project::factory()->withMember($user)->create(['name' => 'Beta']);
+        Project::factory()->withMember($user)->create(['name' => 'Alpha']);
+
+        foreach ([
+            ['sort' => 'id', 'direction' => 'desc'],
+            ['sort' => 'name; drop table projects', 'direction' => 'asc'],
+            ['sort' => 'name', 'direction' => 'sideways'],
+            ['sort' => ['name'], 'direction' => ['desc']],
+        ] as $query) {
+            $this->actingAs($user)
+                ->get(route('projects.index', $query))
+                ->assertOk()
+                ->assertInertia(fn (AssertableInertia $page) => $page
+                    ->where('projects.data.0.name', 'Alpha')
+                    ->where('filters.sort', ['column' => 'name', 'direction' => 'asc']));
+        }
+    }
+
+    public function test_the_order_is_kept_while_searching()
+    {
+        $user = User::factory()->create();
+        Project::factory()->withMember($user)->create(['name' => 'Harbour crane', 'code' => 'H1']);
+        Project::factory()->withMember($user)->create(['name' => 'Harbour pier', 'code' => 'H2']);
+        Project::factory()->withMember($user)->create(['name' => 'Paper mill', 'code' => 'P1']);
+
+        $this->actingAs($user)
+            ->get(route('projects.index', ['search' => 'harbour', 'sort' => 'code', 'direction' => 'desc']))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('projects.data', fn ($data) => $data->pluck('code')->all() === ['H2', 'H1'])
+                ->where('filters.search', 'harbour')
+                ->where('filters.sort', ['column' => 'code', 'direction' => 'desc']));
+    }
+
+    public function test_hidden_columns_come_from_this_persons_own_saved_choice()
+    {
+        $user = User::factory()->create();
+        $user->tableSettings()->create(['table_key' => ProjectController::TABLE_KEY, 'hidden_columns' => ['code']]);
+        User::factory()->create()->tableSettings()->create(['table_key' => ProjectController::TABLE_KEY, 'hidden_columns' => ['members_count']]);
+
+        $this->actingAs($user)
+            ->get(route('projects.index'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('hiddenColumns', ['code']));
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('projects.index'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('hiddenColumns', []));
+    }
+}

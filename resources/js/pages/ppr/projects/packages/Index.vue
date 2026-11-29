@@ -5,6 +5,7 @@ import { watchDebounced } from '@vueuse/core';
 import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
 import ProjectNumberingController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectNumberingController';
+import { DataTableColumnMenu, visibleColumns } from '@/components/data-table';
 import PackageTreeTable from '@/components/ppr/packages/PackageTreeTable.vue';
 import PackageTreeTableSkeleton from '@/components/ppr/packages/PackageTreeTableSkeleton.vue';
 import QuickAddPackage from '@/components/ppr/packages/QuickAddPackage.vue';
@@ -12,7 +13,13 @@ import ProjectLayout from '@/components/ppr/projects/ProjectLayout.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useColumnSettings } from '@/composables/useColumnSettings';
 import { trans } from '@/lib/i18n';
+import {
+    DEFAULT_PACKAGE_SORT,
+    PACKAGE_TABLE_KEY,
+    packageColumns,
+} from '@/lib/ppr/packageColumns';
 import {
     DUE_SOON_DAYS,
     filtersFromQuery,
@@ -23,10 +30,18 @@ import {
 } from '@/lib/ppr/packageFilters';
 import type { PackageFilters, ReasonFilter } from '@/lib/ppr/packageFilters';
 import {
+    packageComparator,
+    packageSortFromQuery,
+    packageSortToQuery,
+    withoutDefault,
+} from '@/lib/ppr/packageSort';
+import {
     packagesWithChildren,
+    sortedPackageTree,
     visiblePackageRows,
 } from '@/lib/ppr/packageTree';
 import { projectBreadcrumbs } from '@/lib/ppr/projectBreadcrumbs';
+import type { TableSort } from '@/types';
 import type {
     Option,
     PackageRow,
@@ -54,6 +69,7 @@ const props = defineProps<{
     categoryRequired: boolean;
     statuses: Option<PackageStatus>[];
     purchaseTypes: Option<PurchaseType>[];
+    hiddenColumns: string[];
     can: { create: boolean };
 }>();
 
@@ -65,13 +81,17 @@ const SEARCH_DELAY_MS = 150;
 
 const page = usePage();
 
-// The filters come from the page address, so a dashboard number or a shared link opens the list filtered.
+// The filters and the order come from the page address, so a dashboard number or a shared link opens the
+// list filtered, and a reload keeps the chosen column.
+const address = new URL(page.url, window.location.origin).searchParams;
 const filters = ref<PackageFilters>(
-    filtersFromQuery(new URL(page.url, window.location.origin).searchParams, {
+    filtersFromQuery(address, {
         statuses: props.statuses.map((status) => status.value),
         categoryIds: props.categories.map((category) => category.id),
     }),
 );
+// Null is the tree order, by number.
+const sort = ref<TableSort | null>(packageSortFromQuery(address));
 const searchInput = ref(filters.value.search);
 const folded = ref(new Set<number>());
 const addingUnderId = ref<number | null>(null);
@@ -107,6 +127,36 @@ const purchaseTypeLabels = computed(
     () => new Map(props.purchaseTypes.map((type) => [type.value, type.label])),
 );
 
+const columns = computed(() => packageColumns());
+const { hiddenColumns, toggle: toggleColumn } = useColumnSettings(
+    PACKAGE_TABLE_KEY,
+    props.hiddenColumns,
+);
+const shownColumns = computed(() =>
+    visibleColumns(columns.value, hiddenColumns.value),
+);
+
+// The heading shows the tree order as "by number, ascending".
+const shownSort = computed<TableSort>(
+    () => sort.value ?? { ...DEFAULT_PACKAGE_SORT },
+);
+
+// Statuses in the order they are lived through, as the status filter lists them.
+const statusOrder = computed(
+    () => new Map(props.statuses.map((status, index) => [status.value, index])),
+);
+
+// Ordered once per change of the order or the tree, not for every drawn row.
+const orderedPackages = computed(() =>
+    sortedPackageTree(
+        allPackages.value,
+        packageComparator(sort.value, allPackages.value, {
+            statusOrder: statusOrder.value,
+            purchaseTypeLabels: purchaseTypeLabels.value,
+        }),
+    ),
+);
+
 const isFiltering = computed(() => hasFilters(filters.value));
 
 const matchingIds = computed(() => {
@@ -121,16 +171,18 @@ const matchingIds = computed(() => {
 });
 
 const rows = computed(() =>
-    visiblePackageRows(allPackages.value, folded.value, matchingIds.value),
+    visiblePackageRows(orderedPackages.value, folded.value, matchingIds.value),
 );
 
 watch(filters, () => table.value?.scrollToStart(), { deep: true });
 
 // Waits for the tree: its request carries the address it was sent from, and answering would put that
 // address back. After that, a reload (such as after adding a package) asks for the filtered address.
-watch([filters, hasLoaded], () => hasLoaded.value && keepAddressInStep(), {
-    deep: true,
-});
+watch(
+    [filters, sort, hasLoaded],
+    () => hasLoaded.value && keepAddressInStep(),
+    { deep: true },
+);
 
 // A save that was on its way while the filters changed (quick add) answers with the address it was sent
 // from, so the address is put back in step with the filters once it arrives. Only for answers that stay on
@@ -153,20 +205,27 @@ const cannotAddWithoutCategory = computed(
 );
 
 /**
- * Shows the filters in the page address without asking the server. It replaces the current history
- * entry instead of adding one, so Back leaves the list rather than undoing filters one by one.
+ * Shows the filters and the order in the page address without asking the server. It replaces the current
+ * history entry instead of adding one, so Back leaves the list rather than undoing filters one by one.
  */
 function keepAddressInStep(): void {
     const url = PackageController.index.url(
         { project: props.project.id },
         {
-            query: filtersToQuery(filters.value),
+            query: {
+                ...filtersToQuery(filters.value),
+                ...packageSortToQuery(sort.value),
+            },
         },
     );
 
     if (url !== page.url) {
         router.replace({ url, preserveState: true, preserveScroll: true });
     }
+}
+
+function setSort(next: TableSort): void {
+    sort.value = withoutDefault(next);
 }
 
 function toggleFolded(row: PackageRow): void {
@@ -322,13 +381,21 @@ function clearFilters(): void {
             >
                 {{ $t('Clear filters') }}
             </Button>
-            <div v-else-if="parents.size > 0" class="ml-auto flex gap-1">
-                <Button variant="ghost" size="sm" @click="unfoldAll">
-                    {{ $t('Unfold all') }}
-                </Button>
-                <Button variant="ghost" size="sm" @click="foldAll">
-                    {{ $t('Fold all') }}
-                </Button>
+            <div class="ml-auto flex items-center gap-1">
+                <template v-if="!isFiltering && parents.size > 0">
+                    <Button variant="ghost" size="sm" @click="unfoldAll">
+                        {{ $t('Unfold all') }}
+                    </Button>
+                    <Button variant="ghost" size="sm" @click="foldAll">
+                        {{ $t('Fold all') }}
+                    </Button>
+                </template>
+                <DataTableColumnMenu
+                    :columns="columns"
+                    :sort="shownSort"
+                    :hidden-columns="hiddenColumns"
+                    @toggle="toggleColumn"
+                />
             </div>
         </div>
 
@@ -347,13 +414,19 @@ function clearFilters(): void {
 
         <Deferred data="packages">
             <template #fallback>
-                <PackageTreeTableSkeleton />
+                <PackageTreeTableSkeleton
+                    :columns="shownColumns"
+                    :sort="shownSort"
+                    @update:sort="setSort"
+                />
             </template>
             <PackageTreeTable
                 ref="table"
                 :project-id="project.id"
                 :packages="allPackages"
                 :rows="rows"
+                :columns="shownColumns"
+                :sort="shownSort"
                 :matching-ids="matchingIds"
                 :parents="parents"
                 :folded="folded"
@@ -362,6 +435,7 @@ function clearFilters(): void {
                 :can-create="can.create"
                 :adding-under-id="addingUnderId"
                 :reload-only="RELOAD_AFTER_ADDING"
+                @update:sort="setSort"
                 @toggle-folded="toggleFolded"
                 @add-under="startAddingUnder"
                 @close-adding="addingUnderId = null"

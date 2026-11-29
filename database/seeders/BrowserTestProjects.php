@@ -29,7 +29,7 @@ final class BrowserTestProjects
 
     public function add(User $admin, User $member, User $manager): void
     {
-        // The database is emptied first, so the projects get ids 1 to 9.
+        // The database is emptied first, so the projects get ids 1 to 11 in the order below.
         Project::factory()
             ->withDefaultMilestones()
             ->withMember($manager, ProjectRole::ProjectManager)
@@ -78,7 +78,32 @@ final class BrowserTestProjects
         // Last, so the package ids above don't move.
         $this->addFinishedParentProject($manager, $member);
         $this->addSummaryPackages($notificationProject, $notifiedMechanical, $member);
+        $this->addSortingProject($manager, $member);
         $this->addSourcingProject($manager, $member);
+    }
+
+    /**
+     * For the package list's sorting test: sub-packages whose titles are out of order under their parent,
+     * so ordering by title visibly moves them while they stay under it; only "Anchor plate" has an owner
+     * (the member). The member is a viewer here.
+     */
+    private function addSortingProject(User $manager, User $member): void
+    {
+        $project = Project::factory()
+            ->withDefaultMilestones()
+            ->withMember($manager, ProjectRole::ProjectManager)
+            ->withMember($member, ProjectRole::Viewer)
+            ->create(['name' => 'Sorting Project', 'code' => 'SO11', 'number_includes_category' => false]);
+
+        $walls = $this->createPackage->handle($project, 'Walls', null);
+        foreach (['Zinc coating', 'Anchor plate', 'Mid beam'] as $title) {
+            $this->createPackage->handle($project, $title, null, $walls);
+        }
+        // Only one package has an owner, so ordering by owner shows that the empty ones stay last both ways.
+        $project->packages()->where('title', 'Anchor plate')->update(['owner_id' => $member->id]);
+        $base = $this->createPackage->handle($project, 'Base', null);
+        $this->createPackage->handle($project, 'Bolts', null, $base);
+        $this->createPackage->handle($project, 'Doors', null);
     }
 
     /**

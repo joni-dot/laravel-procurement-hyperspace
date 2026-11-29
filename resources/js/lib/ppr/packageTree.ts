@@ -68,3 +68,49 @@ export function packagesWithChildren(rows: PackageRow[]): Set<number> {
             .filter((id): id is number => id !== null),
     );
 }
+
+/**
+ * The tree with the sub-packages of every package ordered among themselves, so the tree's shape stays
+ * and only the order of siblings changes. Rows that compare equal keep the tree order (a stable sort).
+ */
+export function sortedPackageTree(
+    rows: PackageRow[],
+    compare: ((a: PackageRow, b: PackageRow) => number) | null,
+): PackageRow[] {
+    if (compare === null) {
+        return rows;
+    }
+
+    const ids = new Set(rows.map((row) => row.id));
+    const childrenOf = new Map<number | null, PackageRow[]>();
+
+    for (const row of rows) {
+        // A row whose parent isn't in the list is shown at the top, rather than being lost.
+        const parentId =
+            row.parentId !== null && ids.has(row.parentId)
+                ? row.parentId
+                : null;
+        const siblings = childrenOf.get(parentId);
+
+        if (siblings) {
+            siblings.push(row);
+        } else {
+            childrenOf.set(parentId, [row]);
+        }
+    }
+
+    for (const siblings of childrenOf.values()) {
+        siblings.sort(compare);
+    }
+
+    const sorted: PackageRow[] = [];
+    const addWithChildren = (parentId: number | null): void => {
+        for (const row of childrenOf.get(parentId) ?? []) {
+            sorted.push(row);
+            addWithChildren(row.id);
+        }
+    };
+    addWithChildren(null);
+
+    return sorted;
+}
