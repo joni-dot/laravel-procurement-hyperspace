@@ -194,7 +194,7 @@ To run these jobs right away while testing:
 ## Comments
 
 - **Who writes:** buyers and admins can comment on a supplier and on its contracts. Everyone can read supplier comments; contract comments are for buyers and admins only, like the rest of the contract.
-- **Where they show:** each page shows its own comments, oldest first, with the box for a new comment underneath. Supplier comments are on the supplier page and contract comments on the contract page.
+- **Where they show:** each page shows its own comments, oldest first, with the box for a new comment underneath. They read like a chat: your own comments on the right, marked "You", and other people's on the left. Supplier comments are on the supplier page and contract comments on the contract page.
 - **Changing them:** people can edit their own comments (shown as "edited") and delete them. Admins can delete anyone's comment, for example to remove personal data.
 - **Kept with their record:** comments on archived suppliers are read-only. Deleting a contract deletes its comments too.
 

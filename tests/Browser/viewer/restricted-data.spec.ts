@@ -33,7 +33,16 @@ test('the supplier page shows a contract count and no editing', async ({
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Spend' })).toHaveCount(0);
 
-    await expect(page.getByText(seeded.supplierComment)).toBeVisible();
+    // Someone else's comment sits on the left under its author's name.
+    const comment = page
+        .getByRole('listitem')
+        .filter({ hasText: seeded.supplierComment });
+    await expect(comment).toBeVisible();
+    await expect(comment).toContainText('Browser Buyer');
+    await expect(comment.locator('[data-slot="bubble"]')).toHaveAttribute(
+        'data-align',
+        'start',
+    );
     await expect(page.getByLabel('New comment')).toHaveCount(0);
 
     for (const name of [

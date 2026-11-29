@@ -259,6 +259,23 @@ class CommentTest extends TestCase
             );
     }
 
+    public function test_each_comment_says_whether_the_viewer_wrote_it()
+    {
+        $buyer = User::factory()->buyer()->create();
+        $supplier = Supplier::factory()->create();
+        Comment::factory()->for($supplier)->create(['body' => 'Theirs', 'created_at' => now()->subDay()]);
+        Comment::factory()->for($supplier)->for($buyer, 'author')->create(['body' => 'Mine']);
+
+        $this->actingAs($buyer)
+            ->get(route('suppliers.show', $supplier))
+            ->assertInertia(fn ($page) => $page
+                ->where('comments.items.0.body', 'Theirs')
+                ->where('comments.items.0.is_mine', false)
+                ->where('comments.items.1.body', 'Mine')
+                ->where('comments.items.1.is_mine', true)
+            );
+    }
+
     public function test_viewers_never_receive_comments_about_contracts()
     {
         $contract = Contract::factory()->create(['title' => 'Very secret agreement']);

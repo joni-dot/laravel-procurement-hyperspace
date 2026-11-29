@@ -116,4 +116,5 @@ Every change meets [docs/standards.md](docs/standards.md), the security and code
     - `/health` answers anyone, so it shows only check names and ok/failing; it must stay a few constant queries (`HealthCheckTest`).
 - **Seeders must refuse to run in production.** `SeedersRefuseProductionTest` covers this, so add any new seeder to it.
 - **Every app page links to the source code** (`SOURCE_CODE_URL`, shared as `sourceCodeUrl`, shown in the sidebar and on the sign-in pages). The AGPL licence needs it; keep it on new Inertia layouts. Laravel's plain error pages don't have it yet.
+- **After `shadcn-vue add`, check what it changed.** Its registry has imported `cn` from an unrelated npm package named `cn` and installed that package; `cn` must come from `@/lib/utils`. `UiComponentImportsTest` fails on either.
 - **Generated code:** `resources/js/actions`, `resources/js/routes` and `resources/js/wayfinder` are generated and ignored by git. Don't edit them.

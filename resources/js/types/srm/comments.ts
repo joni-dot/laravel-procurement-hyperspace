@@ -4,6 +4,8 @@ export type Comment = {
     author: string;
     created_at: string;
     edited_at: string | null;
+    /** Whether the person viewing the page wrote it. */
+    is_mine: boolean;
     can: {
         update: boolean;
         delete: boolean;
