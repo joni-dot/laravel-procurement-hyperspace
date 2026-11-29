@@ -465,6 +465,8 @@ The Playwright version is set in three places that must match: `package.json`, `
 
 ## Ground rules
 
+The full standard is in [docs/standards.md](docs/standards.md).
+
 - **Security first.** Every change is reviewed for security and performance before it is merged.
 - **Readable code.** Code should explain itself through clear names and small functions. Comments are for _why_, not _what_.
 - **Tests.** New behaviour comes with tests.
