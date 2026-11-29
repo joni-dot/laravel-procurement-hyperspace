@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import CommentController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/CommentController';
 import InputError from '@/components/InputError.vue';
+import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
@@ -28,11 +29,14 @@ function startEditing(): void {
 
 <template>
     <li
-        class="space-y-2 rounded-2xl rounded-tl-sm border bg-muted/40 px-4 py-3 text-sm"
+        class="flex flex-col gap-1 text-sm"
+        :class="comment.is_mine ? 'items-end' : 'items-start'"
     >
-        <div class="flex items-start justify-between gap-4">
+        <div class="flex items-center gap-2">
             <p>
-                <span class="font-medium">{{ comment.author }}</span>
+                <span class="font-medium">{{
+                    comment.is_mine ? $t('You') : comment.author
+                }}</span>
                 <span class="text-muted-foreground">
                     ·
                     <time :datetime="comment.created_at">{{
@@ -75,21 +79,20 @@ function startEditing(): void {
                 })
             "
             :options="{ preserveScroll: true }"
-            class="space-y-2"
+            class="w-full max-w-[80%] space-y-2"
             @success="isEditing = false"
             v-slot="{ errors, processing }"
         >
             <Textarea
                 v-model="draft"
                 name="body"
-                class="bg-background"
                 :aria-label="$t('Comment')"
                 rows="3"
                 maxlength="5000"
                 required
             />
             <InputError :message="errors.body" />
-            <div class="flex gap-2">
+            <div class="flex gap-2" :class="{ 'justify-end': comment.is_mine }">
                 <Button type="submit" size="sm" :disabled="processing">
                     <Spinner v-if="processing" />
                     {{ $t('Save') }}
@@ -104,6 +107,14 @@ function startEditing(): void {
                 </Button>
             </div>
         </Form>
-        <p v-else class="break-words whitespace-pre-line">{{ comment.body }}</p>
+        <Bubble
+            v-else
+            :variant="comment.is_mine ? 'default' : 'muted'"
+            :align="comment.is_mine ? 'end' : 'start'"
+        >
+            <BubbleContent as="p" class="whitespace-pre-line">{{
+                comment.body
+            }}</BubbleContent>
+        </Bubble>
     </li>
 </template>

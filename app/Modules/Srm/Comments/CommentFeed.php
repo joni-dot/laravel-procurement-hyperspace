@@ -93,6 +93,7 @@ class CommentFeed
             'author' => $comment->author->name,
             'created_at' => $comment->created_at->toIso8601String(),
             'edited_at' => $comment->edited_at?->toIso8601String(),
+            'is_mine' => $comment->user_id === $viewer->id,
             'can' => [
                 'update' => $viewer->can('update', $comment),
                 'delete' => $viewer->can('delete', $comment),

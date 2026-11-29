@@ -14,6 +14,14 @@ test('a buyer can post, edit and delete a comment', async ({ page }) => {
     await expect(comment.locator('b')).toHaveCount(0);
     await expect(page.getByLabel('New comment')).toHaveValue('');
 
+    // Your own comments read like a chat: on the right, marked as yours.
+    await expect(comment).toContainText('You');
+    await expect(comment).not.toContainText('Browser Buyer');
+    await expect(comment.locator('[data-slot="bubble"]')).toHaveAttribute(
+        'data-align',
+        'end',
+    );
+
     await comment.getByRole('button', { name: 'Edit comment' }).click();
     await page
         .getByLabel('Comment', { exact: true })
