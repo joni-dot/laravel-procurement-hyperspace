@@ -64,7 +64,7 @@ A change is done when every line below is true, or the pull request says which o
 ### Access control
 
 - **Deny by default.** A route without a permission check is a bug, even if the page shows nothing sensitive today. Every route group under `/{company}` runs the `company` middleware; every record route uses a policy.
-- **Check the object, not just the role.** A buyer may edit *this* supplier, a project member may see *this* project. Policies take the record. The role alone is enough only for pages without a record.
+- **Check the object, not just the role.** A buyer may edit _this_ supplier, a project member may see _this_ project. Policies take the record. The role alone is enough only for pages without a record.
 - **Leave data out, don't hide it.** A response is built from what the role may see. A `v-if` in Vue is for layout, never for protection. Test this by asserting on the response's props for each role.
 - **404 for what you may not know exists.** Another company's record, an unknown company and a platform page for a non-platform admin all give 404, never 403, so nothing leaks about what exists.
 - **Platform admins are not super users.** They see no company data and never join a company that has members. Anything new on `/platform` keeps that line.
@@ -213,16 +213,16 @@ Every pull request is reviewed before it is merged, by someone (or some agent) w
 
 ## What blocks a merge
 
-| Finding                                                                           | Severity | Blocks merge |
-| --------------------------------------------------------------------------------- | -------- | ------------ |
-| Data of one company visible to another; sign-in or session weakness; secret in the repository | High     | Yes          |
-| Role sees data it may not; missing permission check; input reaches a query or page unchecked | High     | Yes          |
-| Personal data in a log or error report; email link from the request host           | Medium   | Yes          |
-| Query count grows with the rows on a list page; missing index on a filtered column | Medium   | Yes          |
-| Business rule copied without a test keeping the copies equal                       | Medium   | Yes          |
-| Missing test for new behaviour; missing browser test for a new page                | Medium   | Yes          |
-| New suppression without reason; `any`; dead code; text not translated              | Low      | Fix if small, else written down |
-| Naming, structure, comments                                                        | Low      | Fix if small, else written down |
+| Finding                                                                                       | Severity | Blocks merge                    |
+| --------------------------------------------------------------------------------------------- | -------- | ------------------------------- |
+| Data of one company visible to another; sign-in or session weakness; secret in the repository | High     | Yes                             |
+| Role sees data it may not; missing permission check; input reaches a query or page unchecked  | High     | Yes                             |
+| Personal data in a log or error report; email link from the request host                      | Medium   | Yes                             |
+| Query count grows with the rows on a list page; missing index on a filtered column            | Medium   | Yes                             |
+| Business rule copied without a test keeping the copies equal                                  | Medium   | Yes                             |
+| Missing test for new behaviour; missing browser test for a new page                           | Medium   | Yes                             |
+| New suppression without reason; `any`; dead code; text not translated                         | Low      | Fix if small, else written down |
+| Naming, structure, comments                                                                   | Low      | Fix if small, else written down |
 
 ## Keeping this standard alive
 
