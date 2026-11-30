@@ -1,18 +1,27 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
+import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { UseListReloadReturn } from '@/composables/useListReload';
 import type { Paginated } from '@/types';
 
 const props = defineProps<{
     paginator: Paginated<unknown>;
-    /** The list's reload, when the list shows placeholder rows while another page loads. */
+    /**
+     * The list's reload, when the list shows placeholder rows while another page loads. The links then
+     * wait for the list: a click is dropped while a reload is pending, and once the placeholder rows
+     * show, the links look disabled too (not sooner, so quick filters don't make them flicker). They stay
+     * in place, marked aria-disabled, so keyboard focus isn't lost.
+     */
     list?: UseListReloadReturn;
 }>();
 
 const previousPageVisit = props.list?.linkVisit() ?? {};
 const nextPageVisit = props.list?.linkVisit() ?? {};
+
+const waitingForList = computed(() => props.list?.loading.value ?? false);
+const linkClass = 'aria-disabled:pointer-events-none aria-disabled:opacity-50';
 </script>
 
 <template>
@@ -33,39 +42,45 @@ const nextPageVisit = props.list?.linkVisit() ?? {};
 
         <div class="flex gap-2">
             <Button
+                v-if="paginator.prev_page_url"
                 variant="outline"
                 size="sm"
-                :disabled="!paginator.prev_page_url"
-                :as-child="!!paginator.prev_page_url"
+                :class="linkClass"
+                as-child
             >
                 <Link
-                    v-if="paginator.prev_page_url"
                     :href="paginator.prev_page_url"
+                    :aria-disabled="waitingForList || undefined"
                     preserve-scroll
                     preserve-state
                     v-bind="previousPageVisit"
                 >
                     <ChevronLeft /> {{ $t('Previous') }}
                 </Link>
-                <template v-else><ChevronLeft /> {{ $t('Previous') }}</template>
+            </Button>
+            <Button v-else variant="outline" size="sm" disabled>
+                <ChevronLeft /> {{ $t('Previous') }}
             </Button>
 
             <Button
+                v-if="paginator.next_page_url"
                 variant="outline"
                 size="sm"
-                :disabled="!paginator.next_page_url"
-                :as-child="!!paginator.next_page_url"
+                :class="linkClass"
+                as-child
             >
                 <Link
-                    v-if="paginator.next_page_url"
                     :href="paginator.next_page_url"
+                    :aria-disabled="waitingForList || undefined"
                     preserve-scroll
                     preserve-state
                     v-bind="nextPageVisit"
                 >
                     {{ $t('Next') }} <ChevronRight />
                 </Link>
-                <template v-else>{{ $t('Next') }} <ChevronRight /></template>
+            </Button>
+            <Button v-else variant="outline" size="sm" disabled>
+                {{ $t('Next') }} <ChevronRight />
             </Button>
         </div>
     </nav>

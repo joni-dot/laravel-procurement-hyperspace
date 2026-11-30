@@ -213,10 +213,15 @@ test('a slow page change shows placeholder rows until the next page arrives', as
         (url) => url.searchParams.get('page') === '2',
     );
 
-    await page.getByRole('link', { name: 'Next' }).click();
+    // By keyboard: the link stays in place while the page loads, so focus stays on it.
+    const next = page.getByRole('link', { name: 'Next' });
+    await next.focus();
+    await page.keyboard.press('Enter');
 
     await expect(page.getByTestId('table-skeleton')).toBeVisible();
     await expect(table).toHaveAttribute('aria-busy', 'true');
+    await expect(next).toHaveAttribute('aria-disabled', 'true');
+    await expect(next).toBeFocused();
 
     await expect(page.getByTestId('table-skeleton')).toHaveCount(0);
     await expect(page).toHaveURL(/page=2/);
@@ -228,53 +233,71 @@ test('a slow page change shows placeholder rows until the next page arrives', as
     ).toBeVisible();
 });
 
-test('a page change that interrupts a slow sort keeps the placeholder rows and the order of the page link', async ({
+test('the page links wait while a slow search loads, so a page of the old results never shows', async ({
     page,
 }) => {
     await page.goto(`${company}/suppliers?archived=1`);
-    const table = page.getByRole('table', { name: 'Suppliers' });
-    const nameHeading = table.getByRole('columnheader', { name: 'Name' });
     await expect(page.getByText(/^Showing 1–25 of \d+$/)).toBeVisible();
-    await holdBackListAnswers(
-        page,
-        (url) =>
-            url.searchParams.get('sort') === 'name' ||
-            url.searchParams.get('page') === '2',
-    );
+    await holdBackListAnswers(page, (url) => url.searchParams.has('search'));
 
-    await table.getByRole('button', { name: 'Name' }).click();
+    await page
+        .getByLabel('Search suppliers')
+        .fill(archivedSuppliers.namePrefix);
+
+    const next = page.getByRole('link', { name: 'Next' });
     await expect(page.getByTestId('table-skeleton')).toBeVisible();
-    // Counts every time the placeholder rows give way to real rows from here on.
-    await page.evaluate(() => {
-        const counter = window as Window & { placeholderEnded?: number };
-        let shown = true;
-        counter.placeholderEnded = 0;
-        new MutationObserver(() => {
-            const showing =
-                document.querySelector('[data-test="table-skeleton"]') !== null;
+    await expect(next).toHaveAttribute('aria-disabled', 'true');
 
-            if (shown && !showing) {
-                counter.placeholderEnded = (counter.placeholderEnded ?? 0) + 1;
-            }
+    await expect(page.getByTestId('table-skeleton')).toHaveCount(0);
+    await expect(page).toHaveURL(/search=/);
+    await expect(next).not.toHaveAttribute('aria-disabled');
+});
 
-            shown = showing;
-        }).observe(document.body, { childList: true, subtree: true });
-    });
+test('a page link clicked while a search is still being typed gives way to the search', async ({
+    page,
+}) => {
+    await page.goto(`${company}/suppliers?archived=1`);
+    await expect(page.getByText(/^Showing 1–25 of \d+$/)).toBeVisible();
 
+    // The search waits 300 ms after typing stops, so the click comes first and the search follows it.
+    await page
+        .getByLabel('Search suppliers')
+        .fill(`${archivedSuppliers.namePrefix} 0`);
     await page.getByRole('link', { name: 'Next' }).click();
 
-    await expect(page.getByText(/^Showing 26–\d+ of \d+$/)).toBeVisible();
+    await expect(page).toHaveURL(/search=/);
+    await expect(page).not.toHaveURL(/page=2/);
+    await expect(page.getByText(/^Showing 1–9 of 9$/)).toBeVisible();
+});
+
+test('a page link clicked before a filter has its answer does nothing', async ({
+    page,
+}) => {
+    await page.goto(`${company}/suppliers?archived=1`);
+    await expect(page.getByRole('link', { name: 'Next' })).toBeVisible();
+    await holdBackListAnswers(page, (url) => url.searchParams.has('status'));
+    const pageRequests: string[] = [];
+    page.on('request', (request) => {
+        if (new URL(request.url()).searchParams.has('page')) {
+            pageRequests.push(request.url());
+        }
+    });
+
+    // Both in one go inside the browser, so the click surely comes before the placeholder rows do.
+    await page.evaluate(async () => {
+        const status = document.querySelector<HTMLSelectElement>(
+            'select[aria-label="Filter by status"]',
+        );
+        status!.value = 'active';
+        status!.dispatchEvent(new Event('change'));
+        await new Promise((resolve) => setTimeout(resolve));
+        document.querySelector<HTMLAnchorElement>('a[href*="page=2"]')!.click();
+    });
+
+    await expect(page).toHaveURL(/status=active/);
     await expect(page.getByTestId('table-skeleton')).toHaveCount(0);
-    expect(
-        await page.evaluate(
-            () =>
-                (window as Window & { placeholderEnded?: number })
-                    .placeholderEnded,
-        ),
-    ).toBe(1);
-    // The page link carries the order of the rows on screen, so the heading goes back to it.
-    await expect(nameHeading).toHaveAttribute('aria-sort', 'ascending');
-    await expect(page).not.toHaveURL(/sort=/);
+    await expect(page).not.toHaveURL(/page=2/);
+    expect(pageRequests).toEqual([]);
 });
 
 // The browser logs the server's 500 as an error, which the shared test setup would fail on.
