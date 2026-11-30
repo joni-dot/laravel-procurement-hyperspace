@@ -2,11 +2,17 @@
 import { Link } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import type { UseListReloadReturn } from '@/composables/useListReload';
 import type { Paginated } from '@/types';
 
-defineProps<{
+const props = defineProps<{
     paginator: Paginated<unknown>;
+    /** The list's reload, when the list shows placeholder rows while another page loads. */
+    list?: UseListReloadReturn;
 }>();
+
+const previousPageVisit = props.list?.linkVisit() ?? {};
+const nextPageVisit = props.list?.linkVisit() ?? {};
 </script>
 
 <template>
@@ -37,6 +43,7 @@ defineProps<{
                     :href="paginator.prev_page_url"
                     preserve-scroll
                     preserve-state
+                    v-bind="previousPageVisit"
                 >
                     <ChevronLeft /> {{ $t('Previous') }}
                 </Link>
@@ -54,6 +61,7 @@ defineProps<{
                     :href="paginator.next_page_url"
                     preserve-scroll
                     preserve-state
+                    v-bind="nextPageVisit"
                 >
                     {{ $t('Next') }} <ChevronRight />
                 </Link>

@@ -10,7 +10,8 @@ import Pagination from '@/components/Pagination.vue';
 import CreateProjectDialog from '@/components/ppr/projects/CreateProjectDialog.vue';
 import { Input } from '@/components/ui/input';
 import { useColumnSettings } from '@/composables/useColumnSettings';
-import type { ReloadCallbacks } from '@/composables/useServerSort';
+import type { ReloadCallbacks } from '@/composables/useListReload';
+import { useListReload } from '@/composables/useListReload';
 import { useServerSort } from '@/composables/useServerSort';
 import { trans } from '@/lib/i18n';
 import type { DataTableColumn, Paginated, TableSort } from '@/types';
@@ -54,7 +55,7 @@ const { hiddenColumns, toggle: toggleColumn } = useColumnSettings(
 
 const search = ref(props.filters.search);
 
-function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
+function loadList(callbacks: ReloadCallbacks): void {
     router.get(
         ProjectController.index.url(),
         { ...sorting.queryParams(), search: search.value || undefined },
@@ -68,11 +69,12 @@ function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
     );
 }
 
-const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, applyFilters);
+const list = useListReload(loadList);
+const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, list);
 
 watch(
     search,
-    useDebounceFn(() => applyFilters(), 300),
+    useDebounceFn(() => list.reload(), 300),
 );
 
 const emptyText = computed(() =>
@@ -128,7 +130,8 @@ const emptyText = computed(() =>
             :label="$t('Projects')"
             :empty-text="emptyText"
             :sort="sorting.sort.value"
-            :loading="sorting.loading.value"
+            :loading="list.loading.value"
+            :sort-loading="sorting.loading.value"
             :hidden-columns="hiddenColumns"
             @update:sort="sorting.setSort"
         >
@@ -148,6 +151,6 @@ const emptyText = computed(() =>
             </template>
         </DataTable>
 
-        <Pagination :paginator="projects" />
+        <Pagination :paginator="projects" :list="list" />
     </div>
 </template>

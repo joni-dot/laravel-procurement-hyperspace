@@ -17,8 +17,9 @@ import type { DataTableColumn, TableSort } from '@/types';
 /**
  * A list table in the style of shadcn-vue's data table: sortable headings and a choice of columns.
  * The order itself comes from the server (or from the page, for a list loaded whole): this component
- * only shows the current order and asks for a new one. While `loading`, the rows give way to
- * placeholder rows of the same height, so the table never jumps or dims.
+ * only shows the current order and asks for a new one. While `loading` (a slow reload of the list, for
+ * a new order or new filters), the rows give way to placeholder rows of the same height, so the table never
+ * jumps or dims. `sortLoading` also turns the sorted column's arrow into a spinner.
  */
 const props = withDefaults(
     defineProps<{
@@ -31,11 +32,13 @@ const props = withDefaults(
         emptyText: string;
         sort?: TableSort | null;
         loading?: boolean;
+        sortLoading?: boolean;
         hiddenColumns?: string[];
     }>(),
     {
         sort: null,
         loading: false,
+        sortLoading: false,
         hiddenColumns: () => [],
     },
 );
@@ -119,7 +122,9 @@ function text(row: Row, column: DataTableColumn): string {
                             v-if="column.sortable"
                             :label="column.label"
                             :direction="directionOf(column)"
-                            :loading="loading && sort?.column === column.key"
+                            :loading="
+                                sortLoading && sort?.column === column.key
+                            "
                             @sort="sortBy(column)"
                         />
                         <span v-else :class="column.hideLabel && 'sr-only'">

@@ -24,7 +24,8 @@ import ChangeRoleDialog from '@/components/users/ChangeRoleDialog.vue';
 import InviteUserDialog from '@/components/users/InviteUserDialog.vue';
 import MembershipStatusBadge from '@/components/users/MembershipStatusBadge.vue';
 import { useColumnSettings } from '@/composables/useColumnSettings';
-import type { ReloadCallbacks } from '@/composables/useServerSort';
+import type { ReloadCallbacks } from '@/composables/useListReload';
+import { useListReload } from '@/composables/useListReload';
 import { useServerSort } from '@/composables/useServerSort';
 import type {
     DataTableColumn,
@@ -81,7 +82,7 @@ const memberBeingDeactivated = ref<Member | null>(null);
 
 const search = ref(props.filters.search);
 
-function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
+function loadList(callbacks: ReloadCallbacks): void {
     router.get(
         MembershipController.index.url(),
         { ...sorting.queryParams(), search: search.value || undefined },
@@ -95,11 +96,12 @@ function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
     );
 }
 
-const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, applyFilters);
+const list = useListReload(loadList);
+const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, list);
 
 watch(
     search,
-    useDebounceFn(() => applyFilters(), 300),
+    useDebounceFn(() => list.reload(), 300),
 );
 
 function roleLabel(member: Member): string {
@@ -174,7 +176,8 @@ function resendInvitation(member: Member): void {
             :label="$t('Users')"
             :empty-text="$t('No users found.')"
             :sort="sorting.sort.value"
-            :loading="sorting.loading.value"
+            :loading="list.loading.value"
+            :sort-loading="sorting.loading.value"
             :hidden-columns="hiddenColumns"
             @update:sort="sorting.setSort"
         >
@@ -245,7 +248,7 @@ function resendInvitation(member: Member): void {
             </template>
         </DataTable>
 
-        <Pagination :paginator="users" />
+        <Pagination :paginator="users" :list="list" />
     </div>
 
     <ChangeRoleDialog

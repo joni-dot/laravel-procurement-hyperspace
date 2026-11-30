@@ -16,7 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useColumnSettings } from '@/composables/useColumnSettings';
-import type { ReloadCallbacks } from '@/composables/useServerSort';
+import type { ReloadCallbacks } from '@/composables/useListReload';
+import { useListReload } from '@/composables/useListReload';
 import { useServerSort } from '@/composables/useServerSort';
 import type { DataTableColumn, Paginated, TableSort } from '@/types';
 import type {
@@ -92,7 +93,7 @@ const filters = reactive({
     contractsActionSoon: props.filters.contracts_action_soon,
 });
 
-function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
+function loadList(callbacks: ReloadCallbacks): void {
     router.get(
         SupplierController.index.url(),
         {
@@ -117,11 +118,12 @@ function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
     );
 }
 
-const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, applyFilters);
+const list = useListReload(loadList);
+const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, list);
 
 watch(
     () => filters.search,
-    useDebounceFn(() => applyFilters(), 300),
+    useDebounceFn(() => list.reload(), 300),
 );
 watch(
     () => [
@@ -134,7 +136,7 @@ watch(
         filters.ratingOverdue,
         filters.contractsActionSoon,
     ],
-    () => applyFilters(),
+    () => list.reload(),
 );
 </script>
 
@@ -265,7 +267,8 @@ watch(
             :label="$t('Suppliers')"
             :empty-text="$t('No suppliers found.')"
             :sort="sorting.sort.value"
-            :loading="sorting.loading.value"
+            :loading="list.loading.value"
+            :sort-loading="sorting.loading.value"
             :hidden-columns="hiddenColumns"
             @update:sort="sorting.setSort"
         >
@@ -315,6 +318,6 @@ watch(
             </template>
         </DataTable>
 
-        <Pagination :paginator="suppliers" />
+        <Pagination :paginator="suppliers" :list="list" />
     </div>
 </template>

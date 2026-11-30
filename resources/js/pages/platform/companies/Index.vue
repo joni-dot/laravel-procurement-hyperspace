@@ -24,7 +24,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useColumnSettings } from '@/composables/useColumnSettings';
-import type { ReloadCallbacks } from '@/composables/useServerSort';
+import type { ReloadCallbacks } from '@/composables/useListReload';
+import { useListReload } from '@/composables/useListReload';
 import { useServerSort } from '@/composables/useServerSort';
 import { formatDate } from '@/lib/format';
 import type {
@@ -91,7 +92,7 @@ const companyNeedingAdmin = computed(
 
 const search = ref(props.filters.search);
 
-function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
+function loadList(callbacks: ReloadCallbacks): void {
     router.get(
         CompanyController.index.url(),
         { ...sorting.queryParams(), search: search.value || undefined },
@@ -105,11 +106,12 @@ function applyFilters(callbacks: Partial<ReloadCallbacks> = {}): void {
     );
 }
 
-const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, applyFilters);
+const list = useListReload(loadList);
+const sorting = useServerSort(props.filters.sort, DEFAULT_SORT, list);
 
 watch(
     search,
-    useDebounceFn(() => applyFilters(), 300),
+    useDebounceFn(() => list.reload(), 300),
 );
 
 function memberSummary(company: PlatformCompanyRow): string {
@@ -182,7 +184,8 @@ function memberSummary(company: PlatformCompanyRow): string {
             :label="$t('Companies')"
             :empty-text="$t('No companies found.')"
             :sort="sorting.sort.value"
-            :loading="sorting.loading.value"
+            :loading="list.loading.value"
+            :sort-loading="sorting.loading.value"
             :hidden-columns="hiddenColumns"
             @update:sort="sorting.setSort"
         >
@@ -257,7 +260,7 @@ function memberSummary(company: PlatformCompanyRow): string {
             </template>
         </DataTable>
 
-        <Pagination :paginator="companies" />
+        <Pagination :paginator="companies" :list="list" />
     </div>
 
     <CompanyDialog
