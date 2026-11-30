@@ -66,6 +66,12 @@ export const seeded = {
     busySupplierCommentCount: 25,
 } as const;
 
+// More than one page (25 a page), all archived so only the archived list shows them.
+export const archivedSuppliers = {
+    count: 30,
+    namePrefix: 'Archived Paging Supplier',
+} as const;
+
 // ---- Projects module (BrowserTestProjects.php). Project ids are those inside the browser test company.
 // The project tests' "member" is users.viewer: a company viewer whose rights come from project roles.
 

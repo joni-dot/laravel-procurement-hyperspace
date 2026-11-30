@@ -1,59 +1,42 @@
-import { ref } from 'vue';
-import type { Ref } from 'vue';
+import { computed, ref } from 'vue';
+import type { ComputedRef, Ref } from 'vue';
+import type { UseListReloadReturn } from '@/composables/useListReload';
 import type { TableSort } from '@/types';
-
-export type ReloadCallbacks = {
-    onFinish: () => void;
-    /** The request failed or was cancelled: the rows still have the old order. */
-    onError: () => void;
-    onCancel: () => void;
-};
 
 export type UseServerSortReturn = {
     sort: Ref<TableSort>;
-    /** True from the click on a heading until the newly ordered rows have arrived. */
-    loading: Ref<boolean>;
+    /** True while a slow reload that a click on a heading started is still the newest one. */
+    loading: ComputedRef<boolean>;
     setSort: (sort: TableSort) => void;
     /** The address parameters of the current order; empty while it is the default, like the other filters. */
     queryParams: () => { sort?: string; direction?: string };
 };
 
 /**
- * Sorting done by the server. The page passes its own reload (a partial `router.get` with its filters);
- * this keeps the chosen order and the loading state the table shows meanwhile.
+ * Sorting done by the server. The page passes its list reload (see useListReload), shared with its
+ * filters; this keeps the chosen order and tells the heading when the new order is still on its way.
  */
 export function useServerSort(
     initial: TableSort,
     defaultSort: TableSort,
-    reload: (callbacks: ReloadCallbacks) => void,
+    list: UseListReloadReturn,
 ): UseServerSortReturn {
     const sort = ref<TableSort>({ ...initial });
-    const loading = ref(false);
-    let latestRequest = 0;
+    const sortRequest = ref<number | null>(null);
+    const loading = computed(
+        () =>
+            list.loading.value &&
+            sortRequest.value === list.newestRequest.value,
+    );
 
     function setSort(next: TableSort): void {
         const previous = sort.value;
         sort.value = { ...next };
-        loading.value = true;
-        // A click during a load starts a new request; only the newest one may end the loading state.
-        const request = ++latestRequest;
 
-        // When the newest request fails, or another visit cancels it, the rows keep their old order,
-        // so the heading goes back to showing that order.
-        const keepPreviousOrder = (): void => {
-            if (request === latestRequest) {
-                sort.value = previous;
-            }
-        };
-
-        reload({
-            onFinish: () => {
-                if (request === latestRequest) {
-                    loading.value = false;
-                }
-            },
-            onError: keepPreviousOrder,
-            onCancel: keepPreviousOrder,
+        // When the newest request fails, or a visit to another page cancels it, the rows keep their old
+        // order, so the heading goes back to showing that order.
+        sortRequest.value = list.reload({
+            onFailed: () => (sort.value = previous),
         });
     }
 

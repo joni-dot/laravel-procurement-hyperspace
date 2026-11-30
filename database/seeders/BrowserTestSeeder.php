@@ -67,6 +67,7 @@ class BrowserTestSeeder extends Seeder
         ]);
 
         app(BrowserTestProjects::class)->add($admin, $viewer, $manager);
+        $this->addArchivedSuppliers();
 
         $this->addPlatformAdmin();
         $this->inviteToAnotherCompany($viewer);
@@ -74,6 +75,17 @@ class BrowserTestSeeder extends Seeder
         $this->addSupplierNotification($admin, $supplier);
         $this->addOnboardingCompanies();
         $this->addCompanyWithoutAdmin();
+    }
+
+    /**
+     * More archived suppliers than fit on one page, for the paging test (archivedSuppliers in test-data.ts).
+     * Archived, so the main list, the dashboards and the supplier searches never show them.
+     */
+    private function addArchivedSuppliers(): void
+    {
+        Supplier::factory()->archived()->count(30)
+            ->sequence(fn ($sequence) => ['name' => sprintf('Archived Paging Supplier %02d', $sequence->index + 1)])
+            ->create();
     }
 
     /**
