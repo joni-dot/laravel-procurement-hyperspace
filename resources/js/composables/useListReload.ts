@@ -21,7 +21,11 @@ export type ListReloadOptions = {
 };
 
 /** Callbacks for an Inertia `Link` that loads another view of the list, such as the next page. */
-export type ListLinkVisit = ReloadCallbacks & { onStart: () => void };
+export type ListLinkVisit = ReloadCallbacks & {
+    /** Returns false to drop the click while the list is waiting for an answer. */
+    onBefore: () => boolean;
+    onStart: () => void;
+};
 
 export type UseListReloadReturn = {
     /**
@@ -35,7 +39,9 @@ export type UseListReloadReturn = {
     reload: (options?: ListReloadOptions) => number;
     /**
      * For a link that loads the list itself (the page numbers): its visits count as reloads too, so they
-     * show the placeholder rows and a newer reload replaces them. Make one per link.
+     * show the placeholder rows and a newer reload replaces them. A click while another reload is pending
+     * is dropped: the link's address carries the filters of the last answer, not the ones on screen.
+     * Make one per link.
      */
     linkVisit: () => ListLinkVisit;
 };
@@ -49,6 +55,8 @@ export function useListReload(
     load: (callbacks: ReloadCallbacks) => void,
 ): UseListReloadReturn {
     const loading = ref(false);
+    /** True from the moment a reload is asked for until the newest one has its answer, however fast. */
+    const pending = ref(false);
     const newestRequest = ref(0);
     let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -56,11 +64,13 @@ export function useListReload(
         clearTimeout(slowTimer);
         slowTimer = undefined;
         loading.value = false;
+        pending.value = false;
     }
 
     /** Counts a new request as the newest and returns the callbacks for its visit. */
     function begin(options: ListReloadOptions = {}): ReloadCallbacks {
         const request = ++newestRequest.value;
+        pending.value = true;
         const isNewest = (): boolean => request === newestRequest.value;
         const failed = (): void => {
             if (isNewest()) {
@@ -78,14 +88,11 @@ export function useListReload(
         }
 
         return {
-            // A page link starts its visit in the same step as Inertia cancels the request it replaces,
-            // so waiting one microtask lets that visit become the newest before this one ends the loading.
-            onFinish: () =>
-                queueMicrotask(() => {
-                    if (isNewest()) {
-                        stopLoading();
-                    }
-                }),
+            onFinish: () => {
+                if (isNewest()) {
+                    stopLoading();
+                }
+            },
             onError: failed,
             onHttpException: failed,
             onNetworkError: failed,
@@ -103,9 +110,9 @@ export function useListReload(
     function linkVisit(): ListLinkVisit {
         let visit: ReloadCallbacks | null = null;
 
-        // Counted on start, after Inertia has cancelled the request this link interrupts: the link's
-        // address carries the filters and order of the last answer, so a pending new order is undone.
+        // Counted on start, once the click has passed onBefore and the visit is really made.
         return {
+            onBefore: () => !pending.value,
             onStart: () => (visit = begin()),
             onFinish: () => visit?.onFinish(),
             onError: () => visit?.onError(),
