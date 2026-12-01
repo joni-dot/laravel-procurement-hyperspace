@@ -9,6 +9,7 @@ parameters:
         - config/
         - database/
         - routes/
+        - tests/Impact/
 
     level: 7
 
