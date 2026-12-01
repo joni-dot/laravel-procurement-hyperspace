@@ -16,6 +16,13 @@ abstract class TestCase extends BaseTestCase
      */
     protected ?Company $company = null;
 
+    /** Here rather than in createApplication(), which some tests replace with their own. */
+    protected function refreshApplication()
+    {
+        parent::refreshApplication();
+        ParallelDatabase::use($this->app);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

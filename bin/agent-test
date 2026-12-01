@@ -3,7 +3,7 @@
 # the same time without emptying each other's database or faked file disks. The plain `testing` database stays for ci:check and the
 # browser tests. Run from the host.
 #
-#   bin/agent-test <name> [artisan test options]   for example: bin/agent-test a --filter=SupplierRiskTest
+#   bin/agent-test <name> [artisan test options]   for example: bin/agent-test a --filter=SupplierRiskTest, or --parallel
 #   bin/agent-test --drop <name>                   removes that agent's database and storage when its work is done
 set -euo pipefail
 
@@ -39,7 +39,10 @@ psql() {
 }
 
 if [ "$drop" = true ]; then
-    psql "DROP DATABASE IF EXISTS ${database}" >/dev/null
+    # With --parallel each test process also had a database of its own, named after its number.
+    for db in "$database" $(psql "SELECT datname FROM pg_database WHERE datname ~ '^${database}_[0-9]+\$'"); do
+        psql "DROP DATABASE IF EXISTS ${db}" >/dev/null
+    done
     docker compose exec -T -u sail laravel.test rm -rf "/tmp/agent-test-${name}"
     echo "Removed ${database} and ${storage}."
     exit 0
