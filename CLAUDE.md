@@ -13,6 +13,7 @@ The host has only Docker and git. Run PHP and Node commands through Sail.
 ./vendor/bin/sail composer ci:check      # all checks; must pass before a pull request
 ./vendor/bin/sail artisan migrate --database=owner   # migrations run as the owner; the app's own user can't create tables
 ./vendor/bin/sail artisan test --filter=SupplierRiskTest   # one test class
+bin/test-changed                         # only the PHP tests the changes can affect (from the host; --list shows why)
 ./vendor/bin/sail composer lint          # fix PHP style
 ./vendor/bin/sail pnpm run check:fix     # fix frontend style and lint
 ./vendor/bin/sail restart queue scheduler  # after changing PHP that runs in the background
@@ -22,7 +23,7 @@ tests/Browser/run.sh                     # real-browser tests, run from the host
 
 There is no `.env.testing`: `artisan ... --env=testing` still uses the development database. Only `artisan test` (phpunit.xml) and `bin/agent-test` reach the test databases, so never migrate or seed with `--env=testing`.
 
-Helper scripts for several agents working at once, run from the host: `bin/agent-test <name>` (tests on the agent's own database), `bin/browser-test` (browser tests behind a lock), `bin/sync-check --fix` and `bin/lint-files <files>`.
+Helper scripts for several agents working at once, run from the host: `bin/agent-test <name>` (tests on the agent's own database), `bin/test-changed --agent <name>` (only the tests the changes can affect, on that database), `bin/browser-test` (browser tests behind a lock), `bin/sync-check --fix` and `bin/lint-files <files>`.
 
 `ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests. GitHub runs the same command and the browser tests on every pull request.
 
@@ -117,5 +118,6 @@ Every change meets [docs/standards.md](docs/standards.md), the security and code
 - **Seeders must refuse to run in production.** `SeedersRefuseProductionTest` covers this, so add any new seeder to it.
 - **Every app page links to the source code** (`SOURCE_CODE_URL`, shared as `sourceCodeUrl`, shown in the sidebar and on the sign-in pages). The AGPL licence needs it; keep it on new Inertia layouts. Laravel's plain error pages don't have it yet.
 - **List tables (README "List tables").** The only place a column key from the address becomes SQL is the allowlist a controller gives `ListFilters::sort()` (a constant array of literal strings); never put request text into `orderBy`/`orderByRaw`, and never sort by a value the page works out after the query unless its SQL twin is tested to agree. Every list keeps its default order so the existing tests hold. Column choices are read with `App\Tables\ColumnSettings` (one query per page, `hiddenColumnsFor()` for several tables) and saved only through `UpdateTableColumnsController`; table keys are dotted lowercase names such as `srm.suppliers`, and the column with the row's link, the column the list is sorted by and the actions column are never hideable. Use `DataTable` from `resources/js/components/data-table` for a list; the package tree is the one list with its own markup and uses `visibleColumns()`.
+- **`bin/test-changed` sees code through a coverage map,** so it can't see a test that reads source files instead of running code: such a test goes into `TestSelection::SOURCE_READERS` (`tests/Impact`), or it stops running when it should. A path the rules don't know runs every test. It is for quick feedback only; the full suite still runs before every pull request.
 - **After `shadcn-vue add`, check what it changed.** Its registry has imported `cn` from an unrelated npm package named `cn` and installed that package; `cn` must come from `@/lib/utils`. `UiComponentImportsTest` fails on either.
 - **Generated code:** `resources/js/actions`, `resources/js/routes` and `resources/js/wayfinder` are generated and ignored by git. Don't edit them.

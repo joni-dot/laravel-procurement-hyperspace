@@ -37,12 +37,13 @@ You only need Docker and git. Every PHP and Node command runs through [Laravel S
 ```bash
 ./vendor/bin/sail up -d                  # start everything
 ./vendor/bin/sail composer ci:check      # all checks; must pass before a pull request
+bin/test-changed                         # only the PHP tests your changes can affect, run from the host
 ./vendor/bin/sail composer lint          # fix PHP style
 ./vendor/bin/sail pnpm run check:fix     # fix frontend style and lint
 tests/Browser/run.sh                     # real-browser tests, run from the host
 ```
 
-`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests. The README explains setup and the browser tests.
+`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests. `bin/test-changed` is for quick feedback while you work: it picks tests from a map of which code each test runs (built on first use, rebuilt with `--build-map` after pulling `main`), so run `ci:check` before a pull request. The README explains setup and the browser tests.
 
 ## What we expect in a change
 
