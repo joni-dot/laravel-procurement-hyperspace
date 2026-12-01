@@ -43,7 +43,7 @@ bin/test-changed                         # only the PHP tests your changes can a
 tests/Browser/run.sh                     # real-browser tests, run from the host
 ```
 
-`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests. `bin/test-changed` is for quick feedback while you work: it picks tests from a map of which code each test runs (built on first use, rebuilt with `--build-map` after pulling `main`), so run `ci:check` before a pull request. The README explains setup and the browser tests.
+`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests, the PHP tests in several processes at once (each with a test database and storage folder of its own). `bin/test-changed` is for quick feedback while you work: it picks tests from a map of which code each test runs (built on first use, rebuilt with `--build-map` after pulling `main`), so run `ci:check` before a pull request. The README explains setup and the browser tests.
 
 ## What we expect in a change
 
@@ -58,7 +58,7 @@ The full standard is in [docs/standards.md](docs/standards.md); its "Definition 
 ## Pull requests
 
 - Open a pull request against `main`. Say what changes, why, and how you tested it, and include a short note on security and performance.
-- The **`ci`** check (the same `composer ci:check` plus the browser tests) must pass before a merge.
+- The **`ci`** check must pass before a merge. It passes when the `composer ci:check` job and the three browser test jobs, which run at the same time, all pass.
 - A maintainer reviews and merges. Nobody pushes to `main` directly.
 
 ## Licence

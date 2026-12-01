@@ -2,7 +2,8 @@
 # tests/Browser/run.sh behind a lock, so only one browser test run happens at a time even when
 # several agents work in this folder. Takes the same arguments, for example: bin/browser-test viewer
 #
-# The browser tests use the `testing` database, the same one as `sail composer ci:check`, so don't run
+# The browser tests use the `testing` database. `sail composer ci:check` runs its PHP tests on databases of
+# their own (`testing_1` and so on), but both are heavy, so don't run
 # both at once.
 set -euo pipefail
 
