@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Runs only the PHP tests that changes can affect, for quick feedback while building. The full suite
+# (composer ci:check) still runs before every pull request. Run from the host.
+#
+#   bin/test-changed [--agent <name>] [--list] [artisan test options]
+#   bin/test-changed --build-map
+#
+# The choice comes from a test map: one full test run that records which code each test runs. It is
+# built the first time (as long as the full suite takes); rebuild it after pulling main, so that changes
+# merged since don't make every run longer. --list shows what would run and why. --agent runs the tests on
+# that agent's own database (see bin/agent-test); without it they use the `testing` database. The map is
+# always built on a database of its own.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+usage() {
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+map=.phpunit.cache/test-map.json
+lock="$(git rev-parse --git-common-dir)/test-map.lock"
+
+agent=''
+list=false
+build=false
+options=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --agent)
+            [ $# -ge 2 ] || usage
+            agent="$2"
+            shift 2
+            ;;
+        --list) list=true; shift ;;
+        --build-map) build=true; shift ;;
+        -h | --help) usage ;;
+        *) options+=("$1"); shift ;;
+    esac
+done
+
+in_app() {
+    docker compose exec -T -u sail laravel.test "$@"
+}
+
+run_tests() {
+    if [ -n "$agent" ]; then
+        bin/agent-test "$agent" "$@"
+    else
+        in_app php artisan test "$@"
+    fi
+}
+
+changed_since() {
+    { git diff --name-only --no-renames "$1"; git ls-files --others --exclude-standard; } | sort -u
+}
+
+# Runs every test once with coverage on a database of its own, so it never empties the `testing` database
+# under someone else's run. Only one build at a time; a second one waits and then uses the new map.
+build_map() {
+    exec 8>"$lock"
+    if ! flock --nonblock 8; then
+        echo 'Another run is building the test map; waiting for it...' >&2
+        flock 8
+        flock --unlock 8
+        return 0
+    fi
+
+    local commit coverage fingerprints status=0
+    # The fingerprints below must describe the same files the container is about to test.
+    bin/sync-check --fix >/dev/null || echo 'Some files still differ inside the container; see bin/sync-check.' >&2
+    commit="$(git rev-parse HEAD)"
+    # Taken before the tests run, so an edit made while they run counts as not seen by the map.
+    fingerprints="$(changed_since HEAD | while IFS= read -r file; do
+        if [ -f "$file" ]; then sha1sum -- "$file"; else printf -- '-  %s\n' "$file"; fi
+    done)"
+    coverage="/tmp/test-map-$$.cov"
+
+    echo 'Building the test map: every test runs once while pcov records the code it runs...' >&2
+    bin/agent-test testmap --coverage-php="$coverage" --coverage-filter=database || status=$?
+
+    # After a failure the uncommitted changes don't count as seen, so the next runs test them again.
+    if [ "$status" -ne 0 ]; then
+        fingerprints=''
+    fi
+    printf '%s\n' "$fingerprints" | in_app php tests/Impact/impact.php build "$coverage" "$map" "$commit"
+    in_app rm -f "$coverage"
+    flock --unlock 8
+
+    if [ "$status" -ne 0 ]; then
+        echo 'Some tests failed while the map was built. The map is still right about which code each test ran.' >&2
+    fi
+    return "$status"
+}
+
+map_commit() {
+    in_app php -r 'echo json_decode(file_get_contents($argv[1]), true)["commit"];' "$map"
+}
+
+if [ "$build" = true ]; then
+    build_map
+    exit
+fi
+
+# A first build runs every test, so its failures are this run's failures too.
+built_status=0
+if [ ! -f "$map" ]; then
+    echo 'There is no test map yet, so it is built first.' >&2
+    build_map || built_status=$?
+fi
+
+base="$(map_commit)"
+if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+    echo 'The commit the test map was built at is gone, so the map is built again.' >&2
+    build_map || built_status=$?
+    base="$(map_commit)"
+fi
+
+behind="$(git rev-list --count "${base}..HEAD")"
+if [ "$behind" -gt 0 ]; then
+    echo "The test map is ${behind} commits old; changes in those commits are tested too. Rebuild it after pulling main: bin/test-changed --build-map" >&2
+fi
+
+# Docker Desktop sometimes misses a quick edit, and the tests would run an old copy of the file.
+bin/sync-check --fix >/dev/null || echo 'Some files still differ inside the container; see bin/sync-check.' >&2
+
+selection="$(changed_since "$base" | in_app php tests/Impact/impact.php select "$map")"
+kind="$(head -n 1 <<<"$selection")"
+mapfile -t tests < <(tail -n +2 <<<"$selection")
+
+case "$kind" in
+    none)
+        echo 'No PHP test can notice these changes.' >&2
+        exit "$built_status"
+        ;;
+    everything)
+        echo 'Every test runs.' >&2
+        tests=()
+        ;;
+    some)
+        echo "${#tests[@]} test files run." >&2
+        ;;
+    *)
+        echo "Unexpected answer from the test selection: $kind" >&2
+        exit 1
+        ;;
+esac
+
+if [ "$list" = true ]; then
+    [ ${#tests[@]} -eq 0 ] || printf '%s\n' "${tests[@]}"
+    exit "$built_status"
+fi
+
+run_tests "${tests[@]}" "${options[@]}" || exit
+exit "$built_status"
