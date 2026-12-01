@@ -6,10 +6,10 @@
 #   bin/test-changed --build-map
 #
 # The choice comes from a test map: one full test run that records which code each test runs. It is
-# built the first time (as long as the full suite takes); rebuild it after pulling main, so that changes
+# built the first time (about two minutes); rebuild it after pulling main, so that changes
 # merged since don't make every run longer. --list shows what would run and why. --agent runs the tests on
-# that agent's own database (see bin/agent-test); without it they use the `testing` database. The map is
-# always built on a database of its own.
+# that agent's own databases (see bin/agent-test); without it they use the same ones as composer ci:check
+# (`testing_1` and so on), so don't run both at once. The map is always built on databases of its own.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -20,6 +20,10 @@ usage() {
 }
 
 map=.phpunit.cache/test-map.json
+# Lists the selected test files, because a parallel run takes only one test path. One per run, so
+# two runs at once don't overwrite each other's.
+selected_config=".phpunit.cache/test-changed-$$.xml"
+trap 'rm -f "$selected_config"' EXIT
 lock="$(git rev-parse --git-common-dir)/test-map.lock"
 
 agent=''
@@ -46,9 +50,9 @@ in_app() {
 
 run_tests() {
     if [ -n "$agent" ]; then
-        bin/agent-test "$agent" "$@"
+        bin/agent-test "$agent" --parallel "$@"
     else
-        in_app php artisan test "$@"
+        in_app php artisan test --parallel "$@"
     fi
 }
 
@@ -78,7 +82,9 @@ build_map() {
     coverage="/tmp/test-map-$$.cov"
 
     echo 'Building the test map: every test runs once while pcov records the code it runs...' >&2
-    bin/agent-test testmap --coverage-php="$coverage" --coverage-filter=database || status=$?
+    # In parallel each process runs the migrations once, so they are credited to several first tests
+    # instead of one; TestSelection already runs every test for them and the code they use.
+    bin/agent-test testmap --parallel --coverage-php="$coverage" --coverage-filter=database || status=$?
 
     # After a failure the uncommitted changes don't count as seen, so the next runs test them again.
     if [ "$status" -ne 0 ]; then
@@ -152,5 +158,10 @@ if [ "$list" = true ]; then
     exit "$built_status"
 fi
 
-run_tests "${tests[@]}" "${options[@]}" || exit
+if [ ${#tests[@]} -gt 0 ]; then
+    printf '%s\n' "${tests[@]}" | in_app php tests/Impact/impact.php config "$selected_config"
+    options=("--configuration=$selected_config" "${options[@]}")
+fi
+
+run_tests "${options[@]}" || exit
 exit "$built_status"

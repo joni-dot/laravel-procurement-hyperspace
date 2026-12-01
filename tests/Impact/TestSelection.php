@@ -23,7 +23,7 @@ final class TestSelection
     ];
 
     /** The tests of this selection itself. */
-    public const array OWN_TESTS = ['tests/Unit/CoverageMapTest.php', 'tests/Unit/TestSelectionTest.php'];
+    public const array OWN_TESTS = ['tests/Unit/CoverageMapTest.php', 'tests/Unit/SelectedTestsConfigTest.php', 'tests/Unit/TestSelectionTest.php'];
 
     /** Paths whose changes no PHP test can notice. */
     private const array UNSEEN_BY_TESTS = [
