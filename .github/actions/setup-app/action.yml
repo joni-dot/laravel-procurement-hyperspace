@@ -1,0 +1,38 @@
+name: Set up the app
+description: >-
+  PHP, Node, the app's restricted database user and `composer setup`, as every test job needs them.
+  The job checks out the code and starts PostgreSQL and Redis first.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup PHP
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+      with:
+        php-version: '8.5'
+        extensions: pdo_pgsql, pgsql, redis, intl
+        tools: composer:v2
+        coverage: none
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        version: 12.16.1
+
+    - name: Setup Node
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '24'
+        cache: pnpm
+
+    # Same split as in docker/pgsql: the owner runs migrations, the app connects as a restricted
+    # user, so the companies' row-level security applies to the tests.
+    - name: Create the app's restricted database user
+      shell: bash
+      run: |
+        psql -h 127.0.0.1 -U hyperspace -d testing -v ON_ERROR_STOP=1 -c 'CREATE ROLE hyperspace_app LOGIN NOSUPERUSER NOBYPASSRLS'
+        psql -h 127.0.0.1 -U hyperspace -d testing -v ON_ERROR_STOP=1 -v app_user=hyperspace_app -v owner=hyperspace -f docker/pgsql/app-role.sql
+
+    - name: Setup Application
+      shell: bash
+      run: composer setup

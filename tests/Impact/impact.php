@@ -6,12 +6,14 @@
  *   php tests/Impact/impact.php build <coverage file> <map file> <commit>   (input: sha1sum lines of the files
  *                                                                           with uncommitted changes, "-" if deleted)
  *   php tests/Impact/impact.php select <map file>                           (input: changed files)
+ *   php tests/Impact/impact.php config <target file>                        (input: the selected test files)
  *
  * select prints "none", "everything" or "some" on the first line, then the test files; why each path
  * picked what it did goes to standard error.
  */
 
 use Tests\Impact\CoverageMap;
+use Tests\Impact\SelectedTestsConfig;
 use Tests\Impact\TestSelection;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -50,7 +52,11 @@ switch ($argv[1] ?? '') {
         };
         break;
 
+    case 'config':
+        SelectedTestsConfig::write($root, $input, $argv[2]);
+        break;
+
     default:
-        fwrite(STDERR, "Usage: php tests/Impact/impact.php build|select ...\n");
+        fwrite(STDERR, "Usage: php tests/Impact/impact.php build|select|config ...\n");
         exit(2);
 }

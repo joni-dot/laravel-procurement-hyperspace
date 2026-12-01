@@ -25,7 +25,7 @@ There is no `.env.testing`: `artisan ... --env=testing` still uses the developme
 
 Helper scripts for several agents working at once, run from the host: `bin/agent-test <name>` (tests on the agent's own database), `bin/test-changed --agent <name>` (only the tests the changes can affect, on that database), `bin/browser-test` (browser tests behind a lock), `bin/sync-check --fix` and `bin/lint-files <files>`.
 
-`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests. GitHub runs the same command and the browser tests on every pull request.
+`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests, the PHP tests in parallel (`artisan test --parallel`; add `--parallel` to `bin/agent-test` too). GitHub runs the same command and the browser tests on every pull request, the browser tests split into three jobs; the required check `ci` passes only when every job passes (`.github/workflows/tests.yml`).
 
 If a result makes no sense, Docker Desktop may have missed a quick file edit. Run `bin/sync-check --fix`, which compares every changed file on the host and in the container and rewrites the ones that differ.
 
@@ -80,6 +80,7 @@ Every change meets [docs/standards.md](docs/standards.md), the security and code
     - Invitations never reveal whether an address has an account, and members lists never show an invited person's account details before they join.
     - `ApiClient` deliberately has no company global scope (the token endpoint needs every client); query it with the company named.
     - Tests use `Tests\Concerns\RefreshDatabase` (it migrates as the owner), and each database test starts inside its own company (`$this->company`, `enterCompany()`).
+    - PHP tests run in parallel processes. Each gets its own database (`testing_<n>`, created by the owner with `docker/pgsql/app-role.sql` in `Tests\ParallelDatabase`, hooked into `refreshApplication()` so a test with its own `createApplication()` gets it too) and its own storage folder (`Tests\ParallelStorage`). A test must not write anything else the processes share: Redis, files outside `storage_path()`, or the `testing` database the browser tests use (`ParallelTestsTest`).
 - **Viewers must not get restricted data.** Only buyers and admins see contract details (`ContractPolicy::viewDetails`), including comments about contracts, and spend (`SupplierSpendPolicy::viewAny`). Enforce this on the server by leaving the data out of the response, not by hiding it in Vue.
 - **Some rules exist twice, in PHP for a page and in SQL for a list filter, and must change together.** Tests fail if they disagree:
     - Risk: `app/Modules/Srm/Compliance/SupplierRisk.php` and `Supplier::withRiskLevel()`

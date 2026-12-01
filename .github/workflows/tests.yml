@@ -9,8 +9,10 @@ on:
 permissions:
   contents: read
 
+# The checks and the three parts of the browser tests run at the same time, each on a machine and
+# database of its own. Branch protection requires only `ci`, which passes when all of them pass.
 jobs:
-  ci:
+  checks:
     runs-on: ubuntu-latest
 
     services:
@@ -48,24 +50,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: '8.5'
-          extensions: pdo_pgsql, pgsql, redis, intl
-          tools: composer:v2
-          coverage: none
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12.16.1
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: pnpm
+      - name: Set up the app
+        uses: ./.github/actions/setup-app
 
       # Fails when a locked package has a known security problem, so a new advisory stops the next pull
       # request. JavaScript build tools are left out: only the code built from them reaches browsers.
@@ -74,18 +60,56 @@ jobs:
           composer audit --locked --no-interaction
           pnpm audit --prod
 
-      # Same split as in docker/pgsql: the owner runs migrations, the app connects as a restricted
-      # user, so the companies' row-level security applies to the tests.
-      - name: Create the app's restricted database user
-        run: |
-          psql -h 127.0.0.1 -U hyperspace -d testing -v ON_ERROR_STOP=1 -c 'CREATE ROLE hyperspace_app LOGIN NOSUPERUSER NOBYPASSRLS'
-          psql -h 127.0.0.1 -U hyperspace -d testing -v ON_ERROR_STOP=1 -v app_user=hyperspace_app -v owner=hyperspace -f docker/pgsql/app-role.sql
-
-      - name: Setup Application
-        run: composer setup
-
       - name: Run CI Checks
         run: composer ci:check
+
+  browser:
+    name: browser (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+
+    strategy:
+      # Every part runs to the end, so one failure doesn't hide another.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    services:
+      pgsql:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: testing
+          POSTGRES_USER: hyperspace
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hyperspace -d testing"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: testing
+      REDIS_HOST: 127.0.0.1
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the app
+        uses: ./.github/actions/setup-app
 
       - name: Start App for Browser Tests
         run: |
@@ -94,20 +118,37 @@ jobs:
 
       # The image version must match @playwright/test in package.json and compose.yaml.
       - name: Run Browser Tests
+        env:
+          SHARD: ${{ matrix.shard }}
         run: >-
           docker run --rm --network host
           --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true
           --volume "$PWD":/app --workdir /app
           mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
-          node_modules/.bin/playwright test
+          node_modules/.bin/playwright test --shard="$SHARD/3"
 
       - name: Keep Browser Test Results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-test-results
+          name: browser-test-results-${{ matrix.shard }}
           path: |
             tests/Browser/.output
             browser-app.log
           include-hidden-files: true
           retention-days: 7
+
+  # The check branch protection requires. It keeps its old name, so the protection needs no change.
+  ci:
+    needs: [checks, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every Test Job Passed
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "checks: $CHECKS, browser tests: $BROWSER"
+          test "$CHECKS" = success
+          test "$BROWSER" = success
