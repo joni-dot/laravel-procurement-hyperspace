@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Auth\FailedSignIns;
 use App\Auth\SignInVersion;
 use App\Auth\StrongSignIn;
 use App\Http\Responses\LogoutResponse;
@@ -10,7 +11,6 @@ use App\Http\Responses\PasswordResetFailedResponse;
 use App\Http\Responses\PasswordResetLinkRequestedResponse;
 use App\Http\VisitorAddress;
 use App\Models\User;
-use Illuminate\Auth\Events\Lockout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +19,6 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
 use Illuminate\Validation\Rules\Password;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\FailedPasswordResetResponse;
@@ -30,8 +29,6 @@ use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
-    public const int FAILED_SIGN_INS_PER_VISITOR_PER_MINUTE = 30;
-
     /**
      * Register any application services.
      */
@@ -69,34 +66,19 @@ class FortifyServiceProvider extends ServiceProvider
      * longer, so an unknown address answered faster and told who has an account. A failed check
      * here always takes auth.timebox_duration; a correct password answers at once.
      *
-     * Each failed check holds a server worker for that long, so failures are also limited per
-     * visitor, whatever addresses they try (the `login` limiter counts per address and visitor).
-     * Successful sign-ins don't count, so a whole office behind one address can still sign in.
+     * Each failed check holds a server worker that long, so failures are also limited per visitor
+     * (FailedSignIns). RefuseVisitorsWithTooManyFailedSignIns refuses most of those before Fortify's
+     * timebox starts; the check here also stops requests that arrived together and passed it at once.
      */
     private function authenticate(Request $request): ?User
     {
-        $email = $request->input(Fortify::username());
-        $password = $request->input('password');
-        $failures = 'sign-in-failures|'.VisitorAddress::forLimits($request);
+        FailedSignIns::refuseIfTooMany($request);
+        FailedSignIns::count($request);
 
-        if (RateLimiter::tooManyAttempts($failures, self::FAILED_SIGN_INS_PER_VISITOR_PER_MINUTE)) {
-            event(new Lockout($request));
-
-            throw ValidationException::withMessages([
-                Fortify::username() => __('auth.throttle', [
-                    'seconds' => $seconds = RateLimiter::availableIn($failures),
-                    'minutes' => (int) ceil($seconds / 60),
-                ]),
-            ]);
-        }
-
-        // Counted before the check, so requests sent at the same time can't all slip under the limit.
-        RateLimiter::hit($failures, 60);
-
-        $user = $this->checkPassword($email, $password);
+        $user = $this->checkPassword($request->input(Fortify::username()), $request->input('password'));
 
         if ($user !== null) {
-            RateLimiter::decrement($failures);
+            FailedSignIns::forgive($request);
         }
 
         return $user;

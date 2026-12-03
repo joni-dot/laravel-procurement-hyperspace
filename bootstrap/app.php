@@ -14,6 +14,7 @@ use App\Http\Middleware\KeepCredentialsText;
 use App\Http\Middleware\LimitPasswordConfirmations;
 use App\Http\Middleware\LimitPasswordResetAttempts;
 use App\Http\Middleware\RefuseInvalidText;
+use App\Http\Middleware\RefuseVisitorsWithTooManyFailedSignIns;
 use App\Http\Middleware\RequireSecondFactorForSignInChanges;
 use App\Monitoring\SecurityEvents;
 use Illuminate\Foundation\Application;
@@ -82,6 +83,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureUserIsActive::class,
             KeepCredentialsText::class,
             LimitPasswordResetAttempts::class,
+            RefuseVisitorsWithTooManyFailedSignIns::class,
             LimitPasswordConfirmations::class,
             HideConfirmedTwoFactorSecret::class,
             RequireSecondFactorForSignInChanges::class,

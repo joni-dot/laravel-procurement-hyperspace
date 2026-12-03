@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Auth\FailedSignIns;
 use App\Models\User;
-use App\Providers\FortifyServiceProvider;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Tests\Concerns\RefreshDatabase;
@@ -135,7 +135,7 @@ class SignInLimitsTest extends TestCase
     {
         config(['auth.timebox_duration' => 1_000]);
 
-        foreach (range(1, FortifyServiceProvider::FAILED_SIGN_INS_PER_VISITOR_PER_MINUTE) as $attempt) {
+        foreach (range(1, FailedSignIns::PER_VISITOR_PER_MINUTE) as $attempt) {
             $this->post(route('login.store'), ['email' => "made-up-{$attempt}@example.com", 'password' => 'wrong'])
                 ->assertSessionHasErrors(['email' => __('These credentials do not match our records.')]);
         }
@@ -150,11 +150,24 @@ class SignInLimitsTest extends TestCase
         $this->assertLessThan(1.0, microtime(true) - $started);
     }
 
+    public function test_a_visitor_over_the_limit_still_gets_the_sign_in_page()
+    {
+        config(['auth.timebox_duration' => 1_000]);
+
+        foreach (range(1, FailedSignIns::PER_VISITOR_PER_MINUTE) as $attempt) {
+            $this->post(route('login.store'), ['email' => "made-up-{$attempt}@example.com", 'password' => 'wrong']);
+        }
+
+        $this->get(route('login'))->assertOk();
+        $this->post(route('login.store'), ['email' => 'one-more@example.com', 'password' => 'wrong'])
+            ->assertSessionHasErrors('email');
+    }
+
     public function test_successful_sign_ins_do_not_count_towards_the_visitor_limit()
     {
         config(['auth.timebox_duration' => 1_000]);
 
-        foreach (User::factory()->count(FortifyServiceProvider::FAILED_SIGN_INS_PER_VISITOR_PER_MINUTE + 5)->create() as $colleague) {
+        foreach (User::factory()->count(FailedSignIns::PER_VISITOR_PER_MINUTE + 5)->create() as $colleague) {
             $this->post(route('login.store'), ['email' => $colleague->email, 'password' => 'password']);
             $this->assertAuthenticatedAs($colleague);
             $this->post(route('logout'));
