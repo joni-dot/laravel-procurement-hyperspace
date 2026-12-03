@@ -23,6 +23,7 @@ class TestSelectionTest extends TestCase
 
     private const array TESTS = [
         'tests/Unit/CoverageMapTest.php' => '<?php',
+        'tests/Unit/DocsOnlyChangeTest.php' => '<?php',
         'tests/Feature/SupplierTest.php' => '<?php use App\Models\Supplier;',
         'tests/Feature/HomeTest.php' => '<?php $this->get("/");',
         'tests/Feature/ReminderTest.php' => '<?php',
@@ -154,6 +155,11 @@ class TestSelectionTest extends TestCase
             ['tests/Feature/PagesTest.php'],
             $this->withoutSourceReaders($this->select(['resources/js/pages/srm/suppliers/Index.vue'])->tests()),
         );
+    }
+
+    public function test_a_script_a_test_runs_picks_that_test(): void
+    {
+        $this->assertSame(['tests/Unit/DocsOnlyChangeTest.php'], $this->select(['.github/docs-only.sh'])->tests());
     }
 
     public function test_a_public_file_picks_the_test_that_reserves_public_names(): void
