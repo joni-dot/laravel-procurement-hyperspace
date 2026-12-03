@@ -58,7 +58,7 @@ The full standard is in [docs/standards.md](docs/standards.md); its "Definition 
 ## Pull requests
 
 - Open a pull request against `main`. Say what changes, why, and how you tested it, and include a short note on security and performance.
-- The **`ci`** check must pass before a merge. It passes when the `composer ci:check` job and the three browser test jobs, which run at the same time, all pass.
+- The **`ci`** check must pass before a merge. It passes when the `composer ci:check` job and the three browser test jobs, which run at the same time, all pass. A pull request that changes only Markdown, `docs/` or `LICENSE` gets a Markdown format check instead.
 - A maintainer reviews and merges. Nobody pushes to `main` directly.
 
 ## Licence
