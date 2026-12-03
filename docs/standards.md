@@ -230,4 +230,4 @@ Every pull request is reviewed before it is merged, by someone (or some agent) w
 - A rule is removed when the test that guards it makes the rule unnecessary to state, or when the product decision behind it changes.
 - Once a year, and before the first paying customer, the standard is checked against the current OWASP ASVS and the open items in the project notes, and an outside security test is run against a production setup.
 
-*  Probe   list item, never merged.
+- Probe list item, never merged.
