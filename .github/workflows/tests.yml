@@ -10,9 +10,74 @@ permissions:
   contents: read
 
 # The checks and the three parts of the browser tests run at the same time, each on a machine and
-# database of its own. Branch protection requires only `ci`, which passes when all of them pass.
+# database of its own. A pull request that changes only documentation (.github/docs-only.sh) gets a
+# Markdown format check instead of them; the separate image workflow still runs for it. Pushes to main
+# always run everything. Branch protection requires only `ci`, which passes when every job the change
+# needed passed.
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs-only: ${{ steps.classify.outputs.docs-only }}
+    steps:
+      # A pull request checks out its merge commit: HEAD^1 is the main it would merge into.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # main's copy of the script judges the change, so a pull request can't change the rule that
+      # judges it. Without one on main, everything runs.
+      - name: Find Out Whether Only Documentation Changed
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && git show HEAD^1:.github/docs-only.sh > "$RUNNER_TEMP/docs-only.sh"; then
+            docs_only="$(bash "$RUNNER_TEMP/docs-only.sh" HEAD^1 HEAD)"
+          else
+            docs_only=false
+          fi
+          echo "Only documentation changed: $docs_only"
+          echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs-only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install Frontend Tools
+        run: pnpm install --frozen-lockfile
+
+      - name: Check Markdown Formatting
+        run: |
+          git show HEAD^1:.github/docs-only.sh > "$RUNNER_TEMP/docs-only.sh"
+          mapfile -t files < <(bash "$RUNNER_TEMP/docs-only.sh" --markdown HEAD^1 HEAD)
+          if [ ${#files[@]} -gt 0 ]; then
+            pnpm exec vp fmt --check --no-error-on-unmatched-pattern "${files[@]}"
+          fi
+
   checks:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
 
     services:
@@ -65,6 +130,8 @@ jobs:
 
   browser:
     name: browser (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
 
     strategy:
@@ -140,15 +207,23 @@ jobs:
 
   # The check branch protection requires. It keeps its old name, so the protection needs no change.
   ci:
-    needs: [checks, browser]
+    needs: [changes, docs, checks, browser]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Every Test Job Passed
+      - name: Every Needed Job Passed
         env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
+          DOCS: ${{ needs.docs.result }}
           CHECKS: ${{ needs.checks.result }}
           BROWSER: ${{ needs.browser.result }}
         run: |
-          echo "checks: $CHECKS, browser tests: $BROWSER"
-          test "$CHECKS" = success
-          test "$BROWSER" = success
+          echo "changes: $CHANGES (only documentation: $DOCS_ONLY), docs: $DOCS, checks: $CHECKS, browser tests: $BROWSER"
+          test "$CHANGES" = success
+          if [ "$DOCS_ONLY" = true ]; then
+            test "$DOCS" = success
+          else
+            test "$CHECKS" = success
+            test "$BROWSER" = success
+          fi

@@ -25,6 +25,11 @@ final class TestSelection
     /** The tests of this selection itself. */
     public const array OWN_TESTS = ['tests/Unit/CoverageMapTest.php', 'tests/Unit/SelectedTestsConfigTest.php', 'tests/Unit/TestSelectionTest.php'];
 
+    /** Scripts outside the code that a PHP test runs, with that test. */
+    private const array SCRIPT_TESTS = [
+        '.github/docs-only.sh' => 'tests/Unit/DocsOnlyChangeTest.php',
+    ];
+
     /** Paths whose changes no PHP test can notice. */
     private const array UNSEEN_BY_TESTS = [
         '*.md', 'LICENSE', '.editorconfig', '.gitattributes', '.gitignore', '.dockerignore',
@@ -68,6 +73,12 @@ final class TestSelection
         $sourceChanged = false;
 
         foreach (array_unique($changed) as $path) {
+            if (isset(self::SCRIPT_TESTS[$path])) {
+                $selection->add($path, $this->existing([self::SCRIPT_TESTS[$path]]), 'the test that runs this script');
+
+                continue;
+            }
+
             if ($this->matches($path, self::UNSEEN_BY_TESTS)) {
                 $selection->add($path, [], 'no PHP test reads it');
 
