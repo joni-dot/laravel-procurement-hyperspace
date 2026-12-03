@@ -25,7 +25,7 @@ There is no `.env.testing`: `artisan ... --env=testing` still uses the developme
 
 Helper scripts for several agents working at once, run from the host: `bin/agent-test <name>` (tests on the agent's own database), `bin/test-changed --agent <name>` (only the tests the changes can affect, on that database), `bin/browser-test` (browser tests behind a lock), `bin/sync-check --fix` and `bin/lint-files <files>`.
 
-`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests, the PHP tests in parallel (`artisan test --parallel`; add `--parallel` to `bin/agent-test` too). GitHub runs the same command and the browser tests on every pull request, the browser tests split into three jobs; the required check `ci` passes only when every job passes (`.github/workflows/tests.yml`).
+`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests, the PHP tests in parallel (`artisan test --parallel`; add `--parallel` to `bin/agent-test` too). GitHub runs the same command and the browser tests on every pull request, the browser tests split into three jobs. A pull request that changes only Markdown, `docs/` or `LICENSE` gets only a Markdown format check instead (`.github/docs-only.sh`, `DocsOnlyChangeTest`); a file anything reads at run or build time must never count as documentation there. The required check `ci` passes when every job the change needed passed (`.github/workflows/tests.yml`).
 
 If a result makes no sense, Docker Desktop may have missed a quick file edit. Run `bin/sync-check --fix`, which compares every changed file on the host and in the container and rewrites the ones that differ.
 
