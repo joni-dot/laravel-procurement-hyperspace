@@ -34,9 +34,10 @@ class DemoProjectSeeder extends Seeder
 
     /**
      * Typical calendar days from the previous milestone, for each default milestone after the first:
-     * request for quotation, offers, order, delivery, required on site, installed.
+     * request for quotation, offers, order, delivery, required on site, installed. Each is the shortest
+     * lead time and how many days longer it may take (7 + up to 14 is 7 to 21 days).
      */
-    private const array LEAD_DAYS = [1 => [7, 21], 2 => [14, 30], 3 => [7, 21], 4 => [30, 200], 5 => [3, 14], 6 => [7, 30]];
+    private const array LEAD_DAYS = [1 => [7, 14], 2 => [14, 16], 3 => [7, 14], 4 => [30, 170], 5 => [3, 11], 6 => [7, 23]];
 
     private const array CATEGORIES = [
         'ELE' => 'Electrical',
@@ -179,8 +180,8 @@ class DemoProjectSeeder extends Seeder
         $dates = [];
 
         foreach ($milestones->values() as $index => $milestone) {
-            [$shortest, $longest] = self::LEAD_DAYS[$index] ?? [7, 30];
-            $plannedLead = $index === 0 ? null : random_int($shortest, $longest);
+            [$shortest, $longer] = self::LEAD_DAYS[$index] ?? [7, 23];
+            $plannedLead = $index === 0 ? null : $shortest + random_int(0, $longer);
             $planned = $plannedLead === null ? $planned : Days::add($planned, $plannedLead);
 
             if ($milestone->is_need_date) {
