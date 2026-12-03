@@ -6,12 +6,13 @@ use App\Auth\FailedSignIns;
 use App\Models\User;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Tests\Concerns\ReadsSecurityLog;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
 
 class SignInLimitsTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsSecurityLog, RefreshDatabase;
 
     public function test_a_failed_sign_in_takes_as_long_for_a_known_address_as_for_an_unknown_one()
     {
@@ -175,6 +176,41 @@ class SignInLimitsTest extends TestCase
 
         $this->post(route('login.store'), ['email' => 'typo@example.com', 'password' => 'wrong'])
             ->assertSessionHasErrors(['email' => __('These credentials do not match our records.')]);
+    }
+
+    public function test_a_successful_sign_in_takes_back_only_its_own_count()
+    {
+        config(['auth.timebox_duration' => 1_000]);
+        $colleague = User::factory()->create();
+
+        // Fortify checks a correct password twice when two-factor sign-in is on; it still counts as one attempt.
+        $this->post(route('login.store'), ['email' => $colleague->email, 'password' => 'password']);
+        $this->assertAuthenticatedAs($colleague);
+        $this->post(route('logout'));
+
+        foreach (range(1, FailedSignIns::PER_VISITOR_PER_MINUTE) as $attempt) {
+            $this->post(route('login.store'), ['email' => "made-up-{$attempt}@example.com", 'password' => 'wrong'])
+                ->assertSessionHasErrors(['email' => __('These credentials do not match our records.')]);
+        }
+
+        $this->post(route('login.store'), ['email' => 'one-more@example.com', 'password' => 'wrong'])
+            ->assertInvalid(['email' => 'Too many login attempts.']);
+    }
+
+    public function test_someone_signed_in_is_sent_on_whatever_the_visitor_limit()
+    {
+        $this->captureLog();
+        config(['auth.timebox_duration' => 1_000]);
+
+        foreach (range(1, FailedSignIns::PER_VISITOR_PER_MINUTE) as $attempt) {
+            $this->post(route('login.store'), ['email' => "made-up-{$attempt}@example.com", 'password' => 'wrong']);
+        }
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('login.store'), ['email' => 'someone@example.com', 'password' => 'wrong'])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        $this->assertNotContains('auth.lockout', $this->securityEvents());
     }
 
     public function test_the_two_factor_secret_is_shown_only_while_setting_it_up()

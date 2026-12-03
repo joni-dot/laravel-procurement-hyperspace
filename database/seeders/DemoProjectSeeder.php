@@ -35,7 +35,8 @@ class DemoProjectSeeder extends Seeder
     /**
      * Typical calendar days from the previous milestone, for each default milestone after the first:
      * request for quotation, offers, order, delivery, required on site, installed. Each is the shortest
-     * lead time and how many days longer it may take (7 + up to 14 is 7 to 21 days).
+     * lead time and how many days longer it may take (7 + up to 14 is 7 to 21 days). The projects module's
+     * own demo (DemoProject) writes its ranges as shortest and longest instead.
      */
     private const array LEAD_DAYS = [1 => [7, 14], 2 => [14, 16], 3 => [7, 14], 4 => [30, 170], 5 => [3, 11], 6 => [7, 23]];
 

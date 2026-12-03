@@ -67,13 +67,13 @@ class FortifyServiceProvider extends ServiceProvider
      * here always takes auth.timebox_duration; a correct password answers at once.
      *
      * Each failed check holds a server worker that long, so failures are also limited per visitor
-     * (FailedSignIns). RefuseVisitorsWithTooManyFailedSignIns refuses most of those before Fortify's
-     * timebox starts; the check here also stops requests that arrived together and passed it at once.
+     * (FailedSignIns). RefuseVisitorsWithTooManyFailedSignIns counts the attempt before Fortify's
+     * timebox starts; counting here does nothing then, and only matters if another route ever uses
+     * this check without that middleware.
      */
     private function authenticate(Request $request): ?User
     {
-        FailedSignIns::refuseIfTooMany($request);
-        FailedSignIns::count($request);
+        FailedSignIns::countOrRefuse($request);
 
         $user = $this->checkPassword($request->input(Fortify::username()), $request->input('password'));
 
