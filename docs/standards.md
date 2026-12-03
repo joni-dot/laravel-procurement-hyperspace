@@ -229,3 +229,5 @@ Every pull request is reviewed before it is merged, by someone (or some agent) w
 - A rule is added here when a problem would have been prevented by it. The same change adds the test that guards it and, if the rule is easy to break, the line in CLAUDE.md.
 - A rule is removed when the test that guards it makes the rule unnecessary to state, or when the product decision behind it changes.
 - Once a year, and before the first paying customer, the standard is checked against the current OWASP ASVS and the open items in the project notes, and an outside security test is run against a production setup.
+
+*  Probe   list item, never merged.
