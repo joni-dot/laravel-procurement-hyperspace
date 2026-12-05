@@ -15,7 +15,7 @@
 set -eu
 
 stanza='hyperspace'
-data='/var/lib/postgresql/18/docker'
+data="${PGDATA:?}"
 
 if [ "$(id -u)" = '0' ]; then
     install -d -o postgres -g postgres -m 0700 "$data"

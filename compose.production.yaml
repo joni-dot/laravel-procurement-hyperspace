@@ -163,7 +163,7 @@ services:
     # backup every night. Restore and drill: docker/postgres/restore.sh and restore-drill.sh.
     # See docs/backups.md. With a managed database, leave out these services.
     pgsql:
-        image: '${DB_IMAGE:-hyperspace-postgres:18}'
+        image: '${DB_IMAGE:-hyperspace-postgres:19}'
         build:
             context: ./docker
             dockerfile: postgres/Dockerfile
@@ -222,7 +222,7 @@ services:
             start_period: 10m
             start_interval: 2s
     pgsql-backup:
-        image: '${DB_IMAGE:-hyperspace-postgres:18}'
+        image: '${DB_IMAGE:-hyperspace-postgres:19}'
         command: ['db-backup', 'schedule']
         restart: unless-stopped
         environment:
@@ -243,19 +243,44 @@ services:
                 condition: service_healthy
     # Used only by docker/postgres/restore.sh and restore-drill.sh; never started by `up`.
     pgsql-restore:
-        image: '${DB_IMAGE:-hyperspace-postgres:18}'
+        image: '${DB_IMAGE:-hyperspace-postgres:19}'
         profiles: ['restore']
         entrypoint: ['db-restore']
         environment: *backup-environment
         volumes:
             - 'restore-target:/var/lib/postgresql'
     pgsql-drill:
-        image: '${DB_IMAGE:-hyperspace-postgres:18}'
+        image: '${DB_IMAGE:-hyperspace-postgres:19}'
         profiles: ['restore']
         environment: *pgsql-environment
         volumes:
             - 'restore-target:/var/lib/postgresql'
         shm_size: 256mb
+    # Used only by docker/postgres/upgrade.sh; never started by `up`. The new PostgreSQL version, on its
+    # own folder of the data volume while the old version's folder stays untouched. The volume is
+    # mounted elsewhere than usual so that the image's check for an older version's data, which stops
+    # `up` from starting a new, empty database next to it, lets this copy start. No network address,
+    # and no backups until the copy has been checked.
+    pgsql-upgrade:
+        image: '${DB_IMAGE:-hyperspace-postgres:19}'
+        profiles: ['upgrade']
+        environment: *pgsql-environment
+        volumes:
+            - 'pgsql-data:/upgrade'
+        command:
+            - postgres
+            - -c
+            - config_file=/etc/postgresql/postgresql.conf
+            - -c
+            - archive_mode=off
+            - -c
+            - listen_addresses=
+        shm_size: 256mb
+        stop_grace_period: 2m
+        cap_drop: *pgsql-cap-drop
+        cap_add: *pgsql-cap-add
+        security_opt: *pgsql-security-opt
+        logging: *pgsql-logging
 
     # --- Redis ---
 
