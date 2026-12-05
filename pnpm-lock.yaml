@@ -30,11 +30,11 @@ importers:
         specifier: ^0.4.1
         version: 0.4.1(react@19.3.1)(vue@3.5.46(typescript@5.9.3))
       '@lucide/vue':
-        specifier: ^1.83.0
-        version: 1.83.0(vue@3.5.46(typescript@5.9.3))
+        specifier: ^1.84.0
+        version: 1.84.0(vue@3.5.46(typescript@5.9.3))
       '@tanstack/vue-virtual':
-        specifier: 3.13.54
-        version: 3.13.54(vue@3.5.46(typescript@5.9.3))
+        specifier: 3.13.57
+        version: 3.13.57(vue@3.5.46(typescript@5.9.3))
       '@vueuse/core':
         specifier: ^15.1.0
         version: 15.1.0(vue@3.5.46(typescript@5.9.3))
@@ -104,11 +104,11 @@ importers:
         specifier: ^0.4.1
         version: 0.4.5
       '@rollup/rollup-linux-x64-gnu':
-        specifier: 4.68.9
-        version: 4.68.9
+        specifier: 4.69.1
+        version: 4.69.1
       '@rollup/rollup-win32-x64-msvc':
-        specifier: 4.68.9
-        version: 4.68.9
+        specifier: 4.69.1
+        version: 4.69.1
       '@tailwindcss/oxide-linux-x64-gnu':
         specifier: ^4.3.5
         version: 4.3.5
@@ -238,8 +238,8 @@ packages:
   '@laravel/vite-plugin-wayfinder@0.1.11':
     resolution: {integrity: sha512-KU7g7+2aVs3OzvdD9RtZaIwh2Bydk/bCzjFDz8G+G6QfloTJpmgF9jTJrrlyqGspi8DhgNYGzSReMwHQKY2OCg==}
 
-  '@lucide/vue@1.83.0':
-    resolution: {integrity: sha512-L8i4Dq7u/9+txYu9jvrxoOG+DXHoQn2wl+B1Uc1WYyNjPLCkJHl+bZ115b0cFoW9TzGLx6ok/zqtgLceCVJR7w==}
+  '@lucide/vue@1.84.0':
+    resolution: {integrity: sha512-vZ3zqp8djXeuphloLxcFuQ2ehHdorPBIHXUy6H70Z62zxUoufQOqqo+pFyQRgMiZSvVtr5oCUeF45WynvBJfbw==}
     peerDependencies:
       vue: '>=3.0.1'
 
@@ -509,14 +509,14 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@rollup/rollup-linux-x64-gnu@4.68.9':
-    resolution: {integrity: sha512-oagkVYyesngXT4SmFKcGigT1rOZm/uYYowzg7JPP2k9wngF8cw8Kaunzn+HjejJl+Ec2ZD1F68hiXw2FB4cHYA==}
+  '@rollup/rollup-linux-x64-gnu@4.69.1':
+    resolution: {integrity: sha512-Kbm4FoPozFvVHKMXzvgorwSMy7wdA2mDY/dk3gsoHNxmNz9cslSmxf1V3KgvT99v62MNOqUYS+3ospRZ2l+hoA==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-win32-x64-msvc@4.68.9':
-    resolution: {integrity: sha512-7xXs09Zvhwb0aaVJQ+t+NZYp/G7SMKxt+0BVsoNVP1ckLsTxazNBeqL8b91STBOOPj0o/6NEGLXnFaICm9Yi5Q==}
+  '@rollup/rollup-win32-x64-msvc@4.69.1':
+    resolution: {integrity: sha512-cD0egoYNA3Lx+HH+Eo76kr9aBvgd46fCKRU77BHIJCR2dMs01YD6HPpjUDiLc5ssdXhYQGEHt5PGn6oltVTL9Q==}
     cpu: [x64]
     os: [win32]
 
@@ -619,11 +619,11 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tanstack/virtual-core@3.19.13':
-    resolution: {integrity: sha512-CyCvMm7m5JuvPW6eMPZkZBZk6diySrlUQNNRpQPiEnh2vakyghx82Hw3wW2THFUsl6xJ6uM4lSUaiA2T0oYW8w==}
+  '@tanstack/virtual-core@3.19.16':
+    resolution: {integrity: sha512-bdHBFIYGLvR/yb7slnoR+PdbgxBnLG2emsjxpOrXBbY9scz6hNyCYJqA2oXEF/xOYcy8iyxO413qMgBbwkBjmQ==}
 
-  '@tanstack/vue-virtual@3.13.54':
-    resolution: {integrity: sha512-KIZR3xG56QORaFAUOg0oZzhOlxtaLwRw8W6WEeHUtzJ556tgcI2KuaSHy+GHe/tRi5/XOjn4c9BUYDI2zq2XxA==}
+  '@tanstack/vue-virtual@3.13.57':
+    resolution: {integrity: sha512-XLTd6In/rEZpt4UHmlioWd7ZjNNDRzXf/SAAsiEa5bRLfnbGYmI5ZiTMK+dDQoQkBLPFNC/P/kSDydhdOvo/wg==}
     peerDependencies:
       vue: ^2.7.0 || ^3.0.0
 
@@ -1876,7 +1876,7 @@ snapshots:
 
   '@laravel/vite-plugin-wayfinder@0.1.11': {}
 
-  '@lucide/vue@1.83.0(vue@3.5.46(typescript@5.9.3))':
+  '@lucide/vue@1.84.0(vue@3.5.46(typescript@5.9.3))':
     dependencies:
       vue: 3.5.46(typescript@5.9.3)
 
@@ -2008,10 +2008,10 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@rollup/rollup-linux-x64-gnu@4.68.9':
+  '@rollup/rollup-linux-x64-gnu@4.69.1':
     optional: true
 
-  '@rollup/rollup-win32-x64-msvc@4.68.9':
+  '@rollup/rollup-win32-x64-msvc@4.69.1':
     optional: true
 
   '@simplewebauthn/browser@13.3.0': {}
@@ -2088,11 +2088,11 @@ snapshots:
       tailwindcss: 4.3.5
       vite: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@24.19.4)(@volar/typescript@2.4.30(typescript@5.9.3))(@vue/language-core@3.3.14)(jiti@2.7.0)(typescript@5.9.3)(vue-tsc@3.3.14(typescript@5.9.3))'
 
-  '@tanstack/virtual-core@3.19.13': {}
+  '@tanstack/virtual-core@3.19.16': {}
 
-  '@tanstack/vue-virtual@3.13.54(vue@3.5.46(typescript@5.9.3))':
+  '@tanstack/vue-virtual@3.13.57(vue@3.5.46(typescript@5.9.3))':
     dependencies:
-      '@tanstack/virtual-core': 3.19.13
+      '@tanstack/virtual-core': 3.19.16
       vue: 3.5.46(typescript@5.9.3)
 
   '@testing-library/dom@10.4.2':
@@ -2816,7 +2816,7 @@ snapshots:
       '@floating-ui/vue': 2.0.1(vue@3.5.46(typescript@5.9.3))
       '@internationalized/date': 3.12.4
       '@internationalized/number': 3.6.9
-      '@tanstack/vue-virtual': 3.13.54(vue@3.5.46(typescript@5.9.3))
+      '@tanstack/vue-virtual': 3.13.57(vue@3.5.46(typescript@5.9.3))
       '@vueuse/core': 14.4.0(vue@3.5.46(typescript@5.9.3))
       '@vueuse/shared': 14.4.0(vue@3.5.46(typescript@5.9.3))
       aria-hidden: 1.2.6
