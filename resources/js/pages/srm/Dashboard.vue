@@ -141,9 +141,7 @@ defineProps<{
                     <caption
                         class="pb-2 text-left text-sm font-medium text-muted-foreground"
                     >
-                        {{
-                            group.currency_code
-                        }}
+                        {{ group.currency_code }}
                     </caption>
                     <tbody class="divide-y">
                         <tr

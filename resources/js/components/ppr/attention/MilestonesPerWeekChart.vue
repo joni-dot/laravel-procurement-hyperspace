@@ -62,9 +62,7 @@ function heightOf(count: number): string {
             </div>
             <table class="sr-only">
                 <caption>
-                    {{
-                        $t('Milestones due per week')
-                    }}
+                    {{ $t('Milestones due per week') }}
                 </caption>
                 <thead>
                     <tr>
