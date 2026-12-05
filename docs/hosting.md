@@ -118,7 +118,7 @@ The limit counts connections, not uploads: over HTTP/2 one connection can carry 
 
 ## Updating to a new version
 
-Database backups run all the time, so there is nothing to back up first. Read the release notes, then:
+Database backups run all the time, so there is nothing to back up first. Read the release notes, then (if they say the database moves to a new PostgreSQL version, follow [Moving to a new PostgreSQL version](#moving-to-a-new-postgresql-version) instead):
 
 ```bash
 git fetch --tags
@@ -139,6 +139,8 @@ docker compose run --rm --no-deps --user root --cap-add CHOWN --entrypoint chown
 
 Without it the proxy can't read its certificate and the site doesn't answer over HTTPS.
 
+**If the database keeps restarting** with "there appears to be PostgreSQL data in" in its logs, the release moves to a new PostgreSQL version: see [Moving to a new PostgreSQL version](#moving-to-a-new-postgresql-version).
+
 **If the migration fails**, the old version keeps running: nothing was switched. See why with the output of `run`, then go back to the code you came from so that a later `up -d` doesn't start the new image:
 
 ```bash
@@ -151,6 +153,49 @@ On PostgreSQL each migration runs in a transaction, so the one that failed left 
 **Stay current.** The image's building blocks (PHP, the web server, the operating system) are pinned to exact versions, so the same code always builds the same image; rebuilding alone brings no security fixes. New releases pick up those fixes (Dependabot proposes them weekly), so update to the latest release at least once a month. You could build with unpinned, always-latest base images instead, but then two builds of the same version can differ.
 
 There is no ready-made image to download yet; you build it on the server from the code as above.
+
+## Moving to a new PostgreSQL version
+
+Some releases move the database to a new major version of PostgreSQL (for example from 18 to 19). A new major version stores its files differently, so the data has to be copied over once; the release notes say when. Started without that, the new database refuses to run on the old files (the logs say "there appears to be PostgreSQL data in"), and the old version's data is untouched.
+
+**If you updated as usual and the database now keeps restarting with that message**, the site is down but nothing is lost: this is such a release. Run `docker/postgres/upgrade.sh` now (it works with the database stopped), then start the release as below.
+
+The site is down while the data is copied: 23 seconds for a company with demo data in our test, longer the more data there is (the copy runs in one process; the script shows the database's size and a line every minute). To know beforehand, try it on a test server restored from your backups ([backups.md](backups.md), "The whole server is lost"). Pick a quiet moment and tell your users. Run it inside `tmux` or `screen`, so a dropped SSH connection doesn't stop it halfway. Then:
+
+```bash
+git fetch --tags
+git checkout <new release tag>
+APP_VERSION="$(git describe --tags --always)" docker compose build
+docker/postgres/upgrade.sh                                # stops the app and copies the database
+docker compose run --rm migrate && docker compose up -d   # starts the new release as usual
+```
+
+`docker/postgres/upgrade.sh`:
+
+1. Stops the app, its background jobs and the database.
+2. Starts the old PostgreSQL version on its files from the official image (pinned in the script, downloaded before the site goes down), with no network address, and an empty database of the new version next to it, in the same volume, with the same users and passwords from `.env`.
+3. Copies the data with the new version's `pg_dump`, in one transaction, and checks the copy against the original: the same tables, indexes, row-level security rules and rights, and the same number of rows in every table.
+4. Starts the database on the new version, lets the backup bucket take the new version's backups and takes a full backup at once.
+
+It needs free disk space of about one and a half times the database, plus 2 GB, and checks this before it starts. If anything goes wrong, it stops and says why; the old version's files are not changed. Fix the cause and run it again (with `--start-over` if it says so), or go back as below.
+
+**Going back** (after a failed run, or after the switch). The old version's files stay in the volume (in `/var/lib/postgresql/<old version>`) until you delete them, so you can return to the previous release. Anything saved on the new version is then lost. The backup bucket may already hold the new version's backups, so always give the old version a fresh place for its backups:
+
+1. In `.env`, set a new `BACKUP_S3_PATH` (for example `/hyperspace-2`).
+2. `git checkout <previous release tag>`, `docker compose build`, `docker compose up -d`.
+3. Take a full backup at once: `docker compose exec pgsql-backup db-backup now full`.
+
+Delete the old path's backups in the bucket once you no longer need them; they hold personal data too. If you later move to the new version again, run `docker/postgres/upgrade.sh --start-over`: the copy made before is out of date, and the new version refuses to start on it.
+
+**Delete the old files within 30 days.** They hold personal data that people may since have had deleted, and the privacy promise in [backups.md](backups.md) ("Privacy") counts on such data being gone within that time. Once the new version has run well, delete them as the script's last message shows (with the date to do it by):
+
+```bash
+docker compose exec pgsql rm -rf /var/lib/postgresql/<old version>
+```
+
+**Backups from before the switch** hold the old version's files, so restoring one needs the previous release's database image and its `restore.sh` ([backups.md](backups.md)).
+
+With a managed database, the provider moves it to a new version for you (often called a "major version upgrade"); check that the version is one the release supports ([Managed PostgreSQL](#managed-postgresql)).
 
 ## Behind a load balancer
 
@@ -198,7 +243,7 @@ Then start only what you still run yourself: `docker compose up -d web worker sc
 
 ### Managed PostgreSQL
 
-Use PostgreSQL 18. Create the two users and the database as the provider's admin user (passwords from `openssl rand -hex 32`):
+Use PostgreSQL 19 (18 works too, but the tests run on 19). Create the two users and the database as the provider's admin user (passwords from `openssl rand -hex 32`):
 
 ```sql
 CREATE ROLE hyperspace LOGIN PASSWORD '<DB_OWNER_PASSWORD>';

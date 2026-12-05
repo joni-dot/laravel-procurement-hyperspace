@@ -24,6 +24,12 @@ updates:
       docker:
         patterns:
           - "*"
+    ignore:
+      # A new PostgreSQL major version needs the data copied over (docker/postgres/upgrade.sh and the
+      # upgrade job in backups.yml), so it is a planned change, not a weekly update.
+      - dependency-name: "postgres"
+        update-types:
+          - "version-update:semver-major"
   - package-ecosystem: "docker-compose"
     directories:
       - "/"
@@ -37,6 +43,12 @@ updates:
       docker-compose:
         patterns:
           - "*"
+    ignore:
+      # A new PostgreSQL major version needs the data copied over (docker/postgres/upgrade.sh and the
+      # upgrade job in backups.yml), so it is a planned change, not a weekly update.
+      - dependency-name: "postgres"
+        update-types:
+          - "version-update:semver-major"
   # The app's PHP and JavaScript packages. Minor and patch updates come as one pull request per
   # ecosystem, major ones each on their own. Security fixes are proposed at once, without the cooldown.
   - package-ecosystem: "composer"
