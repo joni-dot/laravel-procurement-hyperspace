@@ -4,6 +4,19 @@ set -eu
 
 if [ "${1:-}" = 'postgres' ]; then
     check-backup-settings
+    # docker/postgres/upgrade.sh copies an older version's data into this version's folder and keeps a
+    # fingerprint of the older version's control file. If that version ran again afterwards (someone
+    # went back to the previous release), the copy is out of date: starting on it would lose what was
+    # saved since.
+    for marker in "/var/lib/postgresql/$PG_MAJOR"/upgraded-from-*; do
+        old="${marker##*-}"
+        control="/var/lib/postgresql/$old/docker/global/pg_control"
+        [ -f "$marker" ] && [ -f "$control" ] || continue
+        if [ "$(sha256sum < "$control" | cut -d ' ' -f 1)" != "$(sed -n 's/^pg_control=//p' "$marker")" ]; then
+            echo "PostgreSQL $old ran again after its data was copied to PostgreSQL $PG_MAJOR, so that copy is out of date and starting on it would lose what was saved since. Copy it again: docker/postgres/upgrade.sh --start-over (docs/hosting.md)." >&2
+            exit 1
+        fi
+    done
     # The superuser signs in only through the socket inside the container (pg_hba.conf), so its
     # password is never used. A random one satisfies the official entrypoint without storing a secret.
     if [ -z "${POSTGRES_PASSWORD:-}" ]; then

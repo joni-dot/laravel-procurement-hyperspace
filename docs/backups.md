@@ -361,7 +361,7 @@ working.
 If your provider runs PostgreSQL for you (a "managed database"), you don't need the `pgsql` and
 `pgsql-backup` services, this image or the `BACKUP_*` settings. Instead:
 
-- Use PostgreSQL 18, and create the database, the owner and the app's restricted user as
+- Use PostgreSQL 19 (18 works too), and create the database, the owner and the app's restricted user as
   [hosting.md](hosting.md) explains.
 - Switch on the provider's **point-in-time restore** (sometimes called "PITR" or "continuous
   backup") and check that it keeps **at least 30 days**. Check how far back it can go and how
@@ -378,6 +378,9 @@ up to 14 more days as old versions in the versioned backup bucket; old versions 
 stay 30 days. After that they are gone for good.** The backups are encrypted, and only the
 database's own keys and passphrase can reach them. Say so in your privacy notice, for example:
 "Deleted data is removed from our backups within 45 days."
+
+After a move to a new PostgreSQL version, the old version's files stay on the server until you delete
+them: do so within 30 days ([hosting.md](hosting.md), "Moving to a new PostgreSQL version").
 
 After a restore to an earlier moment, anything deleted since that moment comes back. Keep a list of
 deletion requests (for example from people asking to be forgotten) and delete those again after a

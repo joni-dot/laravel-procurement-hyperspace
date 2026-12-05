@@ -6,6 +6,8 @@
 #   db-backup now [full|diff|incr]  one backup now (full by default)
 #   db-backup info                  lists the backups and the oldest and newest restorable moment
 #   db-backup check                 proves that change files reach the bucket
+#   db-backup upgrade               only from docker/postgres/upgrade.sh: lets the bucket take the backups
+#                                   of the newer PostgreSQL version, then a full backup
 #
 # A full backup copies everything; a differential one ("diff") only what changed since the last full
 # one. Changes between backups are shipped continuously by PostgreSQL itself (archive_command).
@@ -92,6 +94,33 @@ schedule() {
     done
 }
 
+# The bucket refuses the backups of a different database; pgBackRest's stanza-upgrade would accept any
+# database, so it runs only when this one is a newer PostgreSQL version than the bucket's. Run again
+# after it worked, it only takes the full backup.
+upgrade() {
+    check-backup-settings
+    server="$(psql -h /var/run/postgresql -U postgres -d postgres -tAXc \
+        "SELECT current_setting('server_version_num')::int / 10000 || ' ' || system_identifier FROM pg_control_system()")"
+    version="${server% *}"
+    system="${server#* }"
+    # The bucket's databases, oldest first, as "<system id> <version>"; the last one is current.
+    current="$(pgbackrest --stanza="$stanza" --output=json info \
+        | grep -o '"system-id":[0-9]*,"version":"[0-9]*"' | sed 's/"system-id":\([0-9]*\),"version":"\([0-9]*\)"/\1 \2/' | tail -n 1)"
+    if [ -z "$current" ]; then
+        # A new, empty backup place (for example a new BACKUP_S3_PATH): nothing there to protect.
+        pgbackrest --stanza="$stanza" stanza-create
+    elif [ "$current" = "$system $version" ]; then
+        log "the backup bucket already takes PostgreSQL $version"
+    elif [ "$version" -gt "${current#* }" ]; then
+        log "letting the backup bucket take PostgreSQL $version instead of ${current#* }"
+        pgbackrest --stanza="$stanza" stanza-upgrade
+    else
+        log "ERROR: the backup bucket holds the backups of a different PostgreSQL ${current#* } database, and this is only for moving to a newer version. A different database needs its own BACKUP_S3_PATH (see docs/backups.md)." >&2
+        exit 1
+    fi
+    backup full
+}
+
 case "${1:-}" in
     schedule) schedule ;;
     now)
@@ -102,5 +131,6 @@ case "${1:-}" in
         ;;
     info) exec pgbackrest --stanza="$stanza" info ;;
     check) exec pgbackrest --stanza="$stanza" check ;;
-    *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    upgrade) upgrade ;;
+    *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

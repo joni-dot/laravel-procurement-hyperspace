@@ -1,7 +1,7 @@
-# PostgreSQL 18 for production, with pgBackRest (MIT licence) for continuous, encrypted backups to
+# PostgreSQL 19 for production, with pgBackRest (MIT licence) for continuous, encrypted backups to
 # S3-compatible storage. See docs/backups.md. Built from the docker/ folder:
 #   docker build -f docker/postgres/Dockerfile docker
-FROM postgres:18-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+FROM postgres:19-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 
 # pgBackRest comes from the PostgreSQL project's own signed package repository, already set up in
 # the official image. tini (MIT) runs as process 1: pgBackRest uploads change files from a background
@@ -16,6 +16,10 @@ RUN apt-get update \
 # update can never silently change how text sorts (which would corrupt indexes). It also sorts the
 # same way as the development database.
 ENV POSTGRES_INITDB_ARGS="--locale-provider=builtin --locale=C.UTF-8 --encoding=UTF8"
+
+# pgBackRest finds the data in the version's own folder (/var/lib/postgresql/<version>/docker), so the
+# backups follow the database to a new PostgreSQL version without a settings change.
+ENV PGBACKREST_PG1_PATH="$PGDATA"
 
 COPY postgres/postgresql.conf postgres/pg_hba.conf /etc/postgresql/
 COPY postgres/pgbackrest.conf /etc/pgbackrest/pgbackrest.conf

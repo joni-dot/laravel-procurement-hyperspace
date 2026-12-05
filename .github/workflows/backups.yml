@@ -1,7 +1,8 @@
 name: backups
 
 # Proves the database backups work (docs/backups.md): builds the database image, backs up to a
-# throwaway S3 server, runs the restore drill, and undoes a mistake with a point-in-time restore.
+# throwaway S3 server, runs the restore drill, and undoes a mistake with a point-in-time restore. A
+# second job moves a database from the previous PostgreSQL version to the image's (docker/postgres/upgrade.sh).
 # Every setting and secret is made up for this run (.github/backup-drill/write-env.sh); nothing is
 # published.
 on:
@@ -52,17 +53,7 @@ jobs:
         run: docker compose build pgsql migrate
 
       - name: Start the test S3 server and make the backup bucket
-        run: |
-          docker compose up --detach s3
-          bucket="$(sed -n 's/^BACKUP_S3_BUCKET=//p' "$SETTINGS")"
-          for attempt in $(seq 60); do
-            if docker compose exec -T s3 sh -c "echo 's3.bucket.create -name $bucket' | weed shell" 2> /dev/null | grep -q 'created bucket'; then
-              exit 0
-            fi
-            echo "S3 server not ready yet (attempt $attempt)"
-            sleep 2
-          done
-          exit 1
+        run: .github/backup-drill/start-s3.sh "$SETTINGS"
 
       - name: Start the database; its backup service makes the first full backup
         run: |
@@ -131,6 +122,126 @@ jobs:
           [ -f "$SETTINGS" ] || exit 0
           project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$SETTINGS")"
           docker compose --profile restore down --volumes --remove-orphans
+          # The volumes the restores made, which the settings no longer name.
+          docker volume ls --quiet --filter "label=com.docker.compose.project=$project" | xargs --no-run-if-empty docker volume rm
+          rm -rf .github/backup-drill/run
+
+  # An installation of the previous release, on PostgreSQL 18, moved to the image's version with
+  # docker/postgres/upgrade.sh as docs/hosting.md describes, then checked: data, companies kept apart,
+  # backups and a restore on the new version.
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      SETTINGS: .env
+      # The last commit whose database image runs PostgreSQL 18. Change it to the last commit of the
+      # previous version when the image moves to the next one.
+      UPGRADE_FROM_COMMIT: bafdd0beabe020b89e745d797243ac5a29f93479
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write throwaway settings and test certificates
+        run: |
+          .github/backup-drill/write-env.sh "$SETTINGS"
+          .github/backup-drill/make-certs.sh
+
+      - name: Build the previous release's database image, and the app image's PHP stage
+        run: |
+          git fetch --no-tags --depth=1 origin "$UPGRADE_FROM_COMMIT"
+          git worktree add --detach "$RUNNER_TEMP/previous" "$UPGRADE_FROM_COMMIT"
+          docker build --tag hyperspace-upgrade-drill-previous \
+            --file "$RUNNER_TEMP/previous/docker/postgres/Dockerfile" "$RUNNER_TEMP/previous/docker"
+          docker compose build migrate
+
+      - name: Start the test S3 server and make the backup bucket
+        run: .github/backup-drill/start-s3.sh "$SETTINGS"
+
+      - name: Run the previous release's database with backups, and add a demo company
+        run: |
+          new_image="$(sed -n 's/^DB_IMAGE=//p' "$SETTINGS")"
+          echo "NEW_DB_IMAGE=$new_image" >> "$GITHUB_ENV"
+          sed -i 's/^DB_IMAGE=.*/DB_IMAGE=hyperspace-upgrade-drill-previous/' "$SETTINGS"
+          docker compose up --detach --no-build --wait --wait-timeout 120 pgsql pgsql-backup
+          timeout 120 sh -c 'until docker compose logs pgsql-backup | grep -q "full backup finished"; do sleep 2; done'
+          docker compose run --rm --no-deps migrate
+          docker compose run --rm --no-deps migrate php artisan app:create-company 'Upgrade Drill' upgrade-drill admin@example.com --demo > /dev/null
+
+          database="$(sed -n 's/^DB_DATABASE=//p' "$SETTINGS")"
+          echo "DATABASE=$database" >> "$GITHUB_ENV"
+          sql() { docker compose exec -T -u postgres pgsql psql -d "$database" -v ON_ERROR_STOP=1 -tAX "$@"; }
+          test "$(sql -c 'SHOW server_version_num' | cut -c1-2)" = 18
+          sql -c "SELECT (SELECT count(*) FROM suppliers) || ' ' || (SELECT count(*) FROM contacts) || ' ' || (SELECT count(*) FROM packages)" > "$RUNNER_TEMP/counts"
+          echo "Suppliers, contacts and packages before: $(cat "$RUNNER_TEMP/counts")"
+
+      - name: Build the new release's database image; it refuses to start on the old data
+        run: |
+          sed -i "s/^DB_IMAGE=.*/DB_IMAGE=$NEW_DB_IMAGE/" "$SETTINGS"
+          docker compose build pgsql
+          docker compose up --detach --no-build pgsql
+          timeout 60 sh -c 'until docker compose logs pgsql | grep -q "there appears to be PostgreSQL data in"; do sleep 2; done'
+          echo 'Started without the upgrade, the new version refuses the old data instead of starting empty.'
+
+      - name: Upgrade
+        run: docker/postgres/upgrade.sh
+
+      - name: Check the upgraded database, its backups and a restore
+        run: |
+          sql() { docker compose exec -T -u postgres pgsql psql -d "$DATABASE" -v ON_ERROR_STOP=1 -tAX "$@"; }
+          test "$(sql -c 'SHOW server_version_num' | cut -c1-2)" = 19
+          test "$(sql -c "SELECT (SELECT count(*) FROM suppliers) || ' ' || (SELECT count(*) FROM contacts) || ' ' || (SELECT count(*) FROM packages)")" = "$(cat "$RUNNER_TEMP/counts")"
+          # Row-level security and the app user's rights came along.
+          docker compose exec -T pgsql db-drill-check
+          # The new release's migrations run against the new version (as the owner).
+          docker compose run --rm --no-deps migrate
+          docker compose up --detach --no-build --wait pgsql-backup
+          docker compose exec -T pgsql-backup db-backup check > /dev/null
+          docker/postgres/restore-drill.sh
+          # Run again, it finds nothing to do.
+          docker/postgres/upgrade.sh | grep 'nothing to upgrade'
+
+      - name: Go back to the previous release, save something, then move again
+        run: |
+          sql() { docker compose exec -T -u postgres pgsql psql -d "$DATABASE" -v ON_ERROR_STOP=1 -tAX "$@"; }
+          # Going back as docs/hosting.md says: a fresh backup path, the previous release, a full backup.
+          docker compose stop pgsql-backup pgsql
+          sed -i -e 's#^BACKUP_S3_PATH=.*#BACKUP_S3_PATH=/went-back#' \
+            -e 's/^DB_IMAGE=.*/DB_IMAGE=hyperspace-upgrade-drill-previous/' "$SETTINGS"
+          docker compose up --detach --no-build --wait --wait-timeout 120 pgsql pgsql-backup
+          timeout 120 sh -c 'until docker compose logs pgsql-backup | grep -q "full backup finished"; do sleep 2; done'
+          test "$(sql -c 'SHOW server_version_num' | cut -c1-2)" = 18
+          sql -c "UPDATE companies SET name = 'Saved after going back'"
+          docker compose stop pgsql-backup pgsql
+
+          # Forward again: the new version refuses its copy from before, which lacks that change ...
+          sed -i "s/^DB_IMAGE=.*/DB_IMAGE=$NEW_DB_IMAGE/" "$SETTINGS"
+          docker compose up --detach --no-build pgsql
+          timeout 60 sh -c 'until docker compose logs pgsql | grep -q "that copy is out of date"; do sleep 2; done'
+          if docker/postgres/upgrade.sh; then
+            echo 'upgrade.sh used the out-of-date copy' >&2
+            exit 1
+          fi
+          # ... and copies again when told to.
+          docker/postgres/upgrade.sh --start-over
+          test "$(sql -c "SELECT string_agg(DISTINCT name, ',') FROM companies")" = 'Saved after going back'
+          docker compose up --detach --no-build --wait pgsql-backup
+          docker compose exec -T pgsql-backup db-backup check > /dev/null
+          echo 'Going back and moving again kept what was saved in between, and the backups follow.'
+
+      - name: Show the containers' logs
+        if: failure()
+        run: docker compose --profile restore --profile upgrade logs --no-color --timestamps
+
+      - name: Stop and remove everything
+        if: always()
+        run: |
+          [ -f "$SETTINGS" ] || exit 0
+          project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$SETTINGS")"
+          docker compose --profile restore --profile upgrade down --volumes --remove-orphans
           # The volumes the restores made, which the settings no longer name.
           docker volume ls --quiet --filter "label=com.docker.compose.project=$project" | xargs --no-run-if-empty docker volume rm
           rm -rf .github/backup-drill/run

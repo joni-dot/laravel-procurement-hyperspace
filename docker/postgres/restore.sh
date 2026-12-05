@@ -56,7 +56,7 @@ export RESTORE_VOLUME="$volume"
 
 holds_database() {
     docker compose --profile restore run --rm --no-deps -T --entrypoint sh pgsql-restore \
-        -c '[ -n "$(ls -A /var/lib/postgresql/18/docker 2>/dev/null)" ]' > /dev/null 2>&1
+        -c '[ -n "$(ls -A "$PGDATA" 2>/dev/null)" ]' > /dev/null 2>&1
 }
 
 if holds_database; then

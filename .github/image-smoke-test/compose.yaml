@@ -6,7 +6,7 @@ services:
         ports:
             - '127.0.0.1:8080:8080'
     pgsql:
-        image: 'postgres:18-alpine'
+        image: 'postgres:19-alpine'
         build: !reset null
         environment: !override
             POSTGRES_DB: '${DB_DATABASE}'

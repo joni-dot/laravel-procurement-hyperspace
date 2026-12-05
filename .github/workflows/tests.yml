@@ -82,7 +82,7 @@ jobs:
 
     services:
       pgsql:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_DB: testing
           POSTGRES_USER: hyperspace
@@ -142,7 +142,7 @@ jobs:
 
     services:
       pgsql:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_DB: testing
           POSTGRES_USER: hyperspace

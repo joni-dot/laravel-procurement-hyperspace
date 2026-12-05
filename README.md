@@ -23,7 +23,7 @@ This repository continues the [laravel-srm](https://github.com/joni-dot/laravel-
 | Backend                 | Laravel 13 (PHP 8.5)               |
 | Frontend                | Vue 3 + TypeScript, via Inertia.js |
 | Styling                 | Tailwind CSS                       |
-| Database                | PostgreSQL 18                      |
+| Database                | PostgreSQL 19                      |
 | Cache, sessions, queues | Redis                              |
 | Local setup             | Docker (Laravel Sail)              |
 
@@ -42,6 +42,16 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/app -w /app composer:latest co
 ./vendor/bin/sail pnpm install
 ./vendor/bin/sail artisan app:create-user --platform-admin   # there is no public sign-up
 ./vendor/bin/sail pnpm run dev       # live-reloading frontend
+```
+
+**After a PostgreSQL version change** (for example from 18 to 19) the development database refuses to start on the old version's data. It holds only test data, so start it afresh (the volume is named after the project folder; `docker volume ls` shows it):
+
+```bash
+./vendor/bin/sail down
+docker volume rm procurement-hyperspace_sail-pgsql
+./vendor/bin/sail up -d
+./vendor/bin/sail artisan migrate --database=owner
+./vendor/bin/sail artisan app:create-user --platform-admin
 ```
 
 Open http://localhost:8090. A platform admin turns on two-factor sign-in in their security settings, then creates companies on the **Companies** page; each company's first admin gets an invitation and invites the rest from the **Users** page.
