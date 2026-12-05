@@ -62,3 +62,14 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Node's types follow the Node version we run (24: Dockerfile, Sail, tests.yml), not the newest
+      # Node. Raise this together with the runtime.
+      - dependency-name: "@types/node"
+        versions:
+          - ">=25"
+      # TypeScript 7 breaks the build: Vue's single-file component compiler (@vue/compiler-sfc) can no
+      # longer resolve imported types. Remove this once Vue supports it.
+      - dependency-name: "typescript"
+        versions:
+          - ">=7"
