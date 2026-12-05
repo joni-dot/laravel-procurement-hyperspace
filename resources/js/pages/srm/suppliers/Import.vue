@@ -366,9 +366,7 @@ function kindVariant(
             >
                 <table class="w-full text-sm">
                     <caption class="px-4 py-3 text-left font-medium">
-                        {{
-                            $t('First suppliers to be added')
-                        }}
+                        {{ $t('First suppliers to be added') }}
                     </caption>
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>

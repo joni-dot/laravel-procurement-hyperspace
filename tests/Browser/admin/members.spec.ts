@@ -33,7 +33,7 @@ test('an admin invites someone, changes their role and withdraws the invitation'
         .click();
     await page.getByRole('menuitem', { name: 'Change role' }).click();
     const changeRole = page.getByRole('dialog');
-    await changeRole.getByLabel('Role').click();
+    await changeRole.getByRole('combobox', { name: 'Role' }).click();
     await page.getByRole('option', { name: 'Buyer' }).click();
     await changeRole.getByRole('button', { name: 'Save' }).click();
     await expect(changeRole).toHaveCount(0);
