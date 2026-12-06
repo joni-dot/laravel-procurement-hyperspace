@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Api\ApiScopes;
 use App\Auth\StrongSignIn;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Notification;
 use App\Models\User;
+use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Models\ProjectMember;
 use Illuminate\Routing\Route;
@@ -175,6 +177,32 @@ class RouteProtectionTest extends TestCase
                         $this->assertLessThan(500, $response->getStatusCode(), "{$method} {$url} failed: ".$response->exception?->getMessage());
                         $this->assertNoCodeDetails($response, $method, $route);
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * The API's own records are found for a client that may read them all, so only the impossible id is wrong.
+     */
+    public function test_an_api_id_that_cannot_exist_is_not_found_without_an_error()
+    {
+        config(['app.debug' => false]);
+        $records = $this->recordsOfEveryKind($this->company);
+        $client = $this->createApiClient(app(ApiScopes::class)->values());
+        app(ProjectApiAccess::class)->replace($client, [(int) $records['project']]);
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($client)];
+        $apiRoutes = $this->routes()->filter(fn (Route $route) => str_starts_with($route->uri(), 'api/v1/') && $route->parameterNames() !== []);
+
+        foreach ($apiRoutes as $route) {
+            $this->getJson($this->url($route, $records), $headers)->assertOk();
+
+            foreach ($route->parameterNames() as $parameter) {
+                foreach (self::IMPOSSIBLE_IDS as $id) {
+                    $response = $this->getJson($this->url($route, [...$records, $parameter => $id]), $headers);
+
+                    $response->assertNotFound();
+                    $this->assertNoCodeDetails($response, 'GET', $route);
                 }
             }
         }

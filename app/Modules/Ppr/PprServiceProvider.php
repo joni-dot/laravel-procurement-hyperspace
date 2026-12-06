@@ -2,18 +2,22 @@
 
 namespace App\Modules\Ppr;
 
+use App\Api\ApiScopes;
 use App\Audit\AuditKinds;
 use App\Companies\DemoData;
 use App\Events\MembershipDeactivated;
 use App\Events\MembershipReactivated;
+use App\Models\ApiClient;
 use App\Models\Company;
 use App\Models\User;
 use App\Modules\Ppr\Access\ProjectRoles;
+use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Audit\ProjectAuditKind;
 use App\Modules\Ppr\Audit\RiskWarningSettingsAuditKind;
 use App\Modules\Ppr\Console\Commands\CheckPackageRisks;
 use App\Modules\Ppr\Dashboard\HomeSections;
 use App\Modules\Ppr\Demo\DemoProject;
+use App\Modules\Ppr\Http\Controllers\Api\V1\PackageController;
 use App\Modules\Ppr\Http\Requests\Settings\NotificationDaysUpdateRequest;
 use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Project;
@@ -22,9 +26,12 @@ use App\Modules\Ppr\Risk\OutsideRiskReasons;
 use App\Notifications\NotificationKinds;
 use App\Onboarding\OnboardingSteps;
 use App\Pages\PageSections;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -62,8 +69,18 @@ class PprServiceProvider extends ServiceProvider
         $this->checkRisksWhenMembershipsChange();
         $this->plugInNotifications();
         $this->plugInAuditLog();
+        $this->registerApiScopes();
         $this->registerRoutes();
         $this->registerCommands();
+    }
+
+    private function registerApiScopes(): void
+    {
+        $this->callAfterResolving(ApiScopes::class, fn (ApiScopes $scopes) => $scopes->register($this->app->make(ProjectApiAccess::class)->scope()));
+
+        // Each package request works out the whole project, so these have a lower limit than the API's own.
+        RateLimiter::for('api-packages', fn (Request $request) => Limit::perMinute(PackageController::REQUESTS_PER_MINUTE)
+            ->by('api-packages:'.$request->attributes->get(ApiClient::class)?->id));
     }
 
     /** The start of the person's project dashboard, for project members and admins. */
@@ -152,6 +169,7 @@ class PprServiceProvider extends ServiceProvider
             ->prefix('{company}')
             ->where(['company' => Company::routePattern()])
             ->group(__DIR__.'/routes/web.php');
+        Route::middleware('api')->prefix('api')->group(__DIR__.'/routes/api.php');
     }
 
     private function registerCommands(): void

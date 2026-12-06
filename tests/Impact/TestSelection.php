@@ -25,9 +25,13 @@ final class TestSelection
     /** The tests of this selection itself. */
     public const array OWN_TESTS = ['tests/Unit/CoverageMapTest.php', 'tests/Unit/SelectedTestsConfigTest.php', 'tests/Unit/TestSelectionTest.php'];
 
-    /** Scripts outside the code that a PHP test runs, with that test. */
-    private const array SCRIPT_TESTS = [
+    /**
+     * Files outside the code that one PHP test runs or reads, with that test. The API description is read
+     * only by its test; the code it describes is in the map, which links that test to it.
+     */
+    public const array FILE_TESTS = [
         '.github/docs-only.sh' => 'tests/Unit/DocsOnlyChangeTest.php',
+        'resources/api/openapi.yaml' => 'tests/Feature/Api/ApiDescriptionTest.php',
     ];
 
     /** Paths whose changes no PHP test can notice. */
@@ -73,8 +77,8 @@ final class TestSelection
         $sourceChanged = false;
 
         foreach (array_unique($changed) as $path) {
-            if (isset(self::SCRIPT_TESTS[$path])) {
-                $selection->add($path, $this->existing([self::SCRIPT_TESTS[$path]]), 'the test that runs this script');
+            if (isset(self::FILE_TESTS[$path])) {
+                $selection->add($path, $this->existing([self::FILE_TESTS[$path]]), 'the test that runs or reads this file');
 
                 continue;
             }

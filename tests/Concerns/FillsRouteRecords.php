@@ -4,7 +4,6 @@ namespace Tests\Concerns;
 
 use App\Actions\ApiClients\CreateApiClient;
 use App\Companies\CurrentCompany;
-use App\Enums\ApiScope;
 use App\Enums\Role;
 use App\Models\Company;
 use App\Models\Membership;
@@ -71,7 +70,7 @@ trait FillsRouteRecords
                 'certificateType' => CertificateType::factory()->create()->id,
                 'contractType' => ContractType::factory()->create()->id,
                 'ratingCriterion' => RatingCriterion::factory()->create()->id,
-                'apiClient' => app(CreateApiClient::class)->handle($company, 'Their integration', [ApiScope::SuppliersRead->value], User::factory()->admin()->create()->id)->id,
+                'apiClient' => app(CreateApiClient::class)->handle($company, 'Their integration', ['suppliers:read'], User::factory()->admin()->create()->id)->id,
                 'membership' => Membership::factory()->invited()->create(['company_id' => $company->id, 'role' => Role::Buyer])->id,
                 'project' => $project->id,
                 'projectCategory' => $projectCategory->id,

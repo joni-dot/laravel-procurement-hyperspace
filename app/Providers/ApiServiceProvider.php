@@ -2,8 +2,8 @@
 
 namespace App\Providers;
 
+use App\Api\ApiScopes;
 use App\Companies\ApiClientRepository;
-use App\Enums\ApiScope;
 use App\Models\ApiClient;
 use Carbon\CarbonInterval;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -29,15 +29,21 @@ class ApiServiceProvider extends ServiceProvider
         Passport::ignoreRoutes();
 
         $this->app->singleton(ClientRepository::class, ApiClientRepository::class);
+        // Modules add their scopes while booting.
+        $this->app->singleton(ApiScopes::class);
     }
 
     public function boot(): void
     {
         Passport::$deviceCodeGrantEnabled = false;
         Passport::useClientModel(ApiClient::class);
-        Passport::tokensCan(ApiScope::descriptions());
-        // A client that asks for no scope gets all scopes an admin allowed for it, and never more.
-        Passport::setDefaultScope(array_keys(ApiScope::descriptions()));
+        // After every module has booted and registered its scopes.
+        $this->app->booted(function (): void {
+            $scopes = $this->app->make(ApiScopes::class);
+            Passport::tokensCan($scopes->descriptions());
+            // A client that asks for no scope gets all scopes an admin allowed for it, and never more.
+            Passport::defaultScopes($scopes->values());
+        });
         Passport::clientCredentialsTokensExpireIn(CarbonInterval::minutes(self::ACCESS_TOKEN_MINUTES));
 
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(self::REQUESTS_PER_MINUTE)

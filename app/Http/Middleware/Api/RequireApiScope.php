@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware\Api;
 
-use App\Enums\ApiScope;
 use Closure;
 use Illuminate\Http\Request;
 use Laravel\Passport\AccessToken;
@@ -11,9 +10,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RequireApiScope
 {
-    public static function for(ApiScope $scope): string
+    public static function for(string $scope): string
     {
-        return self::class.':'.$scope->value;
+        return self::class.':'.$scope;
     }
 
     public function handle(Request $request, Closure $next, string $scope): Response

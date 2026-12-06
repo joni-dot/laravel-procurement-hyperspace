@@ -2,6 +2,7 @@
 
 namespace App\Modules\Srm;
 
+use App\Api\ApiScopes;
 use App\Audit\AuditActor;
 use App\Audit\AuditKinds;
 use App\Audit\AuditLog;
@@ -11,6 +12,7 @@ use App\Models\Company;
 use App\Models\Setting;
 use App\Models\User;
 use App\Modules\Srm\Actions\AddStartingLists;
+use App\Modules\Srm\Api\SupplierApiScope;
 use App\Modules\Srm\Audit\SupplierAuditKind;
 use App\Modules\Srm\Audit\SupplierSettingsAuditKind;
 use App\Modules\Srm\Console\Commands\RenewContracts;
@@ -48,6 +50,7 @@ class SrmServiceProvider extends ServiceProvider
         $this->addOnboardingSteps();
         $this->registerNotificationKinds();
         $this->registerAuditKinds();
+        $this->registerApiScopes();
         $this->registerRoutes();
         $this->limitSupplierImports();
         $this->registerCommands();
@@ -135,6 +138,11 @@ class SrmServiceProvider extends ServiceProvider
                     ->where('value', '!=', '')
                     ->exists());
         });
+    }
+
+    private function registerApiScopes(): void
+    {
+        $this->callAfterResolving(ApiScopes::class, fn (ApiScopes $scopes) => $scopes->register(SupplierApiScope::read()));
     }
 
     private function registerRoutes(): void

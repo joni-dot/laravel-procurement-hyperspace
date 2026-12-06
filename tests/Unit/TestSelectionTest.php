@@ -24,6 +24,7 @@ class TestSelectionTest extends TestCase
     private const array TESTS = [
         'tests/Unit/CoverageMapTest.php' => '<?php',
         'tests/Unit/DocsOnlyChangeTest.php' => '<?php',
+        'tests/Feature/Api/ApiDescriptionTest.php' => '<?php',
         'tests/Feature/SupplierTest.php' => '<?php use App\Models\Supplier;',
         'tests/Feature/HomeTest.php' => '<?php $this->get("/");',
         'tests/Feature/ReminderTest.php' => '<?php',
@@ -162,6 +163,11 @@ class TestSelectionTest extends TestCase
         $this->assertSame(['tests/Unit/DocsOnlyChangeTest.php'], $this->select(['.github/docs-only.sh'])->tests());
     }
 
+    public function test_the_api_description_picks_the_test_that_checks_it(): void
+    {
+        $this->assertSame(['tests/Feature/Api/ApiDescriptionTest.php'], $this->select(['resources/api/openapi.yaml'])->tests());
+    }
+
     public function test_a_public_file_picks_the_test_that_reserves_public_names(): void
     {
         $this->assertContains('tests/Feature/Platform/CompanySlugTest.php', $this->select(['public/pricing.html'])->tests());
@@ -185,7 +191,7 @@ class TestSelectionTest extends TestCase
 
     public function test_the_named_tests_exist(): void
     {
-        foreach ([...TestSelection::SOURCE_READERS, ...TestSelection::OWN_TESTS] as $test) {
+        foreach ([...TestSelection::SOURCE_READERS, ...TestSelection::OWN_TESTS, ...array_values(TestSelection::FILE_TESTS)] as $test) {
             $this->assertFileExists(dirname(__DIR__, 2).'/'.$test);
         }
     }

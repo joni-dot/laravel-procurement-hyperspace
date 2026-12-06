@@ -6,6 +6,7 @@ use App\Audit\AuditDefinition;
 use App\Audit\Audited;
 use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
+use App\Models\ApiClient;
 use App\Models\User;
 use App\Modules\Ppr\Database\Factories\ProjectFactory;
 use App\Modules\Ppr\Enums\NumberSeparator;
@@ -155,5 +156,21 @@ class Project extends Model implements HasAuditDefinition
             ->from('project_members')
             ->whereColumn('project_members.project_id', 'projects.id')
             ->where('project_members.user_id', $user->id));
+    }
+
+    /**
+     * The projects an admin picked for this API client (ProjectApiAccess). A client has no project role:
+     * it reads only these, whatever else is in the company.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function readableByApiClient(Builder $query, ApiClient $client): void
+    {
+        $query->whereExists(fn ($pick) => $pick
+            ->selectRaw('1')
+            ->from('api_client_projects')
+            ->whereColumn('api_client_projects.project_id', 'projects.id')
+            ->where('api_client_projects.api_client_id', $client->id));
     }
 }

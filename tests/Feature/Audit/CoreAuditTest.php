@@ -9,12 +9,13 @@ use App\Actions\Companies\InviteMember;
 use App\Audit\AuditEntry;
 use App\Audit\AuditTrail;
 use App\Auth\StrongSignIn;
-use App\Enums\ApiScope;
 use App\Enums\Role;
 use App\Models\ApiClient;
 use App\Models\Company;
 use App\Models\Membership;
 use App\Models\User;
+use App\Modules\Ppr\Enums\ProjectRole;
+use App\Modules\Ppr\Models\Project;
 use App\Notifications\UserInvitation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -241,11 +242,11 @@ class CoreAuditTest extends TestCase
     {
         $this->actingAs($this->admin)->withSession(['auth.password_confirmed_at' => time()]);
 
-        $this->post(route('admin.api-clients.store'), ['name' => 'ERP', 'scopes' => [ApiScope::SuppliersRead->value], 'responsible_user_id' => $this->admin->id])
+        $this->post(route('admin.api-clients.store'), ['name' => 'ERP', 'scopes' => ['suppliers:read'], 'responsible_user_id' => $this->admin->id])
             ->assertSessionHasNoErrors();
         $client = ApiClient::query()->sole();
         $buyer = User::factory()->buyer()->create();
-        $this->put(route('admin.api-clients.update', $client), ['name' => 'ERP 2', 'scopes' => [ApiScope::SuppliersRead->value], 'responsible_user_id' => $buyer->id])
+        $this->put(route('admin.api-clients.update', $client), ['name' => 'ERP 2', 'scopes' => ['suppliers:read'], 'responsible_user_id' => $buyer->id])
             ->assertSessionHasNoErrors();
         $this->post(route('admin.api-clients.secret.regenerate', $client))->assertSessionHasNoErrors();
         $secret = app(RegenerateApiClientSecret::class)->handle($client->fresh() ?? $client);
@@ -266,6 +267,33 @@ class CoreAuditTest extends TestCase
             ['Created', 'Updated', 'Secret regenerated', 'Secret regenerated', 'Revoked'],
             array_column(app(AuditTrail::class)->describe(AuditEntry::query()->orderBy('id')->get()), 'event'),
         );
+    }
+
+    public function test_the_projects_a_client_may_read_join_its_entry_by_code_and_name_for_admins_only()
+    {
+        $substation = Project::factory()->create(['code' => 'P100', 'name' => 'Substation']);
+        $windFarm = Project::factory()->create(['code' => 'P200', 'name' => 'Wind farm']);
+        $this->actingAs($this->admin)->withSession(['auth.password_confirmed_at' => time()]);
+
+        $input = ['name' => 'ERP', 'scopes' => ['projects:read'], 'responsible_user_id' => $this->admin->id];
+        $this->post(route('admin.api-clients.store'), [...$input, 'records' => ['projects' => [$windFarm->id, $substation->id]]])
+            ->assertSessionHasNoErrors();
+        $client = ApiClient::query()->sole();
+        $this->put(route('admin.api-clients.update', $client), [...$input, 'records' => ['projects' => [$windFarm->id]]])
+            ->assertSessionHasNoErrors();
+        $this->put(route('admin.api-clients.update', $client), [...$input, 'scopes' => ['suppliers:read']])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame([
+            ['created', ['name' => [null, 'ERP'], 'projects' => [null, ['P100 Substation', 'P200 Wind farm']], 'responsible_user_id' => [null, $this->admin->id], 'scopes' => [null, ['Read projects']]]],
+            ['updated', ['projects' => [['P100 Substation', 'P200 Wind farm'], ['P200 Wind farm']]]],
+            ['updated', ['projects' => [['P200 Wind farm'], null], 'scopes' => [['Read projects'], ['Read suppliers']]]],
+        ], $this->eventsOf('core.api_client'));
+
+        $buyer = User::factory()->buyer()->create();
+        Project::factory()->withMember($buyer, ProjectRole::ProjectManager)->create();
+        $this->assertSame(0, AuditEntry::query()->visibleTo($buyer)->where('subject_type', 'core.api_client')->count());
+        $this->assertSame(3, AuditEntry::query()->visibleTo($this->admin)->where('subject_type', 'core.api_client')->count());
     }
 
     public function test_saving_when_the_client_was_last_used_records_nothing()
