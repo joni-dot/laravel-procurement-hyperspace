@@ -1,4 +1,5 @@
 export * from './apiClients';
+export * from './audit';
 export * from './auth';
 export * from './dataTable';
 export * from './navigation';

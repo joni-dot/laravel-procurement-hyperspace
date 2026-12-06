@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\CurrentCompany;
 use App\Enums\MembershipStatus;
 use App\Enums\Role;
@@ -12,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A person's place in a company, with their role there. Until joined_at is set it is an invitation.
@@ -30,8 +34,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $deactivated_at
  * @property CarbonImmutable|null $notifications_summarized_at up to when the daily summary email has covered the person's notifications here
  */
-class Membership extends Model
+class Membership extends Model implements HasAuditDefinition
 {
+    use Audited;
+
     /** @use HasFactory<MembershipFactory> */
     use HasFactory;
 
@@ -57,6 +63,46 @@ class Membership extends Model
             'deactivated_at' => 'datetime',
             'notifications_summarized_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The audit log records who joined, left and came back, and role changes. Invitations are recorded by the
+     * actions that send, resend and decline them (InviteMember, SendInvitation, DeclineInvitation), since one
+     * invitation takes several saves. The person's name is never kept with an entry: it is read when the log
+     * is shown, by the same rule as everywhere else (nameOnRecordsSql()), so a former member reads by the name
+     * the company knew and a declined invitation has no name at all.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'core.membership', __('Member'))
+            ->enum('role', __('Role'), Role::class)
+            ->dateTime('joined_at', __('Joined'))
+            ->stateColumn('joined_at', 'joined', 'updated')
+            ->dateTime('deactivated_at', __('Deactivated'))
+            ->stateColumn('deactivated_at', 'deactivated', 'reactivated')
+            ->event('invited', __('Invited'))
+            ->event('invitation_sent', __('Invitation sent again'))
+            ->event('declined', __('Invitation declined'))
+            ->event('joined', __('Joined'))
+            ->event('deactivated', __('Deactivated'))
+            ->event('reactivated', __('Reactivated'))
+            // user_id never changes and the entry names the person; the inviter is the "invited" entry's actor;
+            // known_name and known_email are copies of what the company knew, kept by the app itself, and personal
+            // data; the token is a secret; notifications_summarized_at is the daily email's bookkeeping.
+            ->ignore(['user_id', 'invited_by_user_id', 'known_name', 'known_email', 'invitation_token', 'invitation_sent_at', 'notifications_summarized_at'])
+            ->liveLabels(fn (array $ids) => DB::table('memberships')
+                ->join('users', 'users.id', '=', 'memberships.user_id')
+                // Memberships have no row-level security: match the company by hand.
+                ->where('memberships.company_id', app(CurrentCompany::class)->id() ?? 0)
+                ->whereIn('memberships.id', $ids)
+                // An invitation withdrawn or declined before anyone joined is nameless, like one that was deleted.
+                ->where(fn ($membership) => $membership->whereNotNull('memberships.joined_at')->orWhereNull('memberships.deactivated_at'))
+                ->selectRaw('memberships.id, '.self::nameOnRecordsSql().' as name')
+                ->pluck('name', 'id')
+                ->map(fn (mixed $name) => (string) $name)
+                ->all());
     }
 
     /**

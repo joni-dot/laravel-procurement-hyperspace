@@ -2,7 +2,10 @@
 
 namespace App\Actions\Companies;
 
+use App\Audit\AuditActor;
+use App\Audit\AuditLog;
 use App\Models\Membership;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -16,18 +19,25 @@ use LogicException;
  */
 class DeclineInvitation
 {
+    public function __construct(private readonly AuditLog $auditLog) {}
+
     public function handle(Membership $membership): void
     {
         if ($membership->joined_at !== null) {
             throw new LogicException('A membership the person has joined is deactivated, never deleted.');
         }
 
-        if ($membership->company->is_demo) {
-            $membership->forceFill(['deactivated_at' => now(), 'invitation_token' => null])->save();
+        DB::transaction(function () use ($membership): void {
+            $this->auditLog->withoutRecording(fn () => $membership->company->is_demo
+                ? $membership->forceFill(['deactivated_at' => now(), 'invitation_token' => null])->save()
+                : $membership->delete());
 
-            return;
-        }
-
-        $membership->delete();
+            // Recorded as the system's doing: the person never joined, so the log has no name of theirs to show
+            // (naming them would show their account's own name, and so that the address has an account).
+            $this->auditLog->inCompany($membership->company, fn () => $this->auditLog->actingAs(
+                AuditActor::system(),
+                fn () => $this->auditLog->record(Membership::auditDefinition(), 'declined', $membership->id),
+            ));
+        });
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Audit\AuditEntry;
 use App\Http\Controllers\Admin\ApiClientController;
 use App\Http\Controllers\Admin\DeactivateMembershipController;
 use App\Http\Controllers\Admin\MembershipController;
@@ -7,6 +8,7 @@ use App\Http\Controllers\Admin\ReactivateMembershipController;
 use App\Http\Controllers\Admin\RegenerateApiClientSecretController;
 use App\Http\Controllers\Admin\ResendInvitationController;
 use App\Http\Controllers\Admin\RevokeApiClientController;
+use App\Http\Controllers\Admin\ShowAuditLogController;
 use App\Models\ApiClient;
 use App\Models\Membership;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -43,6 +45,10 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
         ->can('resendInvitation', 'membership')
         ->middleware('throttle:6,1,resend-invitation')
         ->name('users.invitation.resend');
+
+    Route::get('audit-log', ShowAuditLogController::class)
+        ->can('viewAny', AuditEntry::class)
+        ->name('audit-log');
 
     // Clients give other systems access to supplier data, so the admin must have entered their password recently.
     Route::get('api-clients', [ApiClientController::class, 'index'])

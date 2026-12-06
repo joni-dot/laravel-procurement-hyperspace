@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Audit\AuditEntry;
 use App\Companies\NavigationCompany;
 use App\Models\ApiClient;
 use App\Models\Company;
@@ -70,6 +71,7 @@ class HandleInertiaRequests extends Middleware
                     'manageRatingCriteria' => (bool) $request->user()?->can('manage', RatingCriterion::class),
                     'manageSettings' => (bool) $request->user()?->can('manage', Setting::class),
                     'manageApiClients' => (bool) $request->user()?->can('manage', ApiClient::class),
+                    'viewAuditLog' => (bool) $request->user()?->can('viewAny', AuditEntry::class),
                 ],
             ]),
             // Invitations the person can still accept, for the company switcher's badge.

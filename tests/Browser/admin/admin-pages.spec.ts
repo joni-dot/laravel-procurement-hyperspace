@@ -3,6 +3,7 @@ import { expect, test } from '../support/test';
 
 const pages = {
     '/admin/users': 'Users',
+    '/admin/audit-log': 'Audit log',
     '/admin/categories': 'Categories',
     '/admin/certificate-types': 'Certificate types',
     '/admin/contract-types': 'Contract types',

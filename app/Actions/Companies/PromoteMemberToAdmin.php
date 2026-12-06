@@ -20,6 +20,8 @@ use Illuminate\Validation\ValidationException;
  */
 class PromoteMemberToAdmin
 {
+    public function __construct(private readonly WithdrawAdminInvitations $withdrawAdminInvitations) {}
+
     public function handle(Company $company, int $membershipId, User $platformAdmin): Membership
     {
         $membership = DB::transaction(function () use ($company, $membershipId, $platformAdmin): Membership {
@@ -42,11 +44,7 @@ class PromoteMemberToAdmin
 
             $membership->update(['role' => Role::Admin]);
 
-            Membership::query()
-                ->where('company_id', $company->id)
-                ->where('role', Role::Admin)
-                ->pendingInvitation()
-                ->update(['deactivated_at' => now(), 'invitation_token' => null, 'updated_at' => now()]);
+            $this->withdrawAdminInvitations->handle($company);
 
             return $membership;
         });

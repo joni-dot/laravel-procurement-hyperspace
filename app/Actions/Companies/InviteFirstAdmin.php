@@ -20,7 +20,10 @@ use LogicException;
  */
 class InviteFirstAdmin
 {
-    public function __construct(private readonly InviteMember $inviteMember) {}
+    public function __construct(
+        private readonly InviteMember $inviteMember,
+        private readonly WithdrawAdminInvitations $withdrawAdminInvitations,
+    ) {}
 
     public function handle(Company $company, string $name, string $email, ?User $invitedBy = null): Membership
     {
@@ -40,12 +43,7 @@ class InviteFirstAdmin
 
             $invitation = $this->inviteMember->handle($company, $name, $email, Role::Admin, $invitedBy);
 
-            Membership::query()
-                ->where('company_id', $company->id)
-                ->whereKeyNot($invitation->id)
-                ->where('role', Role::Admin)
-                ->pendingInvitation()
-                ->update(['deactivated_at' => now(), 'invitation_token' => null, 'updated_at' => now()]);
+            $this->withdrawAdminInvitations->handle($company, except: $invitation);
 
             return $invitation;
         });

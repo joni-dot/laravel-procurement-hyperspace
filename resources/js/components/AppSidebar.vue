@@ -7,6 +7,7 @@ import {
     Code,
     FileText,
     FolderKanban,
+    History,
     House,
     KeyRound,
     LayoutDashboard,
@@ -21,6 +22,7 @@ import { computed } from 'vue';
 import ApiClientController from '@/actions/App/Http/Controllers/Admin/ApiClientController';
 import MembershipController from '@/actions/App/Http/Controllers/Admin/MembershipController';
 import PlatformCompanyController from '@/actions/App/Http/Controllers/Platform/CompanyController';
+import ShowAuditLogController from '@/actions/App/Http/Controllers/Admin/ShowAuditLogController';
 import RiskWarningsController from '@/actions/App/Modules/Ppr/Http/Controllers/Admin/SettingsController';
 import ProjectController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectController';
 import CategoryController from '@/actions/App/Modules/Srm/Http/Controllers/Admin/CategoryController';
@@ -144,6 +146,14 @@ const adminNavItems = computed<NavItem[]>(() => {
                 title: trans('Users'),
                 href: MembershipController.index(),
                 icon: Users,
+            },
+        },
+        {
+            isVisible: can.viewAuditLog,
+            item: {
+                title: trans('Audit log'),
+                href: ShowAuditLogController(),
+                icon: History,
             },
         },
         {

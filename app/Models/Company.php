@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\ActiveMembers;
 use App\Enums\Role;
 use App\Rules\CompanySlug as CompanySlugRule;
@@ -24,8 +27,10 @@ use LogicException;
  * @property CarbonImmutable|null $onboarding_hidden_at when an admin hid the getting-started checklist
  * @property CarbonImmutable|null $onboarding_completed_at when every step of the checklist was first found done
  */
-class Company extends Model
+class Company extends Model implements HasAuditDefinition
 {
+    use Audited;
+
     /** @use HasFactory<CompanyFactory> */
     use HasFactory;
 
@@ -78,6 +83,28 @@ class Company extends Model
             ->whereKey($slug)
             ->when($company?->exists, fn ($query) => $query->where('company_id', '!=', $company?->id))
             ->exists();
+    }
+
+    /**
+     * The company's own entries in its audit log: when it was created, renamed, given a new address, suspended
+     * and reopened (mostly by the platform, which the log names only as "Platform"). Recorded inside the company
+     * itself, though the platform pages open none (AuditLog).
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'core.company', __('Company'))
+            ->text('name', __('Name'))
+            ->text('slug', __('Address'))
+            ->dateTime('suspended_at', __('Suspended'))
+            ->stateColumn('suspended_at', 'suspended', 'reopened')
+            ->event('suspended', __('Suspended'))
+            ->event('reopened', __('Reopened'))
+            // A demo company is marked once, as it is created; the getting-started checklist's dates are
+            // bookkeeping of a page, not changes to the company.
+            ->ignore(['is_demo', 'onboarding_hidden_at', 'onboarding_completed_at'])
+            ->label(fn (self $company) => $company->name);
     }
 
     /**
