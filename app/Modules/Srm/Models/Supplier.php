@@ -128,16 +128,6 @@ class Supplier extends Model implements HasAuditDefinition
     }
 
     /**
-     * The names of the supplier's categories now, for its audit entries.
-     *
-     * @return list<string>
-     */
-    public function categoryNames(): array
-    {
-        return $this->exists ? array_values($this->categories()->pluck('categories.name')->all()) : [];
-    }
-
-    /**
      * @return BelongsToMany<Category, $this>
      */
     public function categories(): BelongsToMany
