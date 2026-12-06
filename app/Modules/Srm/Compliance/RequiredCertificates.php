@@ -20,6 +20,30 @@ class RequiredCertificates
      */
     public function missingFor(Collection $suppliers): array
     {
+        return array_map(
+            fn (Collection $types) => array_values($types->map(fn (CertificateType $type) => $type->name)->all()),
+            $this->missingTypesFor($suppliers),
+        );
+    }
+
+    /**
+     * @param  Collection<int, Supplier>  $suppliers
+     * @return array<int, list<int>> Missing certificate type IDs in ascending order, keyed by supplier ID.
+     */
+    public function missingTypeIdsFor(Collection $suppliers): array
+    {
+        return array_map(
+            fn (Collection $types) => array_values($types->map(fn (CertificateType $type) => $type->id)->sort()->all()),
+            $this->missingTypesFor($suppliers),
+        );
+    }
+
+    /**
+     * @param  Collection<int, Supplier>  $suppliers
+     * @return array<int, Collection<int, CertificateType>> Missing types ordered by name, keyed by supplier ID.
+     */
+    private function missingTypesFor(Collection $suppliers): array
+    {
         $activeSupplierIds = $suppliers
             ->filter(fn (Supplier $supplier) => $supplier->status === SupplierStatus::Active)
             ->map(fn (Supplier $supplier) => $supplier->id)
@@ -44,13 +68,12 @@ class RequiredCertificates
 
         foreach ($activeSupplierIds as $supplierId) {
             $validTypeIds = $validTypeIdsBySupplier->get($supplierId, []);
-            $missingNames = array_values($requiredTypes
+            $missingTypes = $requiredTypes
                 ->reject(fn (CertificateType $type) => in_array($type->id, $validTypeIds, true))
-                ->map(fn (CertificateType $type) => $type->name)
-                ->all());
+                ->values();
 
-            if ($missingNames !== []) {
-                $missing[$supplierId] = $missingNames;
+            if ($missingTypes->isNotEmpty()) {
+                $missing[$supplierId] = $missingTypes;
             }
         }
 

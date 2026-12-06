@@ -33,6 +33,13 @@ tags:
     - name: Access tokens
     - name: Suppliers
       description: Needs the scope `suppliers:read` ("Read suppliers").
+    - name: Certificates
+      description: Needs the scope `certificates:read` ("Read certificates"). The certificate files are not served.
+    - name: Contracts
+      description: |
+          Needs the scope `contracts:read` ("Read contracts"). Contracts are restricted data: in the app only buyers
+          and admins see them, and a client with this scope reads every contract of the company. Never values,
+          currencies, notes, owners, files, comments or reminders.
     - name: Projects
       description: |
           Needs the scope `projects:read` ("Read projects"). A client reads only the projects an admin picked
@@ -153,7 +160,7 @@ paths:
                       $ref: '#/components/schemas/SupplierStatus'
                 - name: updated_since
                   in: query
-                  description: Only suppliers whose own details changed at or after this time (ISO 8601).
+                  description: Only suppliers whose own details changed at or after this time (ISO 8601; the offset counts). Risk level and categories can change without this; archived suppliers are listed only with `include_archived=true`.
                   schema:
                       type: string
                   example: '2026-11-01T00:00:00+00:00'
@@ -233,6 +240,389 @@ paths:
                     $ref: '#/components/responses/Forbidden'
                 '404':
                     $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/categories:
+        get:
+            tags: [Suppliers]
+            operationId: listCategories
+            summary: List supplier categories
+            description: Every supplier category of the company, ordered by name. Not paged.
+            security:
+                - oauth2: ['suppliers:read']
+            responses:
+                '200':
+                    description: The categories.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/SupplierCategory'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/contracts:
+        get:
+            tags: [Contracts]
+            operationId: listContracts
+            summary: List contracts
+            description: Every contract of the company. Contracts of archived suppliers are left out unless `include_archived=true`.
+            security:
+                - oauth2: ['contracts:read']
+            parameters:
+                - name: supplier_id
+                  in: query
+                  description: Only this supplier's contracts.
+                  schema:
+                      type: integer
+                - name: contract_type_id
+                  in: query
+                  description: Only contracts of this type (see `GET /api/v1/contract-types`).
+                  schema:
+                      type: integer
+                - name: status
+                  in: query
+                  schema:
+                      $ref: '#/components/schemas/ContractStatus'
+                - name: action_by_before
+                  in: query
+                  description: Only contracts whose `action_by` is before this day. Contracts without an `action_by` never match.
+                  schema:
+                      type: string
+                      format: date
+                  example: '2027-01-01'
+                - name: updated_since
+                  in: query
+                  description: Only contracts whose own details changed at or after this time (ISO 8601; the offset counts). `health` follows the date and the supplier's name and archiving can change without this, and deleted contracts simply disappear, so read the whole list now and then (with `include_archived=true`).
+                  schema:
+                      type: string
+                  example: '2026-11-01T00:00:00+00:00'
+                - name: include_archived
+                  in: query
+                  schema:
+                      type: string
+                      enum: ['true', 'false', '1', '0']
+                      default: 'false'
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of contracts.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Contract'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/contracts/{contract}:
+        get:
+            tags: [Contracts]
+            operationId: getContract
+            summary: Get one contract
+            description: Contracts of archived suppliers are found too.
+            security:
+                - oauth2: ['contracts:read']
+            parameters:
+                - name: contract
+                  in: path
+                  required: true
+                  description: The contract's id.
+                  schema:
+                      type: integer
+            responses:
+                '200':
+                    description: The contract.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Contract'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/contract-types:
+        get:
+            tags: [Contracts]
+            operationId: listContractTypes
+            summary: List contract types
+            description: Every contract type of the company, ordered by name. Not paged.
+            security:
+                - oauth2: ['contracts:read']
+            responses:
+                '200':
+                    description: The contract types.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/ContractType'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/certificates:
+        get:
+            tags: [Certificates]
+            operationId: listCertificates
+            summary: List certificates
+            description: Every certificate of the company. Certificates of archived suppliers are left out unless `include_archived=true`.
+            security:
+                - oauth2: ['certificates:read']
+            parameters:
+                - name: supplier_id
+                  in: query
+                  description: Only this supplier's certificates.
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: certificate_type_id
+                  in: query
+                  description: Only certificates of this type (see `GET /api/v1/certificate-types`).
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: status
+                  in: query
+                  schema:
+                      $ref: '#/components/schemas/CertificateStatus'
+                - name: expires_before
+                  in: query
+                  description: Only certificates that expire before this day. Certificates without an expiry date never match.
+                  schema:
+                      type: string
+                      format: date
+                  example: '2027-01-01'
+                - name: updated_since
+                  in: query
+                  description: Only certificates whose own details changed at or after this time (ISO 8601; the offset counts). `status` follows the date and the supplier's name and archiving can change without this, and deleted certificates simply disappear, so read the whole list now and then (with `include_archived=true`).
+                  schema:
+                      type: string
+                  example: '2026-11-01T00:00:00+00:00'
+                - name: include_archived
+                  in: query
+                  schema:
+                      type: string
+                      enum: ['true', 'false', '1', '0']
+                      default: 'false'
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of certificates.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Certificate'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/certificates/{certificate}:
+        get:
+            tags: [Certificates]
+            operationId: getCertificate
+            summary: Get one certificate
+            description: Certificates of archived suppliers are found too.
+            security:
+                - oauth2: ['certificates:read']
+            parameters:
+                - name: certificate
+                  in: path
+                  required: true
+                  description: The certificate's id.
+                  schema:
+                      type: integer
+            responses:
+                '200':
+                    description: The certificate.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Certificate'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/certificate-types:
+        get:
+            tags: [Certificates]
+            operationId: listCertificateTypes
+            summary: List certificate types
+            description: Every certificate type of the company, ordered by name. Not paged.
+            security:
+                - oauth2: ['certificates:read']
+            responses:
+                '200':
+                    description: The certificate types.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/CertificateType'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/missing-certificates:
+        get:
+            tags: [Certificates]
+            operationId: listMissingCertificates
+            summary: List suppliers missing required certificates
+            description: |
+                The suppliers the app warns about: active, not archived, and without a currently valid certificate
+                (not expired, or without an expiry date) of at least one required type. Ordered and paged by supplier id.
+            security:
+                - oauth2: ['certificates:read']
+            parameters:
+                - name: certificate_type_id
+                  in: query
+                  description: Only suppliers missing this type. Each entry still lists every type the supplier misses.
+                  schema:
+                      type: integer
+                      minimum: 1
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of suppliers with the required types they miss.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/MissingCertificates'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
 
@@ -532,6 +922,24 @@ components:
                         message: Too Many Attempts.
 
     schemas:
+        SupplierSummary:
+            type: object
+            description: Which supplier the record belongs to. Its other details need `suppliers:read`.
+            additionalProperties: false
+            required: [id, supplier_number, name, archived]
+            properties:
+                id:
+                    type: integer
+                    examples: [12]
+                supplier_number:
+                    type: [string, 'null']
+                    examples: [S-1001]
+                name:
+                    type: string
+                    examples: [Example Fasteners Ltd]
+                archived:
+                    type: boolean
+                    description: The supplier is archived; its records are listed only with `include_archived=true`.
         Message:
             type: object
             additionalProperties: false
@@ -705,6 +1113,242 @@ components:
                 archived_at: null
                 created_at: '2026-11-07T10:00:00+00:00'
                 updated_at: '2026-11-20T08:30:00+00:00'
+
+        SupplierCategory:
+            type: object
+            description: A supplier category; its name is what a supplier's `categories` lists.
+            additionalProperties: false
+            required: [id, name]
+            properties:
+                id:
+                    type: integer
+                name:
+                    type: string
+            example:
+                id: 4
+                name: Fasteners
+
+        ContractType:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+                id:
+                    type: integer
+                name:
+                    type: string
+            example:
+                id: 2
+                name: Framework
+
+        ContractStatus:
+            type: string
+            description: What people decided. Whether a contract has expired or needs action soon is in `health`.
+            enum: [draft, active, terminated]
+
+        ContractHealth:
+            type: string
+            description: |
+                The status worked out for today: `draft` and `terminated` as decided; an active contract is
+                `expired` once `action_by` has passed (unless it renews automatically, then it stays `active`),
+                `action_soon` when `action_by` is within the next 30 days, otherwise `active`.
+            enum: [draft, active, action_soon, expired, terminated]
+
+        Contract:
+            type: object
+            description: |
+                Contract terms only. The value, its currency and period, notes, the owner, files, comments and
+                reminders are never included.
+            additionalProperties: false
+            required:
+                - id
+                - supplier
+                - title
+                - contract_number
+                - contract_type
+                - status
+                - starts_on
+                - ends_on
+                - auto_renews
+                - renewal_term_months
+                - notice_period_days
+                - action_by
+                - health
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: integer
+                supplier:
+                    $ref: '#/components/schemas/SupplierSummary'
+                title:
+                    type: string
+                contract_number:
+                    type: [string, 'null']
+                contract_type:
+                    $ref: '#/components/schemas/ContractType'
+                status:
+                    $ref: '#/components/schemas/ContractStatus'
+                starts_on:
+                    $ref: '#/components/schemas/Date'
+                ends_on:
+                    $ref: '#/components/schemas/Date'
+                auto_renews:
+                    type: boolean
+                    description: The contract renews for `renewal_term_months` unless cancelled `notice_period_days` before it ends.
+                renewal_term_months:
+                    type: [integer, 'null']
+                    description: How long each renewal lasts. Filled in for contracts that renew automatically.
+                notice_period_days:
+                    type: [integer, 'null']
+                    description: How many days before the end the contract must be cancelled. Filled in for contracts that renew automatically.
+                action_by:
+                    $ref: '#/components/schemas/Date'
+                    description: The last day to act. For a contract that renews automatically, the last day to cancel it (`ends_on` minus `notice_period_days`); otherwise `ends_on`.
+                health:
+                    $ref: '#/components/schemas/ContractHealth'
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 21
+                supplier:
+                    id: 12
+                    supplier_number: S-1001
+                    name: Example Fasteners Ltd
+                    archived: false
+                title: Framework agreement
+                contract_number: C-2026-001
+                contract_type:
+                    id: 2
+                    name: Framework
+                status: active
+                starts_on: '2026-01-01'
+                ends_on: '2027-12-31'
+                auto_renews: true
+                renewal_term_months: 12
+                notice_period_days: 90
+                action_by: '2027-10-02'
+                health: active
+                created_at: '2026-11-07T10:00:00+00:00'
+                updated_at: '2026-11-20T08:30:00+00:00'
+
+        CertificateStatus:
+            type: string
+            description: |
+                Worked out from the expiry date: `expired` before today, `expiring_soon` within 30 days from today,
+                otherwise `valid`. A certificate without an expiry date is `valid`.
+            enum: [valid, expiring_soon, expired]
+
+        CertificateType:
+            type: object
+            additionalProperties: false
+            required: [id, name, is_required]
+            properties:
+                id:
+                    type: integer
+                name:
+                    type: string
+                is_required:
+                    type: boolean
+                    description: Every active supplier must have a currently valid certificate of this type.
+            example:
+                id: 3
+                name: ISO 9001
+                is_required: true
+
+        Certificate:
+            type: object
+            description: Certificate details only. The file itself, where it is stored and the reminders are never included.
+            additionalProperties: false
+            required:
+                - id
+                - supplier
+                - certificate_type
+                - reference
+                - issued_on
+                - expires_on
+                - status
+                - file
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: integer
+                supplier:
+                    $ref: '#/components/schemas/SupplierSummary'
+                certificate_type:
+                    $ref: '#/components/schemas/CertificateType'
+                reference:
+                    type: [string, 'null']
+                    description: The certificate number.
+                issued_on:
+                    $ref: '#/components/schemas/Date'
+                expires_on:
+                    $ref: '#/components/schemas/Date'
+                status:
+                    $ref: '#/components/schemas/CertificateStatus'
+                file:
+                    description: Whether a file is attached, with its name, size in bytes and type. The file can't be downloaded through the API.
+                    oneOf:
+                        - type: object
+                          additionalProperties: false
+                          required: [name, size, mime_type]
+                          properties:
+                              name:
+                                  type: string
+                              size:
+                                  type: [integer, 'null']
+                              mime_type:
+                                  type: [string, 'null']
+                        - type: 'null'
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 7
+                supplier:
+                    id: 12
+                    supplier_number: S-1001
+                    name: Example Fasteners Ltd
+                    archived: false
+                certificate_type:
+                    id: 3
+                    name: ISO 9001
+                    is_required: true
+                reference: CERT-2026-0042
+                issued_on: '2026-01-15'
+                expires_on: '2029-01-14'
+                status: valid
+                file:
+                    name: iso9001.pdf
+                    size: 183204
+                    mime_type: application/pdf
+                created_at: '2026-01-16T09:00:00+00:00'
+                updated_at: '2026-01-16T09:00:00+00:00'
+
+        MissingCertificates:
+            type: object
+            description: A supplier and the required certificate types it has no currently valid certificate of.
+            additionalProperties: false
+            required: [supplier, certificate_type_ids]
+            properties:
+                supplier:
+                    $ref: '#/components/schemas/SupplierSummary'
+                certificate_type_ids:
+                    type: array
+                    description: Ids of the missing types, ascending (see `GET /api/v1/certificate-types`).
+                    items:
+                        type: integer
+            example:
+                supplier:
+                    id: 12
+                    supplier_number: S-1001
+                    name: Example Fasteners Ltd
+                    archived: false
+                certificate_type_ids: [3, 5]
 
         Category:
             type: object

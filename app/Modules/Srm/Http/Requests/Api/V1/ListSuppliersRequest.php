@@ -17,7 +17,7 @@ class ListSuppliersRequest extends CursorPagedRequest
         return [
             'status' => ['nullable', Rule::enum(SupplierStatus::class)],
             'include_archived' => ['nullable', Rule::in(['0', '1', 'true', 'false'])],
-            'updated_since' => ['nullable', 'date'],
+            'updated_since' => $this->updatedSinceRules(),
             ...$this->pagingRules(),
         ];
     }
