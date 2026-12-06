@@ -6,24 +6,24 @@ use App\Concerns\ShortensLongLists;
 use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Suppliers\SupplierFields;
+use App\Modules\Srm\Suppliers\SupplierRecordChecks;
 use App\Rules\ActiveBuyerOrAdmin;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
  * Used both for creating and for updating a supplier. The fields' own rules live in SupplierFields,
- * shared with the file import; this adds the checks that look at the database.
+ * shared with the file import, and the checks that look at the database in SupplierRecordChecks, shared
+ * with the API; this adds the responsible buyer, which only people choose.
  */
 class SupplierRequest extends FormRequest
 {
     use ShortensLongLists;
 
-    public const int MAX_CATEGORIES = 100;
-
-    /** @var list<string> the chosen categories' names, read by the check that they exist */
-    private array $categoryNames = [];
+    /** @var Collection<int, Category> the chosen categories, read by the check that they exist */
+    private Collection $categories;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -32,17 +32,10 @@ class SupplierRequest extends FormRequest
     {
         $supplier = $this->route('supplier');
         $supplierId = $supplier instanceof Supplier ? $supplier->id : null;
-        $rules = SupplierFields::rules();
-
-        $rules['supplier_number'][] = Rule::unique(Supplier::class)->ignore($supplierId);
+        $rules = SupplierRecordChecks::rules($supplierId, $this->input('country_code'));
         $rules['responsible_user_id'][] = new ActiveBuyerOrAdmin;
-        $rules['business_id'][] = Rule::unique(Supplier::class)->where('country_code', $this->input('country_code'))->ignore($supplierId);
 
-        return [
-            ...$rules,
-            'category_ids' => ['array', 'max:'.self::MAX_CATEGORIES],
-            'category_ids.*' => ['integer', 'distinct'],
-        ];
+        return $rules;
     }
 
     /**
@@ -50,7 +43,9 @@ class SupplierRequest extends FormRequest
      */
     public function after(): array
     {
-        return [fn (Validator $validator) => $this->checkCategoriesExist($validator)];
+        return [function (Validator $validator): void {
+            $this->categories = SupplierRecordChecks::chosenCategories($validator, $this->input('category_ids'));
+        }];
     }
 
     /**
@@ -71,29 +66,8 @@ class SupplierRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->shortenLongLists(['category_ids' => self::MAX_CATEGORIES]);
+        $this->shortenLongLists(['category_ids' => SupplierRecordChecks::MAX_CATEGORIES]);
         $this->merge(SupplierFields::tidy($this->all()));
-    }
-
-    /**
-     * All the chosen categories are looked up at once, rather than one query for each. Their names are kept for
-     * the audit log.
-     */
-    private function checkCategoriesExist(Validator $validator): void
-    {
-        $ids = $this->input('category_ids');
-
-        if (! is_array($ids) || $ids === [] || $validator->errors()->hasAny(['category_ids', 'category_ids.*'])) {
-            return;
-        }
-
-        $names = Category::query()->whereIn('id', array_map(intval(...), $ids))->pluck('name')->all();
-
-        if (count($names) !== count($ids)) {
-            $validator->errors()->add('category_ids', __('Choose categories from the list.'));
-        }
-
-        $this->categoryNames = array_values($names);
     }
 
     /**
@@ -105,20 +79,12 @@ class SupplierRequest extends FormRequest
     }
 
     /**
-     * @return list<int>
-     */
-    public function categoryIds(): array
-    {
-        return array_values(array_map(intval(...), $this->validated('category_ids', [])));
-    }
-
-    /**
-     * The names of categoryIds(), for the audit log.
+     * The chosen categories: the form always sends its full choice, so none means none.
      *
-     * @return list<string>
+     * @return Collection<int, Category>
      */
-    public function categoryNames(): array
+    public function categories(): Collection
     {
-        return $this->categoryNames;
+        return $this->categories;
     }
 }

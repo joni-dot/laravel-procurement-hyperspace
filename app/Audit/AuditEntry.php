@@ -21,6 +21,7 @@ use LogicException;
  * @property int $company_id
  * @property string $actor_type
  * @property int|null $actor_user_id
+ * @property string|null $actor_api_client_id
  * @property string $subject_type
  * @property int|null $subject_id
  * @property string $event

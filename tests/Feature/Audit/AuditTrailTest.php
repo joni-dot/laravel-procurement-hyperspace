@@ -7,8 +7,11 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditKinds;
 use App\Audit\AuditLog;
 use App\Audit\AuditTrail;
+use App\Models\ApiClient;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\IssuesApiTokens;
 use Tests\Concerns\RefreshDatabase;
 use Tests\Feature\Audit\Fixtures\TestAuditKind;
 use Tests\TestCase;
@@ -19,6 +22,7 @@ use Tests\TestCase;
  */
 class AuditTrailTest extends TestCase
 {
+    use IssuesApiTokens;
     use RefreshDatabase;
 
     private User $admin;
@@ -93,6 +97,38 @@ class AuditTrailTest extends TestCase
         );
     }
 
+    public function test_an_api_client_is_named_even_after_it_is_revoked()
+    {
+        $erp = $this->apiClientNamed('ERP integration');
+        $reporting = $this->apiClientNamed('Old reporting');
+        $this->recordAs($erp, 1);
+        $this->recordAs($reporting, 2);
+        app(AuditLog::class)->withoutRecording(fn () => $reporting->forceFill(['revoked' => true])->save());
+
+        $this->assertSame(
+            [['type' => 'api_client', 'name' => 'Old reporting'], ['type' => 'api_client', 'name' => 'ERP integration']],
+            array_column($this->describeAll(), 'actor'),
+        );
+    }
+
+    public function test_another_companys_api_client_is_never_named()
+    {
+        // The database refuses such an entry, so it is made in memory: the names are read for this company only.
+        $theirs = $this->apiClientNamed('Their ERP', Company::factory()->create());
+        $entry = (new AuditEntry)->forceFill([
+            'id' => 1,
+            'company_id' => $this->company->id,
+            'actor_type' => AuditActor::API_CLIENT,
+            'actor_api_client_id' => $theirs->id,
+            'subject_type' => 'test.thing',
+            'subject_id' => 1,
+            'event' => 'created',
+            'created_at' => now(),
+        ]);
+
+        $this->assertSame(['type' => 'api_client', 'name' => null], app(AuditTrail::class)->describe(collect([$entry]))[0]['actor']);
+    }
+
     public function test_records_whose_names_are_not_kept_are_named_as_they_are_now()
     {
         app(AuditLog::class)->record(TestAuditKind::people(), 'updated', 1, ['email' => null]);
@@ -135,11 +171,13 @@ class AuditTrailTest extends TestCase
     public function test_a_page_of_history_takes_the_same_queries_however_many_entries()
     {
         $people = User::factory()->buyer()->count(5)->create();
-        $record = function (int $times) use ($people): void {
+        $clients = [$this->apiClientNamed('ERP integration'), $this->apiClientNamed('Reporting')];
+        $record = function (int $times) use ($people, $clients): void {
             foreach (range(1, $times) as $i) {
                 $this->actingAs($people[$i % 5]);
                 app(AuditLog::class)->record(TestAuditKind::things(), 'updated', $i, ['owner_id' => [$people[0]->id, $people[$i % 5]->id], 'parent_id' => [1, $i]]);
                 app(AuditLog::class)->record(TestAuditKind::people(), 'updated', $i, ['email' => null]);
+                $this->recordAs($clients[$i % 2], $i);
             }
         };
 
@@ -159,6 +197,21 @@ class AuditTrailTest extends TestCase
     private function describeAll(): array
     {
         return app(AuditTrail::class)->describe(AuditEntry::query()->visibleTo($this->admin)->orderByDesc('id')->get());
+    }
+
+    private function apiClientNamed(string $name, ?Company $company = null): ApiClient
+    {
+        return app(AuditLog::class)->withoutRecording(function () use ($name, $company) {
+            $client = $this->createApiClient(company: $company);
+            $client->forceFill(['name' => $name])->save();
+
+            return $client;
+        });
+    }
+
+    private function recordAs(ApiClient $client, int $thing): void
+    {
+        app(AuditLog::class)->actingAs(AuditActor::apiClient($client), fn () => app(AuditLog::class)->record(TestAuditKind::things(), 'updated', $thing));
     }
 
     private function countQueries(callable $callback): int

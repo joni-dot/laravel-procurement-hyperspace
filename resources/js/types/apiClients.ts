@@ -12,6 +12,8 @@ export type ApiScopeOption = {
     records: ApiScopeRecords | null;
     /** Gives data that only some roles see in the app; the dialog warns about it. */
     restricted: boolean;
+    /** Scopes a client must also have; the dialog ticks them along with this one. */
+    requires: string[];
 };
 
 export type ApiClientRow = {

@@ -6,11 +6,13 @@ use App\Audit\AuditActor;
 use App\Audit\AuditKinds;
 use App\Audit\AuditLog;
 use App\Auth\StrongSignIn;
+use App\Models\ApiClient;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use Tests\Concerns\IssuesApiTokens;
 use Tests\Concerns\RefreshDatabase;
 use Tests\Feature\Audit\Fixtures\TestAuditKind;
 use Tests\TestCase;
@@ -21,6 +23,7 @@ use Tests\TestCase;
  */
 class AuditLogPageTest extends TestCase
 {
+    use IssuesApiTokens;
     use RefreshDatabase;
 
     private User $admin;
@@ -89,6 +92,20 @@ class AuditLogPageTest extends TestCase
                 ->where('entries.next_page_url', null)
                 ->where('entries.prev_page_url', null)
                 ->missing('entries.total'));
+    }
+
+    public function test_a_change_made_through_the_api_names_the_api_client_and_belongs_to_no_person()
+    {
+        $client = $this->apiClientNamed('ERP integration');
+        app(AuditLog::class)->actingAs(AuditActor::apiClient($client), fn () => $this->record('By the ERP'));
+
+        $this->openLog()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('entries.data.0.subject.name', 'By the ERP')
+                ->where('entries.data.0.actor', ['type' => 'api_client', 'name' => 'ERP integration']));
+
+        $this->openLog(['person' => $this->admin->id])
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('entries.data', 0));
     }
 
     public function test_it_pages_with_a_cursor_fifty_at_a_time()
@@ -241,14 +258,17 @@ class AuditLogPageTest extends TestCase
     public function test_the_number_of_queries_does_not_grow_with_the_entries()
     {
         $buyer = User::factory()->buyer()->create();
+        $client = $this->apiClientNamed('ERP integration');
         $this->record('One');
         $this->record('Two', $buyer);
+        app(AuditLog::class)->actingAs(AuditActor::apiClient($client), fn () => $this->record('Three'));
         // The first visit also records the company as the last one opened.
         $this->openLog();
         $few = $this->countQueries();
 
         foreach (range(1, 60) as $number) {
             $this->record("Thing {$number}", $number % 2 === 0 ? $buyer : $this->admin);
+            app(AuditLog::class)->actingAs(AuditActor::apiClient($client), fn () => $this->record("API thing {$number}"));
         }
 
         $this->assertSame($few, $this->countQueries());
@@ -267,6 +287,16 @@ class AuditLogPageTest extends TestCase
     {
         $this->actingAs($by ?? $this->admin);
         app(AuditLog::class)->record(TestAuditKind::things(), 'updated', 1, ['title' => ['Old', $title]], label: $title);
+    }
+
+    private function apiClientNamed(string $name): ApiClient
+    {
+        return app(AuditLog::class)->withoutRecording(function () use ($name) {
+            $client = $this->createApiClient();
+            $client->forceFill(['name' => $name])->save();
+
+            return $client;
+        });
     }
 
     private function countQueries(): int

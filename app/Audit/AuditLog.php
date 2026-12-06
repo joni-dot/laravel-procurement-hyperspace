@@ -22,7 +22,7 @@ use LogicException;
  * (the table refuses it).
  *
  * The actor is the signed-in person, or the system when nobody is (timed jobs). Platform actions on a company
- * run inside actingAs(AuditActor::platform(...)). Bound per request and per job (scoped), and every override is
+ * run inside actingAs(AuditActor::platform(...)), API requests inside actingAs(AuditActor::apiClient(...)). Bound per request and per job (scoped), and every override is
  * undone when its callback ends, so nothing carries over to the next request.
  */
 final class AuditLog
@@ -116,6 +116,7 @@ final class AuditLog
             'company_id' => $companyId,
             'actor_type' => $actor->type,
             'actor_user_id' => $actor->userId,
+            'actor_api_client_id' => $actor->apiClientId,
             'subject_type' => $entry['definition']->subjectType,
             'subject_id' => $entry['subject_id'],
             'event' => $entry['event'],

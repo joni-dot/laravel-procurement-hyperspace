@@ -6,6 +6,7 @@ use App\Api\ApiScopeRecords;
 use App\Api\ApiScopes;
 use App\Concerns\ShortensLongLists;
 use App\Rules\ActiveBuyerOrAdmin;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -24,7 +25,7 @@ class ApiClientRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'scopes' => ['required', 'array', 'min:1', 'max:'.count($this->registeredScopes())],
+            'scopes' => ['required', 'array', 'min:1', 'max:'.count($this->registeredScopes()), $this->requiredScopesAreTicked(...)],
             'scopes.*' => ['required', 'string', 'distinct', Rule::in($this->registeredScopes())],
             'responsible_user_id' => [
                 'required', 'integer',
@@ -33,6 +34,31 @@ class ApiClientRequest extends FormRequest
             'records' => ['nullable', 'array'],
             ...$this->recordRules(),
         ];
+    }
+
+    /**
+     * A scope that needs others (ApiScope::$requires), such as changing suppliers needs reading them, is refused
+     * without them, whether it is ticked now or the scope it needs is unticked later.
+     *
+     * @param  Closure(string): mixed  $fail
+     */
+    private function requiredScopesAreTicked(string $attribute, mixed $value, Closure $fail): void
+    {
+        if (! is_array($value)) {
+            return;
+        }
+
+        $registered = app(ApiScopes::class);
+        $ticked = array_filter($value, is_string(...));
+
+        foreach (array_filter(array_map($registered->find(...), $ticked)) as $scope) {
+            foreach (array_diff($scope->requires, $ticked) as $missing) {
+                $fail(__(':scope needs :required.', [
+                    'scope' => $scope->label(),
+                    'required' => $registered->find($missing)?->label() ?? $missing,
+                ]));
+            }
+        }
     }
 
     /**

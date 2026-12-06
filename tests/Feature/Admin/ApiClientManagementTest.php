@@ -119,6 +119,42 @@ class ApiClientManagementTest extends TestCase
         $this->assertSame(0, ApiClient::count());
     }
 
+    public function test_the_page_sends_the_scopes_each_scope_requires()
+    {
+        $this->asConfirmedAdmin()
+            ->get(route('admin.api-clients.index'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('scopes', fn ($scopes) => collect($scopes)->firstWhere('value', 'suppliers:write')['requires'] === ['suppliers:read']
+                    && collect($scopes)->firstWhere('value', 'suppliers:read')['requires'] === []));
+    }
+
+    public function test_a_scope_is_refused_without_the_scopes_it_requires()
+    {
+        $this->asConfirmedAdmin()
+            ->post(route('admin.api-clients.store'), $this->validInput(['scopes' => ['suppliers:write']]))
+            ->assertSessionHasErrors(['scopes' => 'Write suppliers needs Read suppliers.']);
+
+        $this->assertSame(0, ApiClient::count());
+
+        $this->post(route('admin.api-clients.store'), $this->validInput(['scopes' => ['suppliers:write', 'suppliers:read']]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['suppliers:write', 'suppliers:read'], ApiClient::sole()->scopes);
+    }
+
+    public function test_a_required_scope_cannot_be_taken_away_while_a_scope_needing_it_stays()
+    {
+        $client = $this->createApiClient(['suppliers:read', 'suppliers:write']);
+
+        $this->asConfirmedAdmin()
+            ->put(route('admin.api-clients.update', $client), $this->validInput(['scopes' => ['suppliers:write']]))
+            ->assertSessionHasErrors(['scopes' => 'Write suppliers needs Read suppliers.']);
+        $this->assertSame(['suppliers:read', 'suppliers:write'], $client->refresh()->scopes);
+
+        $this->put(route('admin.api-clients.update', $client), $this->validInput(['scopes' => ['suppliers:read']]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['suppliers:read'], $client->refresh()->scopes);
+    }
+
     public function test_an_admin_can_edit_regenerate_and_revoke_a_client()
     {
         $client = $this->createApiClient();

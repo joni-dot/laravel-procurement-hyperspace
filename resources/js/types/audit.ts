@@ -14,8 +14,11 @@ export type AuditChange = {
 export type AuditHistoryEntry = {
     id: number;
     at: string;
-    /** The platform and the system are never named. */
-    actor: { type: 'user' | 'platform' | 'system'; name: string | null };
+    /** A person or an API client by name; the platform and the system are never named. */
+    actor: {
+        type: 'user' | 'platform' | 'api_client' | 'system';
+        name: string | null;
+    };
     /** Such as "Updated" or "Archived". */
     event: string;
     /** type is the noun, such as "Supplier"; name is null for a deleted record whose name isn't kept. */

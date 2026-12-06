@@ -23,4 +23,17 @@ class InvalidTextTest extends TestCase
 
         $this->actingAs($user)->get(route('suppliers.index').'?search=%C3%A4')->assertOk();
     }
+
+    /**
+     * PostgreSQL can't store a NUL character in text, so it is refused like broken UTF-8.
+     */
+    public function test_text_with_a_nul_character_is_a_bad_request()
+    {
+        $supplier = Supplier::factory()->create();
+        $user = User::factory()->buyer()->create();
+
+        $this->actingAs($user)->get(route('suppliers.index').'?search=a%00b')->assertBadRequest();
+        $this->actingAs($user)->post(route('suppliers.comments.store', $supplier), ['body' => "hi\0there"])->assertBadRequest();
+        $this->actingAs($user)->postJson(route('suppliers.comments.store', $supplier), ['body' => ['nested' => "hi\0there"]])->assertBadRequest();
+    }
 }

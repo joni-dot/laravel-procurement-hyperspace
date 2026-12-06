@@ -30,12 +30,25 @@ class LogApiRequest
             'company_id' => $request->attributes->get(ApiClient::class)?->company_id,
             'method' => $request->method(),
             'path' => $request->path(),
-            'query' => Arr::except($request->query(), self::HIDDEN_QUERY_KEYS),
+            'query' => $this->query($request),
             'status' => $response->getStatusCode(),
             'ip' => $request->ip(),
             'duration_ms' => intdiv(hrtime(true) - $startedAt, 1_000_000),
         ]);
 
         return $response;
+    }
+
+    /**
+     * A list's filters are worth keeping. A write's address should hold nothing (its fields go in the body, which
+     * is never logged), so only the names of whatever was put there are kept, never what someone typed.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function query(Request $request): array
+    {
+        $query = Arr::except($request->query(), self::HIDDEN_QUERY_KEYS);
+
+        return $request->isMethodSafe() ? $query : array_keys($query);
     }
 }
