@@ -7,9 +7,9 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Text that isn't valid UTF-8 can't be stored or searched (PostgreSQL refuses it), so a request
- * carrying any is answered "bad request" before it reaches a page, instead of failing deep inside
- * with a server error and a long error log entry.
+ * Text that isn't valid UTF-8, or holds a NUL character, can't be stored or searched (PostgreSQL refuses
+ * both), so a request carrying any is answered "bad request" before it reaches a page, instead of failing
+ * deep inside with a server error and a long error log entry.
  */
 class RefuseInvalidText
 {
@@ -29,15 +29,20 @@ class RefuseInvalidText
     private function isValid(array $values): bool
     {
         foreach ($values as $key => $value) {
-            if (is_string($key) && ! mb_check_encoding($key, 'UTF-8')) {
+            if (is_string($key) && ! $this->isStorable($key)) {
                 return false;
             }
 
-            if ((is_string($value) && ! mb_check_encoding($value, 'UTF-8')) || (is_array($value) && ! $this->isValid($value))) {
+            if ((is_string($value) && ! $this->isStorable($value)) || (is_array($value) && ! $this->isValid($value))) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private function isStorable(string $text): bool
+    {
+        return mb_check_encoding($text, 'UTF-8') && ! str_contains($text, "\0");
     }
 }
