@@ -15,12 +15,14 @@ final readonly class ApiScope
      * @param  Closure(): string  $label
      * @param  Closure(): string  $description
      * @param  ApiScopeRecords|null  $records  set when an admin picks which records the scope covers
+     * @param  bool  $restricted  gives data that only some roles see in the app, so the admin is warned before ticking it
      */
     public function __construct(
         public string $value,
         private Closure $label,
         private Closure $description,
         public ?ApiScopeRecords $records = null,
+        public bool $restricted = false,
     ) {}
 
     public function label(): string

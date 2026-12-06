@@ -77,6 +77,15 @@ class ApiClientManagementTest extends TestCase
                 ->has('scopes', count(app(ApiScopes::class)->all())));
     }
 
+    public function test_the_page_marks_the_scopes_that_give_restricted_data()
+    {
+        $this->asConfirmedAdmin()
+            ->get(route('admin.api-clients.index'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('scopes', fn ($scopes) => collect($scopes)->where('restricted', true)->pluck('value')->all() === ['contracts:read']));
+    }
+
     public function test_creating_a_client_shows_its_secret_once_and_stores_a_hash()
     {
         $this->asConfirmedAdmin()

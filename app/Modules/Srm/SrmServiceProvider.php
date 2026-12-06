@@ -12,7 +12,7 @@ use App\Models\Company;
 use App\Models\Setting;
 use App\Models\User;
 use App\Modules\Srm\Actions\AddStartingLists;
-use App\Modules\Srm\Api\SupplierApiScope;
+use App\Modules\Srm\Api\SrmApiScopes;
 use App\Modules\Srm\Audit\SupplierAuditKind;
 use App\Modules\Srm\Audit\SupplierSettingsAuditKind;
 use App\Modules\Srm\Console\Commands\RenewContracts;
@@ -142,7 +142,11 @@ class SrmServiceProvider extends ServiceProvider
 
     private function registerApiScopes(): void
     {
-        $this->callAfterResolving(ApiScopes::class, fn (ApiScopes $scopes) => $scopes->register(SupplierApiScope::read()));
+        $this->callAfterResolving(ApiScopes::class, function (ApiScopes $scopes): void {
+            foreach (SrmApiScopes::all() as $scope) {
+                $scopes->register($scope);
+            }
+        });
     }
 
     private function registerRoutes(): void

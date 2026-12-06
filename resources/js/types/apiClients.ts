@@ -10,6 +10,8 @@ export type ApiScopeOption = {
     label: string;
     description: string;
     records: ApiScopeRecords | null;
+    /** Gives data that only some roles see in the app; the dialog warns about it. */
+    restricted: boolean;
 };
 
 export type ApiClientRow = {

@@ -414,6 +414,8 @@ components:
                     tokenUrl: /api/oauth/token
                     scopes:
                         'suppliers:read': 'Read suppliers: details, categories, latest rating and risk level. Not contacts, notes, contracts or spend.'
+                        'certificates:read': "Read certificates: every supplier's certificates with their dates and status, and the required certificates each supplier is missing. Not the files."
+                        'contracts:read': 'Read contracts (restricted data: only buyers and admins see it in the app): titles, numbers, types, status, dates, renewal and notice terms. Not values, notes, owners, files or comments.'
                         'projects:read': 'Read projects: the projects an admin picked for the client, with their packages. No names of people, notes or the reasons typed for risk flags.'
 
     parameters:
