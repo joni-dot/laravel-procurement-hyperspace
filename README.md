@@ -423,7 +423,7 @@ The audit log records who changed which of the company's records, when, and from
     - **Recording.** The audit log lives in `app/Audit`. A model records its saves with the `Audited` trait and a static `auditDefinition()`, which lists the fields it records and how each reads (`private()` for personal data and free text, `ignore()` for the rest).
     - **Changes without model events.** Query-builder updates and inserts, pivot syncs and imports fire no model events, so they record through `AuditLog::record()` / `recordMany()`.
     - **Who may see what.** Each module registers its kinds in `AuditKinds` with a SQL rule for who may see them, the same rule as the record's own page. Entries are read only through `AuditEntry::visibleTo()`.
-    - **Coverage.** `AuditCoverageTest` fails when a company table, or a column of a recorded model, is neither recorded nor left out with a reason.
+    - **Coverage.** `AuditCoverageTest` fails when a company table, or a column of a recorded model, is neither recorded nor left out with a reason, and when a field named like a secret (a token, key, password or hash) would keep its value.
 
 ## Page loading
 

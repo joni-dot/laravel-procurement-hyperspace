@@ -4,18 +4,21 @@ namespace Tests\Feature\Audit;
 
 use App\Audit\AuditDefinition;
 use App\Audit\Audited;
+use App\Audit\AuditField;
 use App\Audit\AuditKinds;
 use App\Audit\HasAuditDefinition;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
 
 /**
  * Nothing slips out of the audit log unnoticed: every table with company rows is recorded by a registered
  * definition or left out here with the reason, and every column of a recorded model is a field or ignored on
- * purpose. A new table or column fails here until someone decides.
+ * purpose. A new table or column fails here until someone decides, and a field named like a secret (a token, a
+ * key, a password) fails until it is ignored.
  */
 class AuditCoverageTest extends TestCase
 {
@@ -36,6 +39,9 @@ class AuditCoverageTest extends TestCase
 
     /** Columns no definition needs to list. */
     private const array BOOKKEEPING_COLUMNS = ['id', 'company_id', 'created_at', 'updated_at'];
+
+    /** Words in a column name that mark a secret: such a column is ignore()d, or at most private(). */
+    private const array SECRET_WORDS = ['secret', 'token', 'password', 'passcode', 'key', 'hash', 'salt', 'otp', 'credential', 'credentials'];
 
     public function test_every_table_with_company_rows_is_recorded_or_left_out_on_purpose()
     {
@@ -74,6 +80,39 @@ class AuditCoverageTest extends TestCase
                 $columns,
             )), "These fields of {$definition->subjectType} are not columns.");
         }
+    }
+
+    public function test_no_field_that_looks_secret_keeps_its_value()
+    {
+        foreach (app(AuditKinds::class)->definitions() as $definition) {
+            $this->assertSame([], $this->secretFieldsWithValues($definition), "Ignore these fields of {$definition->subjectType}: they look secret.");
+        }
+    }
+
+    public function test_the_secret_check_catches_a_secret_recorded_with_its_value()
+    {
+        $definition = AuditDefinition::standalone('test.webhook', 'Webhook')
+            ->text('url', 'Address')
+            ->text('webhook_secret', 'Secret')
+            ->text('signingKey', 'Signing key')
+            ->private('api_token', 'Token')
+            ->text('monkey_count', 'Monkeys');
+
+        $this->assertSame(['webhook_secret', 'signingKey'], $this->secretFieldsWithValues($definition));
+    }
+
+    /**
+     * The fields whose names contain a secret word and whose values the log would keep.
+     *
+     * @param  AuditDefinition<*>  $definition
+     * @return list<string>
+     */
+    private function secretFieldsWithValues(AuditDefinition $definition): array
+    {
+        $secret = array_filter($definition->fields(), fn (AuditField $field) => ! $field->isPrivate()
+            && array_intersect(explode('_', Str::snake($field->name)), self::SECRET_WORDS) !== []);
+
+        return array_keys($secret);
     }
 
     private function tableOf(AuditDefinition $definition): string
