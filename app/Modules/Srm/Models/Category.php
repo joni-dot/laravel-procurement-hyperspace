@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Srm\Database\Factories\CategoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,12 +19,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  */
 #[Fillable(['name'])]
 #[UseFactory(CategoryFactory::class)]
-class Category extends Model
+class Category extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<CategoryFactory> */
     use HasFactory;
+
+    /**
+     * Admin configuration; which suppliers are in it is recorded on each supplier.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.category', __('Category'))
+            ->text('name', __('Name'))
+            ->label(fn (self $category) => $category->name);
+    }
 
     /**
      * @return BelongsToMany<Supplier, $this>

@@ -55,13 +55,14 @@ class ContactController extends Controller
     }
 
     /**
-     * A supplier has at most one primary contact.
+     * A supplier has at most one primary contact. Saved through the model, so the audit log records the change.
      */
     private function clearPrimaryContact(Supplier $supplier, ?Contact $except = null): void
     {
         $supplier->contacts()
             ->where('is_primary', true)
             ->when($except, fn ($query) => $query->whereKeyNot($except->id))
-            ->update(['is_primary' => false]);
+            ->get()
+            ->each(fn (Contact $contact) => $contact->update(['is_primary' => false]));
     }
 }

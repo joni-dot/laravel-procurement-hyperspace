@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Srm\Database\Factories\CertificateFactory;
 use App\Modules\Srm\Enums\CertificateStatus;
@@ -29,8 +32,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable(['certificate_type_id', 'reference', 'issued_on', 'expires_on'])]
 #[UseFactory(CertificateFactory::class)]
-class Certificate extends Model
+class Certificate extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<CertificateFactory> */
@@ -45,6 +49,26 @@ class Certificate extends Model
             'issued_on' => 'date:Y-m-d',
             'expires_on' => 'date:Y-m-d',
         ];
+    }
+
+    /**
+     * The file is recorded by its name; where it is stored is not the company's business. Its reminders are
+     * recorded by SaveCertificate as the days chosen.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.certificate', __('Certificate'))
+            ->reference('certificate_type_id', __('Type'), fn (array $ids) => CertificateType::query()->whereKey($ids)->pluck('name', 'id')->all())
+            ->text('reference', __('Certificate number'))
+            ->date('issued_on', __('Issue date'))
+            ->date('expires_on', __('Expiry date'))
+            ->text('file_name', __('File'))
+            ->list('reminders', __('Reminders (days before)'))
+            ->ignore(['supplier_id', 'file_path', 'file_mime_type', 'file_size'])
+            ->label(fn (self $certificate) => $certificate->type?->name)
+            ->context(fn (self $certificate) => ['supplier_id' => $certificate->supplier_id]);
     }
 
     /**

@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Srm\Database\Factories\CertificateTypeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,8 +20,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable(['name', 'is_required'])]
 #[UseFactory(CertificateTypeFactory::class)]
-class CertificateType extends Model
+class CertificateType extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<CertificateTypeFactory> */
@@ -32,6 +36,17 @@ class CertificateType extends Model
         return [
             'is_required' => 'boolean',
         ];
+    }
+
+    /**
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.certificate_type', __('Certificate type'))
+            ->text('name', __('Name'))
+            ->boolean('is_required', __('Required for all active suppliers'))
+            ->label(fn (self $type) => $type->name);
     }
 
     /**

@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Models\User;
 use App\Modules\Srm\Database\Factories\SupplierRatingFactory;
@@ -21,8 +24,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $comment
  */
 #[UseFactory(SupplierRatingFactory::class)]
-class SupplierRating extends Model
+class SupplierRating extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<SupplierRatingFactory> */
@@ -39,6 +43,22 @@ class SupplierRating extends Model
             'rated_on' => 'date',
             'overall_score' => 'decimal:2',
         ];
+    }
+
+    /**
+     * The scores are recorded by SaveRating as a list ("Quality: 4"). The overall score is worked out from them
+     * (RecalculateOverallScores), and who rated is the entry's own actor.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.supplier_rating', __('Rating'))
+            ->date('rated_on', __('Rating date'))
+            ->list('scores', __('Scores'))
+            ->private('comment', __('Comment'))
+            ->ignore(['supplier_id', 'rated_by_user_id', 'overall_score'])
+            ->context(fn (self $rating) => ['supplier_id' => $rating->supplier_id]);
     }
 
     /**

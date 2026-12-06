@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Srm\Database\Factories\RatingCriterionFactory;
 use Carbon\CarbonImmutable;
@@ -23,8 +26,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable(['name'])]
 #[UseFactory(RatingCriterionFactory::class)]
-class RatingCriterion extends Model
+class RatingCriterion extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     public const int MAX_TOTAL_WEIGHT = 100;
@@ -40,6 +44,20 @@ class RatingCriterion extends Model
         return [
             'retired_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.rating_criterion', __('Rating criterion'))
+            ->text('name', __('Name'))
+            ->number('weight', __('Weight'))
+            ->dateTime('retired_at', __('Retired'))
+            ->stateColumn('retired_at', 'retired', 'restored')
+            ->event('retired', __('Retired'))
+            ->label(fn (self $criterion) => $criterion->name);
     }
 
     /**

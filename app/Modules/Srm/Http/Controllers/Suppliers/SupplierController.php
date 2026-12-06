@@ -2,6 +2,7 @@
 
 namespace App\Modules\Srm\Http\Controllers\Suppliers;
 
+use App\Audit\AuditLog;
 use App\Http\Controllers\Controller;
 use App\Http\ListFilters;
 use App\Models\User;
@@ -154,14 +155,11 @@ class SupplierController extends Controller
         return Inertia::render('srm/suppliers/Create', $this->formOptions());
     }
 
-    public function store(SupplierRequest $request): RedirectResponse
+    public function store(SupplierRequest $request, AuditLog $auditLog): RedirectResponse
     {
-        $supplier = DB::transaction(function () use ($request) {
-            $supplier = Supplier::create($request->supplierAttributes());
-            $supplier->categories()->sync($request->categoryIds());
+        $supplier = new Supplier($request->supplierAttributes());
 
-            return $supplier;
-        });
+        DB::transaction(fn () => $this->saveWithCategories($supplier, $request, $auditLog));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Supplier created.')]);
 
@@ -183,16 +181,28 @@ class SupplierController extends Controller
         ]);
     }
 
-    public function update(SupplierRequest $request, Supplier $supplier): RedirectResponse
+    public function update(SupplierRequest $request, Supplier $supplier, AuditLog $auditLog): RedirectResponse
     {
-        DB::transaction(function () use ($request, $supplier) {
-            $supplier->update($request->supplierAttributes());
-            $supplier->categories()->sync($request->categoryIds());
-        });
+        $supplier->fill($request->supplierAttributes());
+
+        DB::transaction(fn () => $this->saveWithCategories($supplier, $request, $auditLog));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Supplier updated.')]);
 
         return to_route('suppliers.show', $supplier);
+    }
+
+    /**
+     * A sync changes no supplier column, so the categories are handed to the audit log to record with the save.
+     */
+    private function saveWithCategories(Supplier $supplier, SupplierRequest $request, AuditLog $auditLog): void
+    {
+        $categories = [$supplier->categoryNames(), $request->categoryNames()];
+
+        $auditLog->withListChanges($supplier, ['categories' => $categories], function () use ($supplier, $request): void {
+            $supplier->save();
+            $supplier->categories()->sync($request->categoryIds());
+        });
     }
 
     /**

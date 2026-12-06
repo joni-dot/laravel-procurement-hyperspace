@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Srm\Suppliers\Import;
 
+use App\Audit\Audited;
 use App\Models\User;
 use App\Modules\Srm\Enums\Currency;
 use App\Modules\Srm\Enums\DeliveryTerm;
@@ -397,7 +398,11 @@ class SupplierImportRowsTest extends TestCase
         $this->assertCount(1, Event::getRawListeners()["eloquent.creating: {$model}"] ?? [],
             'Only BelongsToCompany may listen: ImportSuppliers sets the company itself.');
 
-        foreach (['created', 'saving', 'saved'] as $event) {
+        $this->assertContains(Audited::class, class_uses_recursive($model));
+        $this->assertCount(1, Event::getRawListeners()["eloquent.created: {$model}"] ?? [],
+            'Only Audited may listen: ImportSuppliers records the audit entries itself (SupplierImportAuditTest).');
+
+        foreach (['saving', 'saved'] as $event) {
             $this->assertFalse(
                 Event::hasListeners("eloquent.{$event}: {$model}"),
                 "ImportSuppliers inserts without the model, but something now listens to {$event}. Do the same in ImportSuppliers.",
