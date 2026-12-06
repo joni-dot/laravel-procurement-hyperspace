@@ -71,7 +71,14 @@ test('an admin can add an API client, see its secret once and revoke it', async 
             'Restricted data: in the app, only buyers and admins see it.',
         ),
     ).toHaveCount(2);
+    // Changing suppliers needs reading them: the two are ticked and unticked together.
+    await expect(form.getByText('Needs Read suppliers.')).toBeVisible();
+    await form.getByLabel('Write suppliers').check();
+    await expect(form.getByLabel('Read suppliers')).toBeChecked();
+    await form.getByLabel('Read suppliers').uncheck();
+    await expect(form.getByLabel('Write suppliers')).not.toBeChecked();
     await form.getByLabel('Read suppliers').check();
+    await expect(form.getByLabel('Write suppliers')).not.toBeChecked();
     await form.getByLabel('Responsible person').selectOption({ index: 1 });
     await form.getByRole('button', { name: 'Save' }).click();
 

@@ -12,6 +12,8 @@ final class SrmApiScopes
 {
     public const string SUPPLIERS_READ = 'suppliers:read';
 
+    public const string SUPPLIERS_WRITE = 'suppliers:write';
+
     public const string RATINGS_READ = 'ratings:read';
 
     public const string CERTIFICATES_READ = 'certificates:read';
@@ -30,6 +32,13 @@ final class SrmApiScopes
                 self::SUPPLIERS_READ,
                 fn () => __('Read suppliers'),
                 fn () => __('Supplier details, categories, latest rating and risk level. Not contacts, notes, contracts or spend.'),
+            ),
+            new ApiScope(
+                self::SUPPLIERS_WRITE,
+                fn () => __('Write suppliers'),
+                fn () => __('Add suppliers and change their details, address, terms and categories. Not their status, archiving, risk, responsible buyer or notes.'),
+                // A client answers with the supplier it changed, and finds suppliers to change by reading them.
+                requires: [self::SUPPLIERS_READ],
             ),
             new ApiScope(
                 self::RATINGS_READ,

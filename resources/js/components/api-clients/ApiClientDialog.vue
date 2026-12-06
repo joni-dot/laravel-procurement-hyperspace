@@ -46,6 +46,36 @@ const ticked = ref<Record<string, boolean>>(
     ),
 );
 
+const scopeLabels = Object.fromEntries(
+    props.scopes.map((scope) => [scope.value, scope.label]),
+);
+
+/**
+ * Ticks or unticks a scope, keeping every ticked scope's required scopes (ApiScopeOption.requires) ticked: ticking
+ * one ticks what it needs, and unticking one unticks what needs it. The server refuses anything else.
+ */
+function setTicked(value: string, on: boolean): void {
+    if ((ticked.value[value] ?? false) === on) {
+        return;
+    }
+
+    ticked.value[value] = on;
+
+    for (const scope of props.scopes) {
+        if (on && scope.value === value) {
+            scope.requires.forEach((required) => setTicked(required, true));
+        } else if (!on && scope.requires.includes(value)) {
+            setTicked(scope.value, false);
+        }
+    }
+}
+
+function requiredLabels(scope: ApiScopeOption): string {
+    return scope.requires
+        .map((required) => scopeLabels[required] ?? required)
+        .join(', ');
+}
+
 // Kept while a scope is unticked, so ticking it again brings its picks back; only a ticked scope sends them.
 const picked = ref<Record<string, number[]>>(
     Object.fromEntries(
@@ -136,14 +166,28 @@ function recordsError(
                     >
                         <Label class="flex items-center gap-2 font-normal">
                             <Checkbox
-                                v-model="ticked[scope.value]"
+                                :model-value="ticked[scope.value]"
                                 name="scopes[]"
                                 :value="scope.value"
+                                @update:model-value="
+                                    setTicked(scope.value, $event === true)
+                                "
                             />
                             {{ scope.label }}
                         </Label>
                         <p class="pl-6 text-sm text-muted-foreground">
                             {{ scope.description }}
+                        </p>
+                        <p
+                            v-if="scope.requires.length > 0"
+                            class="pl-6 text-sm text-muted-foreground"
+                            data-test="api-scope-requires"
+                        >
+                            {{
+                                $t('Needs :scopes.', {
+                                    scopes: requiredLabels(scope),
+                                })
+                            }}
                         </p>
                         <p
                             v-if="scope.restricted"
