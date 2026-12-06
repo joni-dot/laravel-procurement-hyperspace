@@ -12,6 +12,8 @@ use App\Modules\Ppr\Http\Controllers\Projects\ProjectController;
 use App\Modules\Ppr\Http\Controllers\Projects\ProjectMemberController;
 use App\Modules\Ppr\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Modules\Ppr\Http\Controllers\Projects\ProjectNumberingController;
+use App\Modules\Ppr\Http\Controllers\Projects\ShowPackageHistoryController;
+use App\Modules\Ppr\Http\Controllers\Projects\ShowProjectHistoryController;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
 use Illuminate\Support\Facades\Route;
@@ -55,6 +57,10 @@ Route::middleware('auth')
         Route::put('{project}/numbering', [ProjectNumberingController::class, 'update'])
             ->can('update', 'project')
             ->name('numbering.update');
+
+        Route::get('{project}/history', ShowProjectHistoryController::class)
+            ->can('viewHistory', 'project')
+            ->name('history');
 
         // Scoped, so a category or member of another project can never be reached through this project's address.
         Route::scopeBindings()->group(function () {
@@ -117,6 +123,10 @@ Route::middleware('auth')
             Route::get('{project}/packages/{package}', [PackageController::class, 'show'])
                 ->can('view', 'project')
                 ->name('packages.show');
+
+            Route::get('{project}/packages/{package}/history', ShowPackageHistoryController::class)
+                ->can('view', 'project')
+                ->name('packages.history');
 
             Route::get('{project}/packages/{package}/edit', [PackageController::class, 'edit'])
                 ->can('update', 'package')

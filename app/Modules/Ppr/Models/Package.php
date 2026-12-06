@@ -2,6 +2,9 @@
 
 namespace App\Modules\Ppr\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Models\User;
 use App\Modules\Ppr\Casts\IntegerArray;
@@ -43,10 +46,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[UseFactory(PackageFactory::class)]
-class Package extends Model
+class Package extends Model implements HasAuditDefinition
 {
+    use Audited;
+
     /** @use HasFactory<PackageFactory> */
     use BelongsToCompany, HasFactory;
+
+    public const string AUDIT_TYPE = 'ppr.package';
 
     /**
      * The number, its place in the tree, project and parent are set only by CreatePackage.
@@ -67,6 +74,43 @@ class Package extends Model
             'quantity' => 'decimal:3',
             'risk_flagged_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Free text (description, notes, the reason for a risk flag) is private: the log says only that it changed.
+     * Flagging and clearing the risk flag are events of their own. Not recorded: the number's place in the tree
+     * and the highest sub-number given (bookkeeping of AssignPackageNumber; the number itself is recorded), who
+     * flagged it (the entry's actor), and the risk level people were last told about (CheckProjectRisks; risk is
+     * worked out live, never stored for display).
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, self::AUDIT_TYPE, __('Package'))
+            ->text('number', __('Number'))
+            ->text('title', __('Title'))
+            ->reference('parent_id', __('Parent package'), fn (array $ids) => self::query()->whereKey($ids)->pluck('number', 'id')->all())
+            ->reference('category_id', __('Category'), fn (array $ids) => ProjectCategory::query()
+                ->whereKey($ids)
+                ->get(['id', 'code', 'name'])
+                ->mapWithKeys(fn (ProjectCategory $category) => [$category->id => "{$category->code} {$category->name}"])
+                ->all())
+            ->enum('status', __('Status'), PackageStatus::class)
+            ->enum('purchase_type', __('Purchase type'), PurchaseType::class)
+            ->number('quantity', __('Quantity'))
+            ->text('unit', __('Unit'))
+            ->member('owner_id', __('Package owner'))
+            ->member('buyer_id', __('Responsible buyer'))
+            ->private('description', __('Description'))
+            ->private('notes', __('Notes'))
+            ->private('risk_flag_reason', __('Reason for the high-risk flag'))
+            ->ignore(['project_id', 'number_path', 'last_sub_number', 'risk_flagged_by_id', 'risk_flagged_at', 'notified_risk_level'])
+            ->stateColumn('risk_flagged_at', 'risk_flagged', 'risk_flag_cleared')
+            ->event('risk_flagged', __('Flagged as high risk'))
+            ->event('risk_flag_cleared', __('Risk flag cleared'))
+            ->label(fn (self $package) => "{$package->number} {$package->title}")
+            ->context(fn (self $package) => ['project_id' => $package->project_id, 'package_id' => $package->id]);
     }
 
     /**

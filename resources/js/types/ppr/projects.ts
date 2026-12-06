@@ -22,6 +22,7 @@ export type ProjectHeader = {
     can: {
         update: boolean;
         manageMembers: boolean;
+        viewHistory: boolean;
     };
 };
 

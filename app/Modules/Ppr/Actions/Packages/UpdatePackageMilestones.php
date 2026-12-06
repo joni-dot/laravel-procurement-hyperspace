@@ -2,8 +2,11 @@
 
 namespace App\Modules\Ppr\Actions\Packages;
 
+use App\Audit\AuditLog;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\PackageMilestone;
+use App\Modules\Ppr\Models\ProjectMilestone;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  */
 class UpdatePackageMilestones
 {
+    public function __construct(private readonly AuditLog $auditLog) {}
+
     /**
      * @param  list<array{id: int, planned_date: string|null, forecast_date: string|null, actual_date: string|null, lead_days: int|null}>  $rows
      * @param  bool  $mayChangePlannedDates  false keeps every planned date that is already set
@@ -27,9 +32,16 @@ class UpdatePackageMilestones
                 ->whereIn('project_milestone_id', array_column($rows, 'id'))
                 ->get()
                 ->keyBy('project_milestone_id');
+            // Loaded once for the audit log, which names each row after its milestone.
+            $projectMilestones = ProjectMilestone::query()
+                ->where('project_id', $package->project_id)
+                ->whereKey(array_column($rows, 'id'))
+                ->get(['id', 'name'])
+                ->keyBy('id');
 
             foreach ($rows as $row) {
                 $milestone = $existing->get($row['id']) ?? $this->newMilestone($package, $row['id']);
+                $this->knowsItsRecords($milestone, $package, $projectMilestones);
                 $this->fill($milestone, $row, $mayChangePlannedDates);
                 $this->saveOrDelete($milestone);
             }
@@ -42,6 +54,15 @@ class UpdatePackageMilestones
         $milestone->project_milestone_id = $projectMilestoneId;
 
         return $milestone;
+    }
+
+    /**
+     * @param  Collection<int, ProjectMilestone>  $projectMilestones
+     */
+    private function knowsItsRecords(PackageMilestone $milestone, Package $package, Collection $projectMilestones): void
+    {
+        $milestone->setRelation('package', $package);
+        $milestone->setRelation('projectMilestone', $projectMilestones->get($milestone->project_milestone_id));
     }
 
     /**
@@ -65,7 +86,28 @@ class UpdatePackageMilestones
         if (! $milestone->isEmpty()) {
             $milestone->save();
         } elseif ($milestone->exists) {
-            $milestone->delete();
+            $this->clear($milestone);
         }
+    }
+
+    /**
+     * For the people reading the package's history, clearing every value is a change to the milestone's dates,
+     * not the removal of a record: the row is only how the values are kept.
+     */
+    private function clear(PackageMilestone $milestone): void
+    {
+        $definition = PackageMilestone::auditDefinition();
+        $changes = [];
+
+        foreach (PackageMilestone::DATE_FIELDS as $field) {
+            $old = $definition->field($field)?->storable($milestone->getRawOriginal($field));
+
+            if ($old !== null) {
+                $changes[$field] = [$old, null];
+            }
+        }
+
+        $this->auditLog->withoutRecording(fn () => $milestone->delete());
+        $this->auditLog->record($definition, 'updated', $milestone->id, $changes, $definition->contextOf($milestone), $definition->labelOf($milestone));
     }
 }

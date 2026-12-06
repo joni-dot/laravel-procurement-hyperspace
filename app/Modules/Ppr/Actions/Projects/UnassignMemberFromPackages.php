@@ -2,10 +2,12 @@
 
 namespace App\Modules\Ppr\Actions\Projects;
 
+use App\Audit\AuditLog;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\ProjectMember;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Takes a member off the packages their new role no longer allows them to own or buy,
@@ -14,27 +16,44 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class UnassignMemberFromPackages
 {
+    public function __construct(private readonly AuditLog $auditLog) {}
+
     /**
      * @param  ProjectRole|null  $newRole  null when the member leaves the project
      */
     public function handle(ProjectMember $member, ?ProjectRole $newRole): void
     {
         if (! in_array($newRole, ProjectRole::owningPackages(), true)) {
-            $this->packagesOf($member, 'owner_id')->update(['owner_id' => null]);
+            $this->unassign($member, 'owner_id');
         }
 
         if (! in_array($newRole, ProjectRole::buyingPackages(), true)) {
-            $this->packagesOf($member, 'buyer_id')->update(['buyer_id' => null]);
+            $this->unassign($member, 'buyer_id');
         }
     }
 
     /**
-     * @return Builder<Package>
+     * One statement for every package, which returns the packages it changed for their histories: model events
+     * don't fire for it.
+     *
+     * @param  'owner_id'|'buyer_id'  $column
      */
-    private function packagesOf(ProjectMember $member, string $column): Builder
+    private function unassign(ProjectMember $member, string $column): void
     {
-        return Package::query()
-            ->where('project_id', $member->project_id)
-            ->where($column, $member->user_id);
+        $packages = DB::select(
+            "update packages set {$column} = null, updated_at = ? where company_id = ? and project_id = ? and {$column} = ? returning id, number, title",
+            [now(), $member->company_id, $member->project_id, $member->user_id],
+            useReadPdo: false,
+        );
+
+        $definition = Package::auditDefinition();
+        $this->auditLog->recordMany(array_values(array_map(fn (stdClass $package): array => [
+            'definition' => $definition,
+            'event' => 'updated',
+            'subject_id' => (int) $package->id,
+            'changes' => [$column => [$member->user_id, null]],
+            'context' => ['project_id' => $member->project_id, 'package_id' => (int) $package->id],
+            'label' => "{$package->number} {$package->title}",
+        ], $packages)));
     }
 }

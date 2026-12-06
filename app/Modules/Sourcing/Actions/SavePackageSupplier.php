@@ -61,10 +61,17 @@ class SavePackageSupplier
 
     private function unchooseOthers(PackageSupplier $candidate): void
     {
+        // Saved one by one (there is at most one), so the audit log records the change.
         PackageSupplier::query()
             ->where('package_id', $candidate->package_id)
             ->where('status', QuoteStatus::Chosen)
             ->when($candidate->exists, fn ($others) => $others->whereKeyNot($candidate->id))
-            ->update(['status' => QuoteStatus::OfferReceived]);
+            ->with('supplier:id,name')
+            ->get()
+            ->each(function (PackageSupplier $other) use ($candidate): void {
+                $other->setRelation('package', $candidate->package);
+                $other->status = QuoteStatus::OfferReceived;
+                $other->save();
+            });
     }
 }

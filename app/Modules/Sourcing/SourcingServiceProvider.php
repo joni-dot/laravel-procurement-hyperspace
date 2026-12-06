@@ -2,6 +2,7 @@
 
 namespace App\Modules\Sourcing;
 
+use App\Audit\AuditKinds;
 use App\Companies\DemoData;
 use App\Http\ListFilters;
 use App\Models\Company;
@@ -10,6 +11,7 @@ use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Risk\OutsideRiskReasons;
 use App\Modules\Ppr\Risk\RiskReason;
 use App\Modules\Sourcing\Actions\CheckPackagesChoosingSuppliers;
+use App\Modules\Sourcing\Audit\PackageSupplierAuditKind;
 use App\Modules\Sourcing\Demo\DemoSourcing;
 use App\Modules\Sourcing\Enums\QuoteStatus;
 use App\Modules\Sourcing\Models\PackageSupplier;
@@ -43,6 +45,7 @@ class SourcingServiceProvider extends ServiceProvider
         $this->checkPackagesWhenSuppliersChange();
         $this->addPageSections();
         $this->addDemoData();
+        $this->plugInAuditLog();
         $this->registerRoutes();
     }
 
@@ -165,6 +168,12 @@ class SourcingServiceProvider extends ServiceProvider
         $this->callAfterResolving(DemoData::class, function (DemoData $demoData): void {
             $demoData->add('sourcing_package_suppliers', 30, fn (Company $company) => $this->app->make(DemoSourcing::class)->fill($company));
         });
+    }
+
+    /** What the audit log records about the suppliers on packages, and who may see it. */
+    private function plugInAuditLog(): void
+    {
+        $this->callAfterResolving(AuditKinds::class, fn (AuditKinds $kinds) => $kinds->register(new PackageSupplierAuditKind));
     }
 
     private function registerRoutes(): void

@@ -2,6 +2,9 @@
 
 namespace App\Modules\Ppr\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Models\User;
 use App\Modules\Ppr\Database\Factories\ProjectFactory;
@@ -35,10 +38,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[UseFactory(ProjectFactory::class)]
-class Project extends Model
+class Project extends Model implements HasAuditDefinition
 {
+    use Audited;
+
     /** @use HasFactory<ProjectFactory> */
     use BelongsToCompany, HasFactory;
+
+    public const string AUDIT_TYPE = 'ppr.project';
 
     protected $fillable = ['name', 'code', 'description'];
 
@@ -50,6 +57,33 @@ class Project extends Model
             'number_separator' => NumberSeparator::class,
             'sub_number_separator' => NumberSeparator::class,
         ];
+    }
+
+    /**
+     * The description is free text, so the log says only that it changed. The highest number given is
+     * bookkeeping of AssignPackageNumber: the packages' own numbers are recorded with them.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, self::AUDIT_TYPE, __('Project'))
+            ->text('name', __('Name'))
+            ->text('code', __('Project code'))
+            ->private('description', __('Description'))
+            ->number('risk_amber_days', __('Amber below (days of spare time)'))
+            ->number('risk_red_days', __('Red below (days of spare time)'))
+            ->text('number_prefix', __('Number prefix'))
+            ->boolean('number_includes_project_code', __('Number includes the project code'))
+            ->boolean('number_includes_category', __('Number includes the category code'))
+            ->enum('number_separator', __('Separator'), NumberSeparator::class)
+            ->number('number_padding', __('Digits'))
+            ->number('number_start', __('First number'))
+            ->enum('sub_number_separator', __('Sub-package separator'), NumberSeparator::class)
+            ->number('sub_number_padding', __('Sub-package digits'))
+            ->ignore(['last_package_number'])
+            ->label(fn (self $project) => $project->name)
+            ->context(fn (self $project) => ['project_id' => $project->id]);
     }
 
     /**

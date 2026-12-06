@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { CalendarDays, Check, ChevronRight, Flag, Pencil } from '@lucide/vue';
+import {
+    CalendarDays,
+    Check,
+    ChevronRight,
+    Flag,
+    History,
+    Pencil,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
 import PackageRiskFlagController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageRiskFlagController';
 import PackageScheduleController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageScheduleController';
+import ShowPackageHistoryController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ShowPackageHistoryController';
 import FormField from '@/components/FormField.vue';
 import PageSections from '@/components/PageSections.vue';
 import Heading from '@/components/Heading.vue';
@@ -176,19 +184,34 @@ function floatOrDash(days: number | null): string {
                 </p>
                 <Heading variant="small" :title="package.title" class="mb-0" />
             </div>
-            <Button v-if="can.update" as-child>
-                <Link
-                    :href="
-                        PackageController.edit({
-                            project: project.id,
-                            package: package.id,
-                        })
-                    "
-                >
-                    <Pencil />
-                    {{ $t('Edit package') }}
-                </Link>
-            </Button>
+            <div class="flex flex-wrap gap-2">
+                <Button variant="outline" as-child>
+                    <Link
+                        :href="
+                            ShowPackageHistoryController({
+                                project: project.id,
+                                package: package.id,
+                            })
+                        "
+                    >
+                        <History />
+                        {{ $t('History') }}
+                    </Link>
+                </Button>
+                <Button v-if="can.update" as-child>
+                    <Link
+                        :href="
+                            PackageController.edit({
+                                project: project.id,
+                                package: package.id,
+                            })
+                        "
+                    >
+                        <Pencil />
+                        {{ $t('Edit package') }}
+                    </Link>
+                </Button>
+            </div>
         </div>
 
         <dl

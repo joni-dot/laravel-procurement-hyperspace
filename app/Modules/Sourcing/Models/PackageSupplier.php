@@ -2,6 +2,9 @@
 
 namespace App\Modules\Sourcing\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Sourcing\Database\Factories\PackageSupplierFactory;
@@ -27,14 +30,37 @@ use Illuminate\Support\Carbon;
  * @property-read Supplier $supplier
  */
 #[UseFactory(PackageSupplierFactory::class)]
-class PackageSupplier extends Model
+class PackageSupplier extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<PackageSupplierFactory> */
     use HasFactory;
 
     protected $fillable = ['status', 'note'];
+
+    /**
+     * Named after the supplier, with the name it had then. The note is free text, so the log says only that it
+     * changed. Load the package and supplier before saving, or the save reads them.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'sourcing.package_supplier', __('Supplier on the package'))
+            ->reference('supplier_id', __('Supplier'), fn (array $ids) => Supplier::query()->whereKey($ids)->pluck('name', 'id')->all())
+            ->enum('status', __('Status'), QuoteStatus::class)
+            ->private('note', __('Note'))
+            ->ignore(['package_id'])
+            ->event('deleted', __('Removed'))
+            ->label(fn (self $packageSupplier) => $packageSupplier->supplier->name)
+            ->context(fn (self $packageSupplier) => [
+                'project_id' => $packageSupplier->package->project_id,
+                'package_id' => $packageSupplier->package_id,
+                'supplier_id' => $packageSupplier->supplier_id,
+            ]);
+    }
 
     /**
      * @return array<string, string>

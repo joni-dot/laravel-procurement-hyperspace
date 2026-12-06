@@ -18,11 +18,13 @@ class MakeMilestoneTheNeedDate
             Project::query()->whereKey($milestone->project_id)->lockForUpdate()->first();
             $milestone->refresh();
 
+            // Saved one by one (there is at most one), so the audit log records the change.
             ProjectMilestone::query()
                 ->where('project_id', $milestone->project_id)
                 ->where('is_need_date', true)
                 ->whereKeyNot($milestone->id)
-                ->update(['is_need_date' => false]);
+                ->get()
+                ->each(fn (ProjectMilestone $previous) => $previous->forceFill(['is_need_date' => false])->save());
 
             $milestone->is_need_date = true;
             $milestone->save();

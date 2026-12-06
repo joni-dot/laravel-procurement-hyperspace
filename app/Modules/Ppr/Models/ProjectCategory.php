@@ -2,6 +2,9 @@
 
 namespace App\Modules\Ppr\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Ppr\Database\Factories\ProjectCategoryFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -22,12 +25,27 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[UseFactory(ProjectCategoryFactory::class)]
-class ProjectCategory extends Model
+class ProjectCategory extends Model implements HasAuditDefinition
 {
+    use Audited;
+
     /** @use HasFactory<ProjectCategoryFactory> */
     use BelongsToCompany, HasFactory;
 
     protected $fillable = ['code', 'name'];
+
+    /**
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'ppr.project_category', __('Category'))
+            ->text('code', __('Code'))
+            ->text('name', __('Name'))
+            ->ignore(['project_id'])
+            ->label(fn (self $category) => "{$category->code} {$category->name}")
+            ->context(fn (self $category) => ['project_id' => $category->project_id]);
+    }
 
     /**
      * @return BelongsTo<Project, $this>

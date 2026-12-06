@@ -26,6 +26,8 @@ class PackageSupplierController extends Controller
     {
         $supplier = $request->supplier();
         $candidate = (new PackageSupplier)->forceFill(['package_id' => $package->id, 'supplier_id' => $supplier->id]);
+        // The audit log names the entry after them; they are already loaded.
+        $candidate->setRelation('package', $package)->setRelation('supplier', $supplier);
         $status = $request->enum('status', QuoteStatus::class) ?? QuoteStatus::Asked;
 
         $savePackageSupplier->handle($candidate, $status, $request->validated('note'));

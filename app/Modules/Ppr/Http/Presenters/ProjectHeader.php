@@ -11,7 +11,7 @@ use App\Modules\Ppr\Models\Project;
 final class ProjectHeader
 {
     /**
-     * @return array{id: int, name: string, code: string, can: array{update: bool, manageMembers: bool}}
+     * @return array{id: int, name: string, code: string, can: array{update: bool, manageMembers: bool, viewHistory: bool}}
      */
     public static function for(Project $project, User $user): array
     {
@@ -22,6 +22,7 @@ final class ProjectHeader
             'can' => [
                 'update' => $user->can('update', $project),
                 'manageMembers' => $user->can('manageMembers', $project),
+                'viewHistory' => $user->can('viewHistory', $project),
             ],
         ];
     }

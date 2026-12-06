@@ -2,6 +2,7 @@
 
 namespace App\Modules\Ppr\Actions\Projects;
 
+use App\Audit\AuditLog;
 use App\Modules\Ppr\Enums\MoveDirection;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectMilestone;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 class MoveProjectMilestone
 {
+    public function __construct(private readonly AuditLog $auditLog) {}
+
     /**
      * Swaps the milestone with its neighbour. At the start or end of the list nothing changes.
      */
@@ -40,6 +43,10 @@ class MoveProjectMilestone
                     ProjectMilestone::query()->whereKey($id)->update(['position' => $position]);
                 }
             }
+
+            // The move is what the person did; the renumbering of the others is how the order is kept.
+            $definition = ProjectMilestone::auditDefinition();
+            $this->auditLog->record($definition, "moved_{$direction->value}", $milestone->id, [], $definition->contextOf($milestone), $definition->labelOf($milestone));
         });
     }
 }

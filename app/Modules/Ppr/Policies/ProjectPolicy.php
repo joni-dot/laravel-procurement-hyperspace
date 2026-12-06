@@ -46,6 +46,14 @@ class ProjectPolicy
         return $this->isAdminOrManager($user, $project);
     }
 
+    /**
+     * The whole project's history (README "Audit log"). Everyone in the project sees each package's history.
+     */
+    public function viewHistory(User $user, Project $project): bool
+    {
+        return $this->isAdminOrManager($user, $project);
+    }
+
     private function isAdminOrManager(User $user, Project $project): bool
     {
         return $user->isAdmin() || $this->projectRoles->of($user, $project) === ProjectRole::ProjectManager;

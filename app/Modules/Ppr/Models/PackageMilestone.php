@@ -2,6 +2,9 @@
 
 namespace App\Modules\Ppr\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Ppr\Database\Factories\PackageMilestoneFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -25,12 +28,35 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[UseFactory(PackageMilestoneFactory::class)]
-class PackageMilestone extends Model
+class PackageMilestone extends Model implements HasAuditDefinition
 {
+    use Audited;
+
     /** @use HasFactory<PackageMilestoneFactory> */
     use BelongsToCompany, HasFactory;
 
-    protected $fillable = ['planned_date', 'forecast_date', 'actual_date', 'lead_days'];
+    /** The columns people fill in, in the order the schedule shows them. */
+    public const array DATE_FIELDS = ['planned_date', 'forecast_date', 'actual_date', 'lead_days'];
+
+    protected $fillable = self::DATE_FIELDS;
+
+    /**
+     * Named after its project milestone, with the name it had then. Load the package and project milestone
+     * before saving many (UpdatePackageMilestones), or each save reads them.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'ppr.package_milestone', __('Milestone dates'))
+            ->date('planned_date', __('Planned'))
+            ->date('forecast_date', __('Forecast'))
+            ->date('actual_date', __('Actual'))
+            ->number('lead_days', __('Lead time (days)'))
+            ->ignore(['package_id', 'project_milestone_id'])
+            ->label(fn (self $milestone) => $milestone->projectMilestone?->name)
+            ->context(fn (self $milestone) => ['project_id' => $milestone->package->project_id, 'package_id' => $milestone->package_id]);
+    }
 
     protected function casts(): array
     {
