@@ -65,12 +65,12 @@ test('an admin can add an API client, see its secret once and revoke it', async 
     await page.getByRole('button', { name: 'Add API client' }).click();
     const form = page.getByRole('dialog');
     await form.getByLabel('Name').fill('Browser Test Integration');
-    // Only the contracts scope gives restricted data, and the dialog says so before it is ticked.
+    // Only the contracts and spend scopes give restricted data, and the dialog says so before they are ticked.
     await expect(
         form.getByText(
             'Restricted data: in the app, only buyers and admins see it.',
         ),
-    ).toHaveCount(1);
+    ).toHaveCount(2);
     await form.getByLabel('Read suppliers').check();
     await form.getByLabel('Responsible person').selectOption({ index: 1 });
     await form.getByRole('button', { name: 'Save' }).click();

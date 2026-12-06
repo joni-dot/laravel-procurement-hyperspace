@@ -25,7 +25,7 @@ final class ProjectApiAccess implements ApiScopeRecords
         return new ApiScope(
             self::SCOPE,
             fn () => __('Read projects'),
-            fn () => __('The projects picked below, with their packages: numbers, titles, categories, status, milestone dates and risk. No names of people, notes or the reasons typed for risk flags.'),
+            fn () => __('The projects picked below, with their packages: numbers, titles, categories, status, milestone dates and risk. With Read suppliers too, also the suppliers asked for a quote on each package and their status. No names of people, notes or the reasons typed for risk flags.'),
             $this,
         );
     }

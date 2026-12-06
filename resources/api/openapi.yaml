@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
     title: Procurement Hyperspace API
     version: '1'
-    summary: Read suppliers, projects and packages from other systems, such as an ERP or a reporting tool.
+    summary: Read suppliers, ratings, certificates, contracts, spend, projects and packages from other systems, such as an ERP or a reporting tool.
     description: |
         Every request needs an access token. An admin adds your system on the **API clients** page of the
         company and ticks what it may read; you get a client ID and a secret (shown once).
@@ -33,6 +33,9 @@ tags:
     - name: Access tokens
     - name: Suppliers
       description: Needs the scope `suppliers:read` ("Read suppliers").
+    - name: Ratings
+      description: |
+          Needs the scope `ratings:read` ("Read ratings"). Never the comment written with a rating or who rated.
     - name: Certificates
       description: Needs the scope `certificates:read` ("Read certificates"). The certificate files are not served.
     - name: Contracts
@@ -40,6 +43,10 @@ tags:
           Needs the scope `contracts:read` ("Read contracts"). Contracts are restricted data: in the app only buyers
           and admins see them, and a client with this scope reads every contract of the company. Never values,
           currencies, notes, owners, files, comments or reminders.
+    - name: Spend
+      description: |
+          Needs the scope `spend:read` ("Read spend"). Spend is restricted data: in the app only buyers and admins
+          see it, and a client with this scope reads the spend of every supplier of the company.
     - name: Projects
       description: |
           Needs the scope `projects:read` ("Read projects"). A client reads only the projects an admin picked
@@ -270,6 +277,147 @@ paths:
                                         type: array
                                         items:
                                             $ref: '#/components/schemas/SupplierCategory'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/ratings:
+        get:
+            tags: [Ratings]
+            operationId: listRatings
+            summary: List ratings
+            description: Every rating of the company, with the score per criterion. Ratings of archived suppliers are left out unless `include_archived=true`.
+            security:
+                - oauth2: ['ratings:read']
+            parameters:
+                - name: supplier_id
+                  in: query
+                  description: Only this supplier's ratings.
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: rated_since
+                  in: query
+                  description: Only ratings dated on or after this day (`rated_on`).
+                  schema:
+                      type: string
+                      format: date
+                  example: '2026-01-01'
+                - name: updated_since
+                  in: query
+                  description: Only ratings whose own details changed at or after this time (ISO 8601; the offset counts). A changed criterion weight recalculates `overall_score` without this, the supplier's name and archiving can change without this, and deleted ratings simply disappear, so read the whole list now and then (with `include_archived=true`).
+                  schema:
+                      type: string
+                  example: '2026-11-01T00:00:00+00:00'
+                - name: include_archived
+                  in: query
+                  schema:
+                      type: string
+                      enum: ['true', 'false', '1', '0']
+                      default: 'false'
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of ratings.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Rating'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/ratings/{rating}:
+        get:
+            tags: [Ratings]
+            operationId: getRating
+            summary: Get one rating
+            description: Ratings of archived suppliers are found too.
+            security:
+                - oauth2: ['ratings:read']
+            parameters:
+                - name: rating
+                  in: path
+                  required: true
+                  description: The rating's id.
+                  schema:
+                      type: integer
+            responses:
+                '200':
+                    description: The rating.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Rating'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/rating-criteria:
+        get:
+            tags: [Ratings]
+            operationId: listRatingCriteria
+            summary: List rating criteria
+            description: Every rating criterion of the company with its weight, ordered by name, retired ones too (old ratings have scores for them). Not paged.
+            security:
+                - oauth2: ['ratings:read']
+            responses:
+                '200':
+                    description: The rating criteria.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/RatingCriterion'
                 '401':
                     $ref: '#/components/responses/Unauthenticated'
                 '403':
@@ -626,6 +774,76 @@ paths:
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
 
+    /api/v1/spend:
+        get:
+            tags: [Spend]
+            operationId: listSpend
+            summary: List spend
+            description: |
+                Every supplier's spend per year: one amount per supplier and year, ordered by id. Spend of archived
+                suppliers is left out unless `include_archived=true`. Not paged by supplier: filter with `supplier_id`
+                for one supplier's years.
+            security:
+                - oauth2: ['spend:read']
+            parameters:
+                - name: supplier_id
+                  in: query
+                  description: Only this supplier's spend.
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: year
+                  in: query
+                  description: Only spend of this year.
+                  schema:
+                      type: integer
+                      minimum: 2000
+                      maximum: 2100
+                  example: 2025
+                - name: updated_since
+                  in: query
+                  description: Only spend changed at or after this time (ISO 8601; the offset counts). The supplier's name and archiving can change without this, and deleted spend simply disappears, so read the whole list now and then (with `include_archived=true`).
+                  schema:
+                      type: string
+                  example: '2026-11-01T00:00:00+00:00'
+                - name: include_archived
+                  in: query
+                  schema:
+                      type: string
+                      enum: ['true', 'false', '1', '0']
+                      default: 'false'
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of spend.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Spend'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
     /api/v1/projects:
         get:
             tags: [Projects]
@@ -794,6 +1012,77 @@ paths:
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
 
+    /api/v1/projects/{project}/package-suppliers:
+        get:
+            tags: [Projects]
+            operationId: listProjectPackageSuppliers
+            summary: List the suppliers on a project's packages
+            description: |
+                The suppliers asked for a quote on each package of the project, and where each stands, ordered by id.
+                The answer names suppliers, so it needs both `projects:read` (with the project picked) and
+                `suppliers:read`. Suppliers archived or blocked since, and cancelled and closed packages, are
+                included, as the package page keeps them. The note written about a supplier on a package is never
+                included.
+            security:
+                - oauth2: ['projects:read', 'suppliers:read']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+                - name: package_id
+                  in: query
+                  description: Only this package's suppliers. A package of another project gives an empty list.
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: supplier_id
+                  in: query
+                  description: Only this supplier's packages in the project.
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: status
+                  in: query
+                  schema:
+                      $ref: '#/components/schemas/QuoteStatus'
+                - name: updated_since
+                  in: query
+                  description: Only entries added or changed (their status, or the note that stays in the app) at or after this time (ISO 8601; the offset counts). Suppliers removed from a package simply disappear, and the supplier's name and archiving can change without this, so read the whole list now and then.
+                  schema:
+                      type: string
+                  example: '2026-11-01T00:00:00+00:00'
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of suppliers on packages.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/PackageSupplier'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
 components:
     securitySchemes:
         oauth2:
@@ -804,9 +1093,11 @@ components:
                     tokenUrl: /api/oauth/token
                     scopes:
                         'suppliers:read': 'Read suppliers: details, categories, latest rating and risk level. Not contacts, notes, contracts or spend.'
+                        'ratings:read': 'Read ratings: every rating with its date, overall score and score per criterion, and the criteria with their weights. Not comments or who rated.'
                         'certificates:read': "Read certificates: every supplier's certificates with their dates and status, and the required certificates each supplier is missing. Not the files."
                         'contracts:read': 'Read contracts (restricted data: only buyers and admins see it in the app): titles, numbers, types, status, dates, renewal and notice terms. Not values, notes, owners, files or comments.'
-                        'projects:read': 'Read projects: the projects an admin picked for the client, with their packages. No names of people, notes or the reasons typed for risk flags.'
+                        'spend:read': "Read spend (restricted data: only buyers and admins see it in the app): each supplier's spend per year, with its currency."
+                        'projects:read': 'Read projects: the projects an admin picked for the client, with their packages; with suppliers:read too, also the suppliers asked for a quote on each package and their status. No names of people, notes or the reasons typed for risk flags.'
 
     parameters:
         PerPage:
@@ -1128,6 +1419,90 @@ components:
                 id: 4
                 name: Fasteners
 
+        RatingCriterion:
+            type: object
+            additionalProperties: false
+            required: [id, name, weight, retired]
+            properties:
+                id:
+                    type: integer
+                name:
+                    type: string
+                weight:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+                    description: The criterion's share of the overall score, in percent. The weights of the criteria in use total at most 100.
+                retired:
+                    type: boolean
+                    description: No longer used for new ratings; older ratings keep their scores for it.
+            example:
+                id: 1
+                name: Quality
+                weight: 40
+                retired: false
+
+        Rating:
+            type: object
+            description: A rating of a supplier. The comment written with it and who rated are never included.
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    supplier,
+                    rated_on,
+                    overall_score,
+                    scores,
+                    created_at,
+                    updated_at,
+                ]
+            properties:
+                id:
+                    type: integer
+                supplier:
+                    $ref: '#/components/schemas/SupplierSummary'
+                rated_on:
+                    type: string
+                    format: date
+                    description: The day the rating is for. A supplier's latest rating is the one with the latest `rated_on`.
+                overall_score:
+                    type: number
+                    description: The weighted average of the scores, 1 to 5 with up to two decimals. Recalculated when a criterion's weight changes.
+                scores:
+                    type: array
+                    description: The score per criterion (see `GET /api/v1/rating-criteria`), ordered by `rating_criterion_id`.
+                    items:
+                        type: object
+                        additionalProperties: false
+                        required: [rating_criterion_id, score]
+                        properties:
+                            rating_criterion_id:
+                                type: integer
+                            score:
+                                type: integer
+                                minimum: 1
+                                maximum: 5
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 31
+                supplier:
+                    id: 12
+                    supplier_number: S-1001
+                    name: Example Fasteners Ltd
+                    archived: false
+                rated_on: '2026-09-15'
+                overall_score: 3.75
+                scores:
+                    - rating_criterion_id: 1
+                      score: 4
+                    - rating_criterion_id: 2
+                      score: 3
+                created_at: '2026-09-15T10:00:00+00:00'
+                updated_at: '2026-09-15T10:00:00+00:00'
+
         ContractType:
             type: object
             additionalProperties: false
@@ -1362,6 +1737,51 @@ components:
                     type: string
                 name:
                     type: string
+
+        Spend:
+            type: object
+            description: A supplier's spend in one year. Restricted data, as in the app.
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    supplier,
+                    year,
+                    amount,
+                    currency_code,
+                    created_at,
+                    updated_at,
+                ]
+            properties:
+                id:
+                    type: integer
+                supplier:
+                    $ref: '#/components/schemas/SupplierSummary'
+                year:
+                    type: integer
+                    examples: [2025]
+                amount:
+                    type: string
+                    pattern: '^[0-9]+\.[0-9]{2}$'
+                    description: The exact amount with two decimals, as a string so that no system reads money as a rounded float.
+                currency_code:
+                    $ref: '#/components/schemas/Currency'
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 5
+                supplier:
+                    id: 12
+                    supplier_number: S-1001
+                    name: Example Fasteners Ltd
+                    archived: false
+                year: 2025
+                amount: '125000.00'
+                currency_code: EUR
+                created_at: '2026-01-15T10:00:00+00:00'
+                updated_at: '2026-02-01T08:30:00+00:00'
 
         Project:
             type: object
@@ -1658,5 +2078,44 @@ components:
                       due_date: '2027-01-10'
                       latest_date: '2027-01-12'
                       overdue: true
+                created_at: '2026-11-07T10:00:00+00:00'
+                updated_at: '2026-11-20T08:30:00+00:00'
+
+        QuoteStatus:
+            type: string
+            description: |
+                Where a supplier stands on a package: `asked` for a quote, `offer_received`, `declined`, or `chosen`
+                (the supplier the package is bought from; at most one per package).
+            enum: [asked, offer_received, declined, chosen]
+
+        PackageSupplier:
+            type: object
+            description: A supplier on a package of the project. The note written about it is never included.
+            additionalProperties: false
+            required: [id, package_id, supplier, status, created_at, updated_at]
+            properties:
+                id:
+                    type: integer
+                package_id:
+                    type: integer
+                    description: The package, as in `GET /api/v1/projects/{project}/packages`.
+                supplier:
+                    $ref: '#/components/schemas/SupplierSummary'
+                    description: The supplier. Suppliers archived since are still listed here, with `archived` true.
+                status:
+                    $ref: '#/components/schemas/QuoteStatus'
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 9
+                package_id: 1201
+                supplier:
+                    id: 12
+                    supplier_number: S-1001
+                    name: Example Fasteners Ltd
+                    archived: false
+                status: chosen
                 created_at: '2026-11-07T10:00:00+00:00'
                 updated_at: '2026-11-20T08:30:00+00:00'

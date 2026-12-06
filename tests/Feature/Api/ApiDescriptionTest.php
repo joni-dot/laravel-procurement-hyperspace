@@ -15,6 +15,8 @@ use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
 use App\Modules\Ppr\Risk\RiskLevel as PackageRiskLevel;
 use App\Modules\Ppr\Risk\RiskReason;
+use App\Modules\Sourcing\Enums\QuoteStatus;
+use App\Modules\Sourcing\Models\PackageSupplier;
 use App\Modules\Srm\Enums\CertificateStatus;
 use App\Modules\Srm\Enums\ContractHealth;
 use App\Modules\Srm\Enums\ContractStatus;
@@ -26,7 +28,10 @@ use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\Certificate;
 use App\Modules\Srm\Models\CertificateType;
 use App\Modules\Srm\Models\Contract;
+use App\Modules\Srm\Models\RatingCriterion;
 use App\Modules\Srm\Models\Supplier;
+use App\Modules\Srm\Models\SupplierRating;
+use App\Modules\Srm\Models\SupplierSpend;
 use BackedEnum;
 use cebe\openapi\Reader;
 use cebe\openapi\spec\OpenApi;
@@ -78,6 +83,7 @@ class ApiDescriptionTest extends TestCase
         'ContractStatus' => ContractStatus::class,
         'ContractHealth' => ContractHealth::class,
         'CertificateStatus' => CertificateStatus::class,
+        'QuoteStatus' => QuoteStatus::class,
     ];
 
     private static ?ValidatorInterface $validator = null;
@@ -422,6 +428,121 @@ class ApiDescriptionTest extends TestCase
             '/api/v1/certificate-types' => route('api.v1.certificate-types.index'),
             $missing => route('api.v1.missing-certificates.index'),
         ], ['suppliers:read', 'contracts:read']);
+    }
+
+    public function test_rating_answers_are_described()
+    {
+        $headers = $this->headersFor(['ratings:read']);
+        [$quality, $delivery, $retired] = RatingCriterion::query()->orderBy('id')->get()->all();
+        $retired->forceFill(['weight' => 0, 'retired_at' => now()])->save();
+        $full = SupplierRating::factory()->create(['rated_on' => '2026-09-15', 'overall_score' => '3.75', 'comment' => 'Internal']);
+        $full->scores()->createMany([['rating_criterion_id' => $quality->id, 'score' => 4], ['rating_criterion_id' => $delivery->id, 'score' => 3]]);
+        $archived = SupplierRating::factory()->for(Supplier::factory()->archived()->state(['supplier_number' => null]))->create(['overall_score' => '5.00']);
+        $archived->scores()->create(['rating_criterion_id' => $retired->id, 'score' => 5]);
+        SupplierRating::factory()->create();
+        $ratings = '/api/v1/ratings';
+        $rating = '/api/v1/ratings/{rating}';
+
+        $firstPage = $this->getJson(route('api.v1.ratings.index', ['per_page' => 2, 'include_archived' => 'true']), $headers)->assertOk();
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->assertDescribed($firstPage, $ratings);
+        $this->assertDescribed(
+            $this->getJson(route('api.v1.ratings.index', ['per_page' => 2, 'include_archived' => 'true', 'cursor' => $firstPage->json('next_cursor')]), $headers)
+                ->assertOk()->assertJsonPath('next_cursor', null),
+            $ratings,
+        );
+        foreach ([
+            ['supplier_id' => $full->supplier_id, 'updated_since' => now()->subDay()->toIso8601String()],
+            ['rated_since' => '2026-09-15', 'include_archived' => '1'],
+            ['rated_since' => '2099-01-01'],
+        ] as $filters) {
+            $this->assertDescribed($this->getJson(route('api.v1.ratings.index', $filters), $headers)->assertOk(), $ratings);
+        }
+        $this->assertDescribed($this->getJson(route('api.v1.ratings.show', $full->id), $headers)->assertOk()->assertJsonCount(2, 'data.scores'), $rating);
+        $this->assertDescribed($this->getJson(route('api.v1.ratings.show', $archived->id), $headers)->assertOk()->assertJsonPath('data.supplier.supplier_number', null), $rating);
+        $this->assertDescribed($this->getJson(route('api.v1.rating-criteria.index'), $headers)->assertOk()->assertJsonPath('data.1.retired', true), '/api/v1/rating-criteria');
+
+        $this->assertDescribed($this->getJson(route('api.v1.ratings.index', ['rated_since' => 'soon', 'supplier_id' => 0, 'per_page' => 0]), $headers)->assertUnprocessable(), $ratings);
+        $this->assertDescribed($this->getJson(route('api.v1.ratings.show', 999999), $headers)->assertNotFound(), $rating);
+        $this->assertDescribed($this->getJson('/api/v1/ratings/not-a-number', $headers)->assertNotFound(), $rating);
+
+        $this->assertRefusalsDescribed([
+            $ratings => route('api.v1.ratings.index'),
+            $rating => route('api.v1.ratings.show', $full->id),
+            '/api/v1/rating-criteria' => route('api.v1.rating-criteria.index'),
+        ], ['suppliers:read', 'contracts:read']);
+    }
+
+    public function test_spend_answers_are_described()
+    {
+        $headers = $this->headersFor(['spend:read']);
+        $full = SupplierSpend::factory()->for(Supplier::factory()->active())->create(['year' => 2025, 'amount' => '9999999999999.99', 'currency_code' => Currency::Sek]);
+        SupplierSpend::factory()->for(Supplier::factory()->archived()->state(['supplier_number' => null]))->create(['year' => 2024, 'amount' => '0']);
+        SupplierSpend::factory()->create(['year' => 2024]);
+        $spend = '/api/v1/spend';
+
+        $firstPage = $this->getJson(route('api.v1.spend.index', ['per_page' => 2, 'include_archived' => 'true']), $headers)
+            ->assertOk()->assertJsonPath('data.0.amount', '9999999999999.99')->assertJsonPath('data.1.amount', '0.00');
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->assertDescribed($firstPage, $spend);
+        $this->assertDescribed(
+            $this->getJson(route('api.v1.spend.index', ['per_page' => 2, 'include_archived' => 'true', 'cursor' => $firstPage->json('next_cursor')]), $headers)
+                ->assertOk()->assertJsonPath('next_cursor', null),
+            $spend,
+        );
+        foreach ([
+            ['supplier_id' => $full->supplier_id, 'updated_since' => now()->subDay()->toIso8601String()],
+            ['year' => 2024, 'include_archived' => '1'],
+            ['year' => 2100],
+        ] as $filters) {
+            $this->assertDescribed($this->getJson(route('api.v1.spend.index', $filters), $headers)->assertOk(), $spend);
+        }
+
+        $this->assertDescribed($this->getJson(route('api.v1.spend.index', ['year' => 1999, 'supplier_id' => 0, 'per_page' => 0]), $headers)->assertUnprocessable(), $spend);
+
+        // Restricted: every other scope together is still refused.
+        $this->assertRefusalsDescribed([$spend => route('api.v1.spend.index')], array_values(array_diff(app(ApiScopes::class)->values(), ['spend:read'])));
+    }
+
+    public function test_package_supplier_answers_are_described()
+    {
+        $project = Project::factory()->create();
+        $bare = Project::factory()->create();
+        $hidden = Project::factory()->create();
+        $client = $this->createApiClient(['projects:read', 'suppliers:read']);
+        app(ProjectApiAccess::class)->replace($client, [$project->id, $bare->id]);
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($client)];
+        $package = Package::factory()->for($project)->create();
+        $cancelled = Package::factory()->for($project)->create(['status' => PackageStatus::Cancelled]);
+        $chosen = PackageSupplier::factory()->for($package)->for(Supplier::factory()->active())->chosen()->create(['note' => 'Internal']);
+        PackageSupplier::factory()->for($package)->for(Supplier::factory()->archived()->state(['supplier_number' => null]))->create(['status' => QuoteStatus::Declined]);
+        PackageSupplier::factory()->for($cancelled)->create(['status' => QuoteStatus::OfferReceived]);
+        $path = '/api/v1/projects/{project}/package-suppliers';
+
+        $firstPage = $this->getJson(route('api.v1.projects.package-suppliers.index', [$project, 'per_page' => 2]), $headers)->assertOk();
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->assertDescribed($firstPage, $path);
+        $this->assertDescribed(
+            $this->getJson(route('api.v1.projects.package-suppliers.index', [$project, 'per_page' => 2, 'cursor' => $firstPage->json('next_cursor')]), $headers)
+                ->assertOk()->assertJsonPath('next_cursor', null),
+            $path,
+        );
+        foreach ([
+            ['package_id' => $package->id, 'status' => 'declined'],
+            ['supplier_id' => $chosen->supplier_id, 'updated_since' => now()->subDay()->toIso8601String()],
+            ['package_id' => $cancelled->id],
+        ] as $filters) {
+            $this->assertDescribed($this->getJson(route('api.v1.projects.package-suppliers.index', [$project, ...$filters]), $headers)->assertOk(), $path);
+        }
+        $this->assertDescribed($this->getJson(route('api.v1.projects.package-suppliers.index', $bare), $headers)->assertOk()->assertJsonCount(0, 'data'), $path);
+
+        $this->assertDescribed($this->getJson(route('api.v1.projects.package-suppliers.index', [$project, 'status' => 'won', 'per_page' => 0]), $headers)->assertUnprocessable(), $path);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.package-suppliers.index', $hidden), $headers)->assertNotFound(), $path);
+        $this->assertDescribed($this->getJson('/api/v1/projects/not-a-number/package-suppliers', $headers)->assertNotFound(), $path);
+
+        // Each of the two scopes alone is refused; the refusals helper then checks the rest with the other one.
+        $this->assertDescribed($this->getJson(route('api.v1.projects.package-suppliers.index', $project), $this->headersFor(['projects:read']))->assertForbidden(), $path);
+        $this->assertRefusalsDescribed([$path => route('api.v1.projects.package-suppliers.index', $project)], ['suppliers:read']);
     }
 
     public function test_category_answers_are_described()
