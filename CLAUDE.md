@@ -62,7 +62,7 @@ Every change meets [docs/standards.md](docs/standards.md), the security and code
 - **Controllers follow CRUD where it makes sense.** Use only `index`, `create`, `store`, `show`, `edit`, `update` and `destroy`, and leave out the ones a feature doesn't need. An action that doesn't fit CRUD, or a controller that would have only one method, becomes a single-action controller named verb + noun (for example `ArchiveSupplierController`).
 - **Action classes are single-action.** Each class in an `Actions` folder (`app/Actions`, `app/Modules/*/Actions`) is named verb + noun and has one public `handle()` method, except where a framework interface requires another name (Fortify's `reset()`). An action that needs another action receives it through its constructor.
 - **Ready for more languages.** Every text a person sees goes through `__()`/`trans_choice()` in PHP or `$t()`/`trans()` in Vue, and is listed in `lang/en.json`; see Languages in the README. `TranslationsTest` checks it.
-- **New behaviour comes with tests.** Add a browser test in `tests/Browser` when a feature adds a page or a user flow.
+- **New behaviour comes with tests.** Write the access tests for a new route and the unit tests for a new business rule first, from the README, and see them fail before writing the code (docs/standards.md "Tests"). Add a browser test in `tests/Browser` when a feature adds a page or a user flow.
 - **Report the result.** Every change summary includes a short security and performance check.
 - **Explain in plain language.** Keep it brief, define unavoidable technical terms and give the reason for each decision. Ask when a choice is really the user's to make.
 
