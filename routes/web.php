@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\CheckRouteIds;
 use App\Http\Controllers\Auth\AcceptInvitationController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\JoinCompanyController;
@@ -27,12 +28,12 @@ Route::middleware('auth')->group(function () {
     Route::get('invitations', [InvitationController::class, 'index'])->name('invitations.index');
 
     Route::post('invitations/{invitation}/accept', JoinCompanyController::class)
-        ->whereNumber('invitation')
+        ->where('invitation', CheckRouteIds::ID_PATTERN)
         ->middleware('throttle:20,1,join-company')
         ->name('invitations.accept');
 
     Route::post('invitations/{invitation}/decline', [InvitationController::class, 'destroy'])
-        ->whereNumber('invitation')
+        ->where('invitation', CheckRouteIds::ID_PATTERN)
         ->middleware('throttle:20,1,decline-invitation')
         ->name('invitations.decline');
 });

@@ -6,15 +6,19 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Auth\FailedSignIns;
 use App\Auth\SignInVersion;
 use App\Auth\StrongSignIn;
+use App\Http\CheckRouteIds;
 use App\Http\Responses\LogoutResponse;
 use App\Http\Responses\PasswordResetFailedResponse;
 use App\Http\Responses\PasswordResetLinkRequestedResponse;
 use App\Http\VisitorAddress;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
@@ -26,6 +30,8 @@ use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Passkeys\Passkey;
+use Laravel\Passkeys\Passkeys;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -50,6 +56,25 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         StrongSignIn::listen();
         SignInVersion::listen();
+        $this->findOnlyOwnPasskeys();
+    }
+
+    /**
+     * The passkeys package looks up {passkey} itself, which skips CheckRouteIds (an id the database can't
+     * hold was an error), and it answered someone else's passkey with "forbidden", which told which ids
+     * exist. Here a passkey is found only among the signed-in person's own; anything else is "not found".
+     * Booted after the package, so this lookup replaces its own.
+     */
+    private function findOnlyOwnPasskeys(): void
+    {
+        Route::bind('passkey', function (string $value): Passkey {
+            $model = Passkeys::passkeyModel();
+            $passkey = CheckRouteIds::fitsAnId($value)
+                ? $model::query()->whereKey($value)->where('user_id', Auth::guard(Config::string('passkeys.guard'))->id())->first()
+                : null;
+
+            return $passkey instanceof Passkey ? $passkey : throw (new ModelNotFoundException)->setModel($model, [$value]);
+        });
     }
 
     /**
