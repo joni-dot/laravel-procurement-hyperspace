@@ -20,6 +20,12 @@ use Illuminate\Support\Str;
  */
 final class CheckRouteIds
 {
+    /**
+     * For a route that takes an id as a plain number instead of a record: at most 18 digits always fits
+     * PHP's int and PostgreSQL's bigint, so a longer value is "not found" instead of an error.
+     */
+    public const string ID_PATTERN = '[0-9]{1,18}';
+
     public function __invoke(Container $container, Route $route, Closure $default): mixed
     {
         foreach ($route->signatureParameters(['subClass' => Model::class]) as $parameter) {
@@ -28,7 +34,7 @@ final class CheckRouteIds
             /** @var class-string<Model> $modelClass */
             $modelClass = Reflector::getParameterClassName($parameter);
 
-            if (is_string($value) && $this->isFoundById(new $modelClass, $route->bindingFieldFor($name)) && ! $this->fitsAnId($value)) {
+            if (is_string($value) && $this->isFoundById(new $modelClass, $route->bindingFieldFor($name)) && ! self::fitsAnId($value)) {
                 throw (new ModelNotFoundException)->setModel($modelClass, [$value]);
             }
         }
@@ -46,7 +52,7 @@ final class CheckRouteIds
     /**
      * PHP's integers have the same range as PostgreSQL's bigint.
      */
-    private function fitsAnId(string $value): bool
+    public static function fitsAnId(string $value): bool
     {
         return ctype_digit($value) && filter_var($value, FILTER_VALIDATE_INT) !== false;
     }

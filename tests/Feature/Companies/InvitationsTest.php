@@ -111,6 +111,13 @@ class InvitationsTest extends TestCase
         $this->assertNotNull($joined->fresh());
     }
 
+    public function test_an_id_too_big_for_the_database_is_not_found()
+    {
+        foreach (['invitations.accept', 'invitations.decline'] as $route) {
+            $this->actingAs($this->person)->post(route($route, ['invitation' => '99999999999999999999999']))->assertNotFound();
+        }
+    }
+
     public function test_the_invitation_count_is_shared_with_one_query()
     {
         $this->inviteTo(Company::factory()->create());
