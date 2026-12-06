@@ -11,6 +11,9 @@ use App\Modules\Srm\Http\Controllers\Api\V1\ListCategoriesController;
 use App\Modules\Srm\Http\Controllers\Api\V1\ListCertificateTypesController;
 use App\Modules\Srm\Http\Controllers\Api\V1\ListContractTypesController;
 use App\Modules\Srm\Http\Controllers\Api\V1\ListMissingCertificatesController;
+use App\Modules\Srm\Http\Controllers\Api\V1\ListRatingCriteriaController;
+use App\Modules\Srm\Http\Controllers\Api\V1\ListSpendController;
+use App\Modules\Srm\Http\Controllers\Api\V1\RatingController;
 use App\Modules\Srm\Http\Controllers\Api\V1\SupplierController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +35,20 @@ Route::name('api.')->group(function () {
                 ->middleware(RequireApiScope::for(SrmApiScopes::SUPPLIERS_READ))
                 ->name('categories.index');
 
+            Route::get('ratings', [RatingController::class, 'index'])
+                ->middleware(RequireApiScope::for(SrmApiScopes::RATINGS_READ))
+                ->name('ratings.index');
+
+            // A plain number, not a record: the controller reads only the columns it shows (never the comment or who rated).
+            Route::get('ratings/{rating}', [RatingController::class, 'show'])
+                ->where('rating', CheckRouteIds::ID_PATTERN)
+                ->middleware(RequireApiScope::for(SrmApiScopes::RATINGS_READ))
+                ->name('ratings.show');
+
+            Route::get('rating-criteria', ListRatingCriteriaController::class)
+                ->middleware(RequireApiScope::for(SrmApiScopes::RATINGS_READ))
+                ->name('rating-criteria.index');
+
             Route::get('contracts', [ContractController::class, 'index'])
                 ->middleware(RequireApiScope::for(SrmApiScopes::CONTRACTS_READ))
                 ->name('contracts.index');
@@ -45,6 +62,11 @@ Route::name('api.')->group(function () {
             Route::get('contract-types', ListContractTypesController::class)
                 ->middleware(RequireApiScope::for(SrmApiScopes::CONTRACTS_READ))
                 ->name('contract-types.index');
+
+            // Restricted data: in the app only buyers and admins see spend.
+            Route::get('spend', ListSpendController::class)
+                ->middleware(RequireApiScope::for(SrmApiScopes::SPEND_READ))
+                ->name('spend.index');
 
             Route::get('certificates', [CertificateController::class, 'index'])
                 ->middleware(RequireApiScope::for(SrmApiScopes::CERTIFICATES_READ))

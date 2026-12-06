@@ -6,6 +6,8 @@ use App\Modules\Srm\Api\SrmApiScopes;
 use App\Modules\Srm\Models\Certificate;
 use App\Modules\Srm\Models\Contract;
 use App\Modules\Srm\Models\Supplier;
+use App\Modules\Srm\Models\SupplierRating;
+use App\Modules\Srm\Models\SupplierSpend;
 use Illuminate\Database\Eloquent\Model;
 use Tests\Concerns\IssuesApiTokens;
 use Tests\Concerns\RefreshDatabase;
@@ -30,6 +32,8 @@ class ApiDateFiltersTest extends TestCase
         $this->setUpPassportKeys();
         $this->headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($this->createApiClient([
             SrmApiScopes::SUPPLIERS_READ, SrmApiScopes::CERTIFICATES_READ, SrmApiScopes::CONTRACTS_READ,
+            SrmApiScopes::SPEND_READ,
+            SrmApiScopes::RATINGS_READ,
         ]))];
     }
 
@@ -40,6 +44,8 @@ class ApiDateFiltersTest extends TestCase
             'api.v1.suppliers.index' => $supplier,
             'api.v1.certificates.index' => Certificate::factory()->for($supplier)->create(),
             'api.v1.contracts.index' => Contract::factory()->for($supplier)->create(),
+            'api.v1.ratings.index' => SupplierRating::factory()->for($supplier)->create(),
+            'api.v1.spend.index' => SupplierSpend::factory()->for($supplier)->create(),
         ];
 
         foreach ($records as $route => $record) {
@@ -62,6 +68,9 @@ class ApiDateFiltersTest extends TestCase
             ['api.v1.certificates.index', 'updated_since'],
             ['api.v1.contracts.index', 'updated_since'],
             ['api.v1.suppliers.index', 'updated_since'],
+            ['api.v1.ratings.index', 'rated_since'],
+            ['api.v1.ratings.index', 'updated_since'],
+            ['api.v1.spend.index', 'updated_since'],
         ] as [$route, $filter]) {
             $this->getJson(route($route, [$filter => '0000-01-01']), $this->headers)
                 ->assertUnprocessable()

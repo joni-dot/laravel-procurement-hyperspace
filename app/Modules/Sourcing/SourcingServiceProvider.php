@@ -186,5 +186,6 @@ class SourcingServiceProvider extends ServiceProvider
             ->prefix('{company}')
             ->where(['company' => Company::routePattern()])
             ->group(__DIR__.'/routes/web.php');
+        Route::middleware('api')->prefix('api')->group(__DIR__.'/routes/api.php');
     }
 }

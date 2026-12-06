@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable $rated_on
  * @property string $overall_score
  * @property string|null $comment
+ * @property-read Supplier $supplier
  */
 #[UseFactory(SupplierRatingFactory::class)]
 class SupplierRating extends Model implements HasAuditDefinition
@@ -59,6 +60,14 @@ class SupplierRating extends Model implements HasAuditDefinition
             ->private('comment', __('Comment'))
             ->ignore(['supplier_id', 'rated_by_user_id', 'overall_score'])
             ->context(fn (self $rating) => ['supplier_id' => $rating->supplier_id]);
+    }
+
+    /**
+     * @return BelongsTo<Supplier, $this>
+     */
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
     }
 
     /**
