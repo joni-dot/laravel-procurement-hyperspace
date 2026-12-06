@@ -2,31 +2,14 @@
 
 namespace Tests\Feature\Companies;
 
-use App\Actions\ApiClients\CreateApiClient;
 use App\Companies\CurrentCompany;
-use App\Enums\ApiScope;
 use App\Enums\Role;
 use App\Models\Company;
 use App\Models\Membership;
 use App\Models\Notification;
 use App\Models\User;
-use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
-use App\Modules\Ppr\Models\ProjectCategory;
-use App\Modules\Ppr\Models\ProjectMember;
-use App\Modules\Sourcing\Models\PackageSupplier;
-use App\Modules\Srm\Models\Category;
-use App\Modules\Srm\Models\Certificate;
-use App\Modules\Srm\Models\CertificateType;
-use App\Modules\Srm\Models\Comment;
-use App\Modules\Srm\Models\Contact;
 use App\Modules\Srm\Models\Contract;
-use App\Modules\Srm\Models\ContractType;
-use App\Modules\Srm\Models\Document;
-use App\Modules\Srm\Models\RatingCriterion;
-use App\Modules\Srm\Models\Supplier;
-use App\Modules\Srm\Models\SupplierRating;
-use App\Modules\Srm\Models\SupplierSpend;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +17,7 @@ use Illuminate\Support\Facades\Route as Router;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Tests\Concerns\FillsRouteRecords;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
 
@@ -43,10 +27,11 @@ use Tests\TestCase;
  *
  * The test goes through the app's real route list. A new route inside a company that takes a record
  * fails test_every_company_route_with_a_record_is_covered until it is listed below, and its record
- * gets a value in recordsOf().
+ * gets a value in recordsOfEveryKind() (FillsRouteRecords).
  */
 class CrossCompanyAccessTest extends TestCase
 {
+    use FillsRouteRecords;
     use RefreshDatabase;
 
     private const array COVERED_ROUTES = [
@@ -141,7 +126,7 @@ class CrossCompanyAccessTest extends TestCase
         $this->assertSame(
             self::COVERED_ROUTES,
             $routes,
-            'A route inside a company takes a record. Add it to COVERED_ROUTES, and its record to recordsOf(), so this test proves other companies cannot reach it.',
+            'A route inside a company takes a record. Add it to COVERED_ROUTES, and its record to recordsOfEveryKind(), so this test proves other companies cannot reach it.',
         );
     }
 
@@ -161,7 +146,7 @@ class CrossCompanyAccessTest extends TestCase
         foreach ($this->companyRoutesWithRecords() as $route) {
             foreach (array_diff($route->methods(), ['HEAD']) as $method) {
                 foreach (['their records through our address' => $ours, 'their address' => $theirs] as $way => $company) {
-                    $url = $this->urlFor($route, $company, $records);
+                    $url = $this->companyRouteUrl($route, $company, $records);
 
                     $this->assertSame(404, $this->call($method, $url)->getStatusCode(), "{$method} {$url} ({$way}) must be not found.");
                 }
@@ -216,79 +201,20 @@ class CrossCompanyAccessTest extends TestCase
     }
 
     /**
-     * One record of the company for every kind of record in a route, each belonging to the same
-     * supplier or project where it has one, so only the company stands in the way. Keys starting with _
-     * are not route parameters; projectCategory is {category} in the projects' routes (recordKey()).
+     * One record of every kind, plus a notification addressed to our member, so only the company stands
+     * between them and it.
      *
      * @return array<string, int|string>
      */
     private function recordsOf(Company $company, User $member): array
     {
-        return app(CurrentCompany::class)->runAs($company, function () use ($company, $member) {
-            $supplier = Supplier::factory()->create();
-            $contract = Contract::factory()->for($supplier)->create();
-            $document = Document::factory()->for($supplier)->create(['file_path' => "companies/{$company->id}/documents/{$supplier->id}/file.pdf"]);
-            $certificate = Certificate::factory()->for($supplier)->create([
-                'file_path' => "companies/{$company->id}/certificates/{$supplier->id}/file.pdf",
-                'file_name' => 'file.pdf',
-            ]);
-            Storage::disk('local')->put($document->file_path, 'their document');
-            Storage::disk('local')->put((string) $certificate->file_path, 'their certificate');
-            $project = Project::factory()->withDefaultMilestones()->create();
-            $projectCategory = ProjectCategory::factory()->for($project)->create();
-            $package = Package::factory()->for($project)->create(['category_id' => $projectCategory->id]);
+        $records = $this->recordsOfEveryKind($company);
+        $notification = app(CurrentCompany::class)->runAs(
+            $company,
+            fn () => $this->notificationOf($member, Project::query()->findOrFail($records['project'])),
+        );
 
-            return [
-                'supplier' => $supplier->id,
-                'contact' => Contact::factory()->for($supplier)->create()->id,
-                'certificate' => $certificate->id,
-                'contract' => $contract->id,
-                'document' => $document->id,
-                'rating' => SupplierRating::factory()->create(['supplier_id' => $supplier->id])->id,
-                'spend' => SupplierSpend::factory()->create(['supplier_id' => $supplier->id])->id,
-                'comment' => Comment::factory()->for($supplier)->create()->id,
-                'category' => Category::factory()->create()->id,
-                'certificateType' => CertificateType::factory()->create()->id,
-                'contractType' => ContractType::factory()->create()->id,
-                'ratingCriterion' => RatingCriterion::factory()->create()->id,
-                'apiClient' => app(CreateApiClient::class)->handle($company, 'Their integration', [ApiScope::SuppliersRead->value], User::factory()->admin()->create()->id)->id,
-                'membership' => Membership::factory()->invited()->create(['company_id' => $company->id, 'role' => Role::Buyer])->id,
-                'project' => $project->id,
-                'projectCategory' => $projectCategory->id,
-                'member' => ProjectMember::factory()->for($project)->create()->id,
-                'milestone' => $project->milestones()->firstOrFail()->id,
-                'package' => $package->id,
-                'packageSupplier' => PackageSupplier::factory()->for($package)->for($supplier)->create()->id,
-                // Addressed to our member, so only the company stands between them and it.
-                'notification' => $this->notificationOf($member, $project),
-                '_documentFile' => $document->file_path,
-                '_certificateFile' => (string) $certificate->file_path,
-            ];
-        });
-    }
-
-    /**
-     * @param  array<string, int|string>  $records
-     */
-    private function urlFor(Route $route, Company $company, array $records): string
-    {
-        $parameters = ['company' => $company->slug];
-
-        foreach (array_diff($route->parameterNames(), ['company']) as $name) {
-            $key = $this->recordKey($route, $name);
-            $this->assertArrayHasKey($key, $records, "Add a record for {{$name}} to recordsOf().");
-            $parameters[$name] = $records[$key];
-        }
-
-        return route((string) $route->getName(), $parameters);
-    }
-
-    /**
-     * The modules both call some records {category}: the supplier module's are company-wide, the projects' belong to a project.
-     */
-    private function recordKey(Route $route, string $parameter): string
-    {
-        return $parameter === 'category' && str_starts_with((string) $route->getName(), 'projects.') ? 'projectCategory' : $parameter;
+        return [...$records, 'notification' => $notification];
     }
 
     /**
