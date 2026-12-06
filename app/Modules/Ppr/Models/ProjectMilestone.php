@@ -2,6 +2,9 @@
 
 namespace App\Modules\Ppr\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Modules\Ppr\Database\Factories\ProjectMilestoneFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -23,8 +26,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[UseFactory(ProjectMilestoneFactory::class)]
-class ProjectMilestone extends Model
+class ProjectMilestone extends Model implements HasAuditDefinition
 {
+    use Audited;
+
     /** @use HasFactory<ProjectMilestoneFactory> */
     use BelongsToCompany, HasFactory;
 
@@ -39,6 +44,24 @@ class ProjectMilestone extends Model
         return [
             'is_need_date' => 'boolean',
         ];
+    }
+
+    /**
+     * The position is the list's order, which moving one milestone renumbers for many: MoveProjectMilestone
+     * records the move itself ("Moved up") instead.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'ppr.project_milestone', __('Milestone'))
+            ->text('name', __('Name'))
+            ->boolean('is_need_date', __('Need date'))
+            ->ignore(['project_id', 'position'])
+            ->event('moved_up', __('Moved up'))
+            ->event('moved_down', __('Moved down'))
+            ->label(fn (self $milestone) => $milestone->name)
+            ->context(fn (self $milestone) => ['project_id' => $milestone->project_id]);
     }
 
     /**

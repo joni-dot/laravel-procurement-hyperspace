@@ -22,6 +22,9 @@ class SupplierRequest extends FormRequest
 
     public const int MAX_CATEGORIES = 100;
 
+    /** @var list<string> the chosen categories' names, read by the check that they exist */
+    private array $categoryNames = [];
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -73,7 +76,8 @@ class SupplierRequest extends FormRequest
     }
 
     /**
-     * All the chosen categories are looked up at once, rather than one query for each.
+     * All the chosen categories are looked up at once, rather than one query for each. Their names are kept for
+     * the audit log.
      */
     private function checkCategoriesExist(Validator $validator): void
     {
@@ -83,9 +87,13 @@ class SupplierRequest extends FormRequest
             return;
         }
 
-        if (Category::query()->whereIn('id', array_map(intval(...), $ids))->count() !== count($ids)) {
+        $names = Category::query()->whereIn('id', array_map(intval(...), $ids))->pluck('name')->all();
+
+        if (count($names) !== count($ids)) {
             $validator->errors()->add('category_ids', __('Choose categories from the list.'));
         }
+
+        $this->categoryNames = array_values($names);
     }
 
     /**
@@ -102,5 +110,15 @@ class SupplierRequest extends FormRequest
     public function categoryIds(): array
     {
         return array_values(array_map(intval(...), $this->validated('category_ids', [])));
+    }
+
+    /**
+     * The names of categoryIds(), for the audit log.
+     *
+     * @return list<string>
+     */
+    public function categoryNames(): array
+    {
+        return $this->categoryNames;
     }
 }

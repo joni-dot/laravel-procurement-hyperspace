@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature\Audit;
+
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\AuditKinds;
+use App\Audit\HasAuditDefinition;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\Concerns\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Nothing slips out of the audit log unnoticed: every table with company rows is recorded by a registered
+ * definition or left out here with the reason, and every column of a recorded model is a field or ignored on
+ * purpose. A new table or column fails here until someone decides.
+ */
+class AuditCoverageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** Tables recorded through another record's definition, or not a company's own changes. */
+    private const array NOT_RECORDED = [
+        'audit_entries' => 'the log itself',
+        'notifications' => 'messages to people, not records',
+        'sent_reminders' => 'bookkeeping of the date reminders sent, so each is sent once',
+        'settings' => 'recorded by each module\'s settings form (srm.settings, ppr.settings)',
+        'category_supplier' => 'recorded as the supplier\'s categories',
+        'certificate_reminders' => 'recorded as the certificate\'s reminder days; the dates and sent times are worked out and bookkeeping',
+        'contract_reminders' => 'recorded as the contract\'s reminder days; the dates and sent times are worked out and bookkeeping',
+        'rating_scores' => 'recorded as the rating\'s scores',
+        'company_slugs' => 'recorded as the company\'s address (core.company)',
+    ];
+
+    /** Columns no definition needs to list. */
+    private const array BOOKKEEPING_COLUMNS = ['id', 'company_id', 'created_at', 'updated_at'];
+
+    public function test_every_table_with_company_rows_is_recorded_or_left_out_on_purpose()
+    {
+        $recorded = array_map(fn (AuditDefinition $definition) => $this->tableOf($definition), array_values(array_filter(
+            app(AuditKinds::class)->definitions(),
+            fn (AuditDefinition $definition) => $definition->model !== null,
+        )));
+
+        $companyTables = DB::table('information_schema.columns')
+            ->where('table_schema', 'public')
+            ->where('column_name', 'company_id')
+            ->pluck('table_name')
+            ->all();
+
+        $unaccounted = array_diff($companyTables, $recorded, array_keys(self::NOT_RECORDED));
+
+        $this->assertSame([], array_values($unaccounted), 'Record these tables in an audit definition, or add them to NOT_RECORDED with the reason.');
+    }
+
+    public function test_every_column_of_a_recorded_model_is_a_field_or_ignored_on_purpose()
+    {
+        foreach (app(AuditKinds::class)->definitions() as $definition) {
+            if ($definition->model === null) {
+                continue;
+            }
+
+            $this->assertContains(Audited::class, class_uses_recursive($definition->model), "{$definition->model} needs the Audited trait.");
+            $this->assertTrue(is_a($definition->model, HasAuditDefinition::class, true));
+
+            $columns = Schema::getColumnListing($this->tableOf($definition));
+            $decided = [...array_keys($definition->fields()), ...$definition->ignored(), ...self::BOOKKEEPING_COLUMNS];
+
+            $this->assertSame([], array_values(array_diff($columns, $decided)), "Record these columns of {$definition->subjectType} with a field, or ignore() them.");
+            $this->assertSame([], array_values(array_diff(
+                array_keys(array_filter($definition->fields(), fn ($field) => $field->type->value !== 'list')),
+                $columns,
+            )), "These fields of {$definition->subjectType} are not columns.");
+        }
+    }
+
+    private function tableOf(AuditDefinition $definition): string
+    {
+        /** @var class-string<Model> $model */
+        $model = $definition->model;
+
+        return (new $model)->getTable();
+    }
+}

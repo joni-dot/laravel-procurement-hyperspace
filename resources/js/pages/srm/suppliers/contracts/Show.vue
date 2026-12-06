@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
-import { Pencil, Trash2 } from '@lucide/vue';
+import { History, Pencil, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ContractController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ContractController';
+import ShowContractHistoryController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ShowContractHistoryController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
 import UploadContractDocumentController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/UploadContractDocumentController';
 import CommentSection from '@/components/srm/comments/CommentSection.vue';
@@ -93,14 +94,27 @@ const reminders = computed(() => {
                 <ContractHealthBadge :health="contract.health" />
             </div>
 
-            <div v-if="can.update" class="flex gap-2">
+            <div class="flex gap-2">
+                <template v-if="can.update">
+                    <Button variant="outline" as-child>
+                        <Link :href="ContractController.edit(route)">
+                            <Pencil /> {{ $t('Edit') }}
+                        </Link>
+                    </Button>
+                    <Button
+                        variant="outline"
+                        @click="isConfirmingDelete = true"
+                    >
+                        <Trash2 /> {{ $t('Delete') }}
+                    </Button>
+                </template>
                 <Button variant="outline" as-child>
-                    <Link :href="ContractController.edit(route)">
-                        <Pencil /> {{ $t('Edit') }}
+                    <Link
+                        :href="ShowContractHistoryController(route)"
+                        data-test="contract-history-link"
+                    >
+                        <History /> {{ $t('History') }}
                     </Link>
-                </Button>
-                <Button variant="outline" @click="isConfirmingDelete = true">
-                    <Trash2 /> {{ $t('Delete') }}
                 </Button>
             </div>
         </div>

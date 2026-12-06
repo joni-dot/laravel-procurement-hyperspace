@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Audit\AuditLog;
 use App\Companies\CurrentCompany;
 use App\Models\Company;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -28,7 +29,8 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         if (in_array(RefreshDatabase::class, class_uses_recursive($this), true)) {
-            $this->enterCompany(Company::factory()->create());
+            // Not in the company's audit log, so a test sees only the entries of what it does.
+            $this->enterCompany(app(AuditLog::class)->withoutRecording(fn () => Company::factory()->create()));
         }
     }
 

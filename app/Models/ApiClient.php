@@ -2,7 +2,11 @@
 
 namespace App\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\CurrentCompany;
+use App\Enums\ApiScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -28,8 +32,10 @@ use Laravel\Passport\Client;
  * @property CarbonImmutable|null $last_used_at
  * @property CarbonImmutable $created_at
  */
-class ApiClient extends Client
+class ApiClient extends Client implements HasAuditDefinition
 {
+    use Audited;
+
     public const string GRANT_TYPE = 'client_credentials';
 
     /**
@@ -45,6 +51,39 @@ class ApiClient extends Client
         return [
             'last_used_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The audit log records a client's name, scopes and responsible person, and when it is revoked or gets a
+     * new secret (events of their own, recorded by RevokeApiClient and RegenerateApiClientSecret). The secret
+     * and its hash are never recorded. A client's id is a UUID, which an entry can't hold, so its entries are
+     * known by the name kept with them.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'core.api_client', __('API client'))
+            ->text('name', __('Name'))
+            ->list('scopes', __('Scopes'))
+            ->member('responsible_user_id', __('Responsible person'))
+            ->event('revoked', __('Revoked'))
+            ->event('secret_regenerated', __('Secret regenerated'))
+            // The secret is a secret; revoked is an event of its own; the rest is Passport's bookkeeping, the
+            // same for every client (owner, provider, redirect URIs, grant types), or how recently it was used.
+            ->ignore(['secret', 'revoked', 'owner_type', 'owner_id', 'provider', 'redirect_uris', 'grant_types', 'last_used_at'])
+            ->label(fn (self $client) => $client->name);
+    }
+
+    /**
+     * The scopes' names as the audit log keeps them.
+     *
+     * @param  list<string>  $scopes
+     * @return list<string>
+     */
+    public static function scopeNames(array $scopes): array
+    {
+        return array_map(fn (string $scope) => ApiScope::tryFrom($scope)?->label() ?? $scope, $scopes);
     }
 
     /**

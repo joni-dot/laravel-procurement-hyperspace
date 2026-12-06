@@ -6,6 +6,7 @@ import ProjectController from '@/actions/App/Modules/Ppr/Http/Controllers/Projec
 import ProjectMemberController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectMemberController';
 import ProjectMilestoneController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectMilestoneController';
 import ProjectNumberingController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectNumberingController';
+import ShowProjectHistoryController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ShowProjectHistoryController';
 import Heading from '@/components/Heading.vue';
 import { Spinner } from '@/components/ui/spinner';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
@@ -70,6 +71,13 @@ const tabs = computed<Tab[]>(() => {
             item: {
                 title: trans('Project settings'),
                 href: ProjectController.edit({ project: id }),
+            },
+        },
+        {
+            isVisible: can.viewHistory,
+            item: {
+                title: trans('History'),
+                href: ShowProjectHistoryController({ project: id }),
             },
         },
     ];

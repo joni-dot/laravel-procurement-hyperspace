@@ -11,6 +11,8 @@ use App\Modules\Srm\Http\Controllers\Suppliers\PreviewSupplierImportController;
 use App\Modules\Srm\Http\Controllers\Suppliers\RatingController;
 use App\Modules\Srm\Http\Controllers\Suppliers\RestoreSupplierController;
 use App\Modules\Srm\Http\Controllers\Suppliers\RiskOverrideController;
+use App\Modules\Srm\Http\Controllers\Suppliers\ShowContractHistoryController;
+use App\Modules\Srm\Http\Controllers\Suppliers\ShowSupplierHistoryController;
 use App\Modules\Srm\Http\Controllers\Suppliers\SpendController;
 use App\Modules\Srm\Http\Controllers\Suppliers\SupplierController;
 use App\Modules\Srm\Http\Controllers\Suppliers\SupplierImportController;
@@ -55,6 +57,10 @@ Route::middleware('auth')->group(function () {
     Route::get('suppliers/{supplier}', [SupplierController::class, 'show'])
         ->can('view', 'supplier')
         ->name('suppliers.show');
+
+    Route::get('suppliers/{supplier}/history', ShowSupplierHistoryController::class)
+        ->can('view', 'supplier')
+        ->name('suppliers.history');
 
     Route::get('suppliers/{supplier}/edit', [SupplierController::class, 'edit'])
         ->can('update', 'supplier')
@@ -118,6 +124,10 @@ Route::middleware('auth')->group(function () {
         Route::get('suppliers/{supplier}/contracts/{contract}', [ContractController::class, 'show'])
             ->can('viewDetails', Contract::class)
             ->name('suppliers.contracts.show');
+
+        Route::get('suppliers/{supplier}/contracts/{contract}/history', ShowContractHistoryController::class)
+            ->can('viewDetails', Contract::class)
+            ->name('suppliers.contracts.history');
 
         Route::get('suppliers/{supplier}/contracts/{contract}/edit', [ContractController::class, 'edit'])
             ->can('update', 'supplier')

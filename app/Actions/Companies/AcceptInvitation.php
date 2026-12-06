@@ -2,6 +2,8 @@
 
 namespace App\Actions\Companies;
 
+use App\Audit\AuditActor;
+use App\Audit\AuditLog;
 use App\Models\Membership;
 
 /**
@@ -9,12 +11,15 @@ use App\Models\Membership;
  */
 class AcceptInvitation
 {
+    public function __construct(private readonly AuditLog $auditLog) {}
+
     public function handle(Membership $membership): void
     {
-        $membership->forceFill([
+        // The person joining is the one who did it, even when they are signed in only afterwards (a new account).
+        $this->auditLog->actingAs(AuditActor::user($membership->user), fn () => $membership->forceFill([
             'joined_at' => now(),
             'invitation_token' => null,
-        ])->save();
+        ])->save());
 
         $membership->user->forgetMemberships();
     }

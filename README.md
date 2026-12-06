@@ -393,6 +393,38 @@ Notifications cover both modules. The bell at the top of every page shows how ma
 - **Companies:** notifications belong to the company of their project and are seen and counted only inside it. Opening or marking another company's notification answers "not found". The reminder period (Settings → Notifications) belongs to the person and is the same in every company.
 - For developers: notifications live in Core (`App\Models\Notification`). Each module registers its kinds in `App\Notifications\NotificationKinds`: which stored types are its own, who may still see them (SQL), what they say (`NotificationMessage`, translated on the server and shared by the page and the email) and where opening one leads. A kind no module registers is never shown. Project kinds extend `PackageNotification` (about one package) or `ProjectNotification` (about the whole project), implement `message()`, and are listed in `ProjectNotificationKinds`.
 
+## Audit log
+
+The audit log records who changed which of the company's records, when, and from what to what. It is for the company's own people. The [security event log](docs/monitoring.md) for whoever runs the service is a separate thing.
+
+- **Who did it:** a member, named as the company knows them (former members keep the name they had). _Platform_ means the people who run the service acting on the company, never named. _System_ means automatic work, such as renewing a contract.
+- **Where to read it:**
+    - **Administration → Audit log** shows company admins every change. Filter by person, kind of record and dates (a day starts at the reader's own midnight). The log and the History pages are never counted (they only grow), so they page with Newer/Older.
+    - **Suppliers:** every supplier has a **History** page, open to everyone who may see the supplier, archived ones too. It covers the supplier and its contacts, certificates, contracts, documents, comments, ratings and spend. Viewers don't see changes to contracts (including their documents and comments) or spend.
+    - **Contracts:** each contract has its own History page, for buyers and admins.
+    - **Packages:** everyone in a project can open a package's **History**, which covers its details, dates, risk flag and the suppliers on it.
+    - **Projects:** project managers and admins also get the project's **History** tab, with every change in the project.
+    - **Suppliers on packages:** changes to a supplier on a package also show on that supplier's History, but only to people who can see the project.
+    - **Admin-only changes:** changes to members, invitations, API clients, the company, categories, certificate and contract types, rating criteria and settings appear only in the admins' audit log.
+- **Old and new values** are kept for each changed field. Some things are recorded only as "changed", never their content:
+    - personal data: a contact's name, job title, email and phone; a supplier's email, phone and address (a sole trader's address can be their home);
+    - free text: notes, descriptions, comments and the reasons for risk levels and flags.
+
+    People's names are never stored with an entry; they are shown as the company knows them today. A deleted contact therefore has no name in its history. Supplier names and the file names of documents and certificates are kept with their entries for good, so a deleted record's history still reads.
+
+- **Never recorded:** secrets (invitation links, API client secrets) and values the app works out by itself (rating scores, risk, the last day to act on a contract).
+- **Grouped entries:**
+    - An import records each supplier and contact it adds, plus one entry for the import as a whole.
+    - Deleting a contract records each of its documents and comments as deleted too. The contract's old entries then lead to the supplier's page.
+    - A declined invitation is recorded without a name.
+    - A demo company's made-up data is not recorded.
+- **Kept for good.** Entries are never changed or deleted: the database refuses it, whoever asks. They stay as long as the company exists.
+- For developers:
+    - **Recording.** The audit log lives in `app/Audit`. A model records its saves with the `Audited` trait and a static `auditDefinition()`, which lists the fields it records and how each reads (`private()` for personal data and free text, `ignore()` for the rest).
+    - **Changes without model events.** Query-builder updates and inserts, pivot syncs and imports fire no model events, so they record through `AuditLog::record()` / `recordMany()`.
+    - **Who may see what.** Each module registers its kinds in `AuditKinds` with a SQL rule for who may see them, the same rule as the record's own page. Entries are read only through `AuditEntry::visibleTo()`.
+    - **Coverage.** `AuditCoverageTest` fails when a company table, or a column of a recorded model, is neither recorded nor left out with a reason.
+
 ## Page loading
 
 Procurement Hyperspace is a single-page app, so a click never reloads the whole page. These cues show that the next page is on its way:

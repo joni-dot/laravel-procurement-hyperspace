@@ -17,6 +17,14 @@ export const platformAdmin = {
     twoFactorSecret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
 } as const;
 
+// The seeder creates the company as "Browser Test Co" and the admin renames it, for the audit log test.
+export const auditLog = {
+    url: `${company}/admin/audit-log`,
+    oldCompanyName: 'Browser Test Co',
+    newCompanyName: 'Browser Test Company',
+    admin: 'Browser Admin',
+} as const;
+
 // A second company of the buyer, for the company switcher test.
 export const otherCompany = {
     name: 'Browser Other Company',

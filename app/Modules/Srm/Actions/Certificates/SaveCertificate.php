@@ -2,6 +2,7 @@
 
 namespace App\Modules\Srm\Actions\Certificates;
 
+use App\Audit\AuditLog;
 use App\Companies\CurrentCompany;
 use App\Files\UploadedFileName;
 use App\Files\Uploads;
@@ -17,6 +18,7 @@ class SaveCertificate
     public function __construct(
         private readonly SyncReminders $syncReminders,
         private readonly CurrentCompany $currentCompany,
+        private readonly AuditLog $auditLog,
     ) {}
 
     /**
@@ -39,8 +41,12 @@ class SaveCertificate
                     $certificate->file_size = $file->getSize() ?: null;
                 }
 
-                $certificate->save();
-                $this->syncReminders->handle($certificate->reminders(), $certificate->expires_on, $reminderDays);
+                $reminders = [$this->savedReminderDays($certificate), $certificate->expires_on === null ? [] : array_map(strval(...), $reminderDays)];
+
+                $this->auditLog->withListChanges($certificate, ['reminders' => $reminders], function () use ($certificate, $reminderDays) {
+                    $certificate->save();
+                    $this->syncReminders->handle($certificate->reminders(), $certificate->expires_on, $reminderDays);
+                });
             });
         } catch (Throwable $exception) {
             if ($storedFilePath) {
@@ -57,6 +63,16 @@ class SaveCertificate
         }
 
         return $certificate;
+    }
+
+    /**
+     * The days before expiry its reminders are set for now, for the audit log: no reminder without an expiry date.
+     *
+     * @return list<string>
+     */
+    private function savedReminderDays(Certificate $certificate): array
+    {
+        return $certificate->exists ? array_values(array_map(strval(...), $certificate->reminders()->pluck('days_before')->all())) : [];
     }
 
     /**

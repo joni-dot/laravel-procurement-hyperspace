@@ -2,12 +2,17 @@
 
 namespace App\Modules\Srm;
 
+use App\Audit\AuditActor;
+use App\Audit\AuditKinds;
+use App\Audit\AuditLog;
 use App\Companies\CurrentCompany;
 use App\Companies\DemoData;
 use App\Models\Company;
 use App\Models\Setting;
 use App\Models\User;
 use App\Modules\Srm\Actions\AddStartingLists;
+use App\Modules\Srm\Audit\SupplierAuditKind;
+use App\Modules\Srm\Audit\SupplierSettingsAuditKind;
 use App\Modules\Srm\Console\Commands\RenewContracts;
 use App\Modules\Srm\Console\Commands\SendCertificateReminders;
 use App\Modules\Srm\Console\Commands\SendContractReminders;
@@ -42,6 +47,7 @@ class SrmServiceProvider extends ServiceProvider
         $this->addHomeSections();
         $this->addOnboardingSteps();
         $this->registerNotificationKinds();
+        $this->registerAuditKinds();
         $this->registerRoutes();
         $this->limitSupplierImports();
         $this->registerCommands();
@@ -50,9 +56,13 @@ class SrmServiceProvider extends ServiceProvider
     private function startNewCompanies(): void
     {
         Company::created(function (Company $company): void {
+            // The app adds them, whoever created the company, so the log names the system.
             $this->app->make(CurrentCompany::class)->runAs(
                 $company,
-                fn () => $this->app->make(AddStartingLists::class)->handle(),
+                fn () => $this->app->make(AuditLog::class)->actingAs(
+                    AuditActor::system(),
+                    fn () => $this->app->make(AddStartingLists::class)->handle(),
+                ),
             );
         });
     }
@@ -71,6 +81,15 @@ class SrmServiceProvider extends ServiceProvider
         $this->callAfterResolving(NotificationKinds::class, function (NotificationKinds $kinds): void {
             $kinds->register(new CertificateExpiringNotifications);
             $kinds->register(new ContractNeedsActionNotifications);
+        });
+    }
+
+    /** Who may see the history of suppliers and of the module's configuration (README "Audit log"). */
+    private function registerAuditKinds(): void
+    {
+        $this->callAfterResolving(AuditKinds::class, function (AuditKinds $kinds): void {
+            $kinds->register(new SupplierAuditKind);
+            $kinds->register(new SupplierSettingsAuditKind);
         });
     }
 

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Audit\AuditLog;
 use App\Companies\CurrentCompany;
 use App\Enums\Role;
 use App\Models\Membership;
@@ -119,7 +120,8 @@ class UserFactory extends Factory
             return;
         }
 
-        $instances->each(fn (User $user) => Membership::query()->forceCreate([
+        // Setting up a test or a seeded company is nobody's change, so it stays out of the audit log.
+        $instances->each(fn (User $user) => app(AuditLog::class)->withoutRecording(fn () => Membership::query()->forceCreate([
             'company_id' => $companyId,
             'user_id' => $user->id,
             'role' => $this->companyRole,
@@ -130,7 +132,7 @@ class UserFactory extends Factory
                 'invitation_token' => hash('sha256', Str::random(64)),
                 'invitation_sent_at' => now(),
             ]),
-        ]));
+        ])));
     }
 
     /**

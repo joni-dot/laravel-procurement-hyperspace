@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Database\Like;
 use App\Models\User;
@@ -55,8 +58,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'payment_terms', 'currency_code', 'delivery_term', 'delivery_place', 'notes',
 ])]
 #[UseFactory(SupplierFactory::class)]
-class Supplier extends Model
+class Supplier extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<SupplierFactory> */
@@ -83,6 +87,54 @@ class Supplier extends Model
             'risk_override' => RiskLevel::class,
             'risk_overridden_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The supplier's email and phone may be a person's (a sole trader), and notes and the risk reason are free
+     * text, so the log says only that they changed. Its categories are recorded by the code that syncs them.
+     * Calculated columns and the risk override's who and when (the entry itself says that) are not recorded.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.supplier', __('Supplier'))
+            ->text('name', __('Name'))
+            ->text('supplier_number', __('Supplier number'))
+            ->enum('status', __('Status'), SupplierStatus::class)
+            ->member('responsible_user_id', __('Responsible buyer'))
+            ->list('categories', __('Categories'))
+            ->text('country_code', __('Country'))
+            ->text('business_id', __('Business ID'))
+            ->text('vat_number', __('VAT number'))
+            ->private('street_address', __('Street address'))
+            ->private('postal_code', __('Postal code'))
+            ->private('city', __('City'))
+            ->text('website', __('Website'))
+            ->private('email', __('Email'))
+            ->private('phone', __('Phone'))
+            ->text('payment_terms', __('Payment terms'))
+            ->enum('currency_code', __('Currency'), Currency::class)
+            ->enum('delivery_term', __('Delivery term (Incoterm)'), DeliveryTerm::class)
+            ->text('delivery_place', __('Delivery place'))
+            ->private('notes', __('Notes'))
+            ->enum('risk_override', __('Risk level set by hand'), RiskLevel::class)
+            ->private('risk_override_reason', __('Reason for the risk level'))
+            ->dateTime('archived_at', __('Archived'))
+            ->stateColumn('archived_at', 'archived', 'restored')
+            ->ignore(['search_text', 'latest_rating_score', 'risk_overridden_by_user_id', 'risk_overridden_at'])
+            ->label(fn (self $supplier) => $supplier->name)
+            ->context(fn (self $supplier) => ['supplier_id' => $supplier->id]);
+    }
+
+    /**
+     * The names of the supplier's categories now, for its audit entries.
+     *
+     * @return list<string>
+     */
+    public function categoryNames(): array
+    {
+        return $this->exists ? array_values($this->categories()->pluck('categories.name')->all()) : [];
     }
 
     /**

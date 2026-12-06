@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Models\User;
 use App\Modules\Srm\Database\Factories\CommentFactory;
@@ -26,8 +29,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable(['body'])]
 #[UseFactory(CommentFactory::class)]
-class Comment extends Model
+class Comment extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<CommentFactory> */
@@ -41,6 +45,20 @@ class Comment extends Model
         return [
             'edited_at' => 'datetime',
         ];
+    }
+
+    /**
+     * What a comment says is never kept in the log, only that it was written, edited or deleted. The author is
+     * the entry's own actor.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.comment', __('Comment'))
+            ->private('body', __('Comment'))
+            ->ignore(['supplier_id', 'contract_id', 'user_id', 'edited_at'])
+            ->context(fn (self $comment) => ['supplier_id' => $comment->supplier_id, 'contract_id' => $comment->contract_id]);
     }
 
     /**

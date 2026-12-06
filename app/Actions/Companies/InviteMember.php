@@ -2,6 +2,7 @@
 
 namespace App\Actions\Companies;
 
+use App\Audit\AuditLog;
 use App\Enums\Role;
 use App\Models\Company;
 use App\Models\Membership;
@@ -17,7 +18,10 @@ use LogicException;
  */
 class InviteMember
 {
-    public function __construct(private readonly SendInvitation $sendInvitation) {}
+    public function __construct(
+        private readonly SendInvitation $sendInvitation,
+        private readonly AuditLog $auditLog,
+    ) {}
 
     public function handle(Company $company, string $name, string $email, Role $role, ?User $invitedBy = null): Membership
     {
@@ -42,17 +46,30 @@ class InviteMember
                 throw new LogicException('This person is already a member of the company.');
             }
 
-            $membership->fill([
-                'role' => $role,
-                'known_name' => $name,
-                'known_email' => $email,
-                'invited_by_user_id' => $invitedBy?->id,
-            ]);
-            // Inviting again after the invitation was withdrawn makes it a live invitation again.
-            $membership->deactivated_at = null;
-            $membership->save();
+            $oldRole = $membership->exists ? $membership->role : null;
 
-            $this->sendInvitation->handle($membership);
+            // One "invited" entry, whether the invitation is new, sent again or brought back after it was
+            // withdrawn, instead of the entries of each save.
+            $this->auditLog->withoutRecording(function () use ($membership, $role, $name, $email, $invitedBy): void {
+                $membership->fill([
+                    'role' => $role,
+                    'known_name' => $name,
+                    'known_email' => $email,
+                    'invited_by_user_id' => $invitedBy?->id,
+                ]);
+                // Inviting again after the invitation was withdrawn makes it a live invitation again.
+                $membership->deactivated_at = null;
+                $membership->save();
+
+                $this->sendInvitation->handle($membership);
+            });
+
+            $this->auditLog->inCompany($company, fn () => $this->auditLog->record(
+                Membership::auditDefinition(),
+                'invited',
+                $membership->id,
+                $oldRole === $role ? [] : ['role' => [$oldRole, $role]],
+            ));
 
             return $membership;
         });

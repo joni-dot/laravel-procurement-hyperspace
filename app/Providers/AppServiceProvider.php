@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Audit\AuditKinds;
+use App\Audit\AuditLog;
+use App\Audit\CoreAuditKind;
 use App\Companies\DemoData;
 use App\Http\CheckRouteIds;
 use App\Http\TrustedProxies;
@@ -34,6 +37,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(DemoData::class);
         // Modules add the steps about their own data to the getting-started checklist while booting.
         $this->app->singleton(OnboardingSteps::class);
+        // Modules register what the audit log records about their records, and who may see it.
+        $this->app->singleton(AuditKinds::class);
+        // Holds the actor of the current request or job only: renewed for each.
+        $this->app->scoped(AuditLog::class);
     }
 
     /**
@@ -45,6 +52,8 @@ class AppServiceProvider extends ServiceProvider
         TrustedProxies::applyConfiguration();
         Route::substituteImplicitBindingsUsing(new CheckRouteIds);
         $this->addOnboardingChecklist();
+        // The company itself, its members and API clients: in the company's audit log, for admins only.
+        $this->callAfterResolving(AuditKinds::class, fn (AuditKinds $kinds) => $kinds->register(new CoreAuditKind));
     }
 
     /**

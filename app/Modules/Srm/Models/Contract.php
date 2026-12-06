@@ -2,6 +2,9 @@
 
 namespace App\Modules\Srm\Models;
 
+use App\Audit\AuditDefinition;
+use App\Audit\Audited;
+use App\Audit\HasAuditDefinition;
 use App\Companies\BelongsToCompany;
 use App\Models\User;
 use App\Modules\Srm\Database\Factories\ContractFactory;
@@ -44,8 +47,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'value', 'currency_code', 'value_period', 'notes',
 ])]
 #[UseFactory(ContractFactory::class)]
-class Contract extends Model
+class Contract extends Model implements HasAuditDefinition
 {
+    use Audited;
     use BelongsToCompany;
 
     /** @use HasFactory<ContractFactory> */
@@ -66,6 +70,36 @@ class Contract extends Model
             'currency_code' => Currency::class,
             'value_period' => ContractValuePeriod::class,
         ];
+    }
+
+    /**
+     * Every entry about a contract carries its contract_id, so only people who may see contract details see
+     * them. Notes are free text; the last day to act is worked out from the dates. Reminders are recorded by
+     * SaveContract as the days chosen.
+     *
+     * @return AuditDefinition<self>
+     */
+    public static function auditDefinition(): AuditDefinition
+    {
+        return AuditDefinition::forModel(self::class, 'srm.contract', __('Contract'))
+            ->text('title', __('Title'))
+            ->text('contract_number', __('Contract number'))
+            ->reference('contract_type_id', __('Type'), fn (array $ids) => ContractType::query()->whereKey($ids)->pluck('name', 'id')->all())
+            ->enum('status', __('Status'), ContractStatus::class)
+            ->member('owner_user_id', __('Contract owner'))
+            ->date('starts_on', __('Start date'))
+            ->date('ends_on', __('End date'))
+            ->boolean('auto_renews', __('Renews automatically unless cancelled'))
+            ->number('renewal_term_months', __('Renews for (months)'))
+            ->number('notice_period_days', __('Notice period (days)'))
+            ->money('value', __('Value'))
+            ->enum('currency_code', __('Currency'), Currency::class)
+            ->enum('value_period', __('Period'), ContractValuePeriod::class)
+            ->private('notes', __('Notes'))
+            ->list('reminders', __('Reminders (days before)'))
+            ->ignore(['supplier_id', 'action_by'])
+            ->label(fn (self $contract) => $contract->title)
+            ->context(fn (self $contract) => ['supplier_id' => $contract->supplier_id, 'contract_id' => $contract->id]);
     }
 
     /**

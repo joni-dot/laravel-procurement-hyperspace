@@ -2,11 +2,14 @@
 
 namespace App\Actions\ApiClients;
 
+use App\Audit\AuditLog;
 use App\Models\ApiClient;
 use Illuminate\Support\Facades\DB;
 
 class UpdateApiClient
 {
+    public function __construct(private readonly AuditLog $auditLog) {}
+
     /**
      * Existing tokens keep the scopes they were issued with, so they are revoked when a scope is taken away.
      *
@@ -16,12 +19,13 @@ class UpdateApiClient
     {
         DB::transaction(function () use ($client, $name, $scopes, $responsibleUserId) {
             $scopeRemoved = array_diff($client->scopes, $scopes) !== [];
+            $scopeNames = [ApiClient::scopeNames($client->scopes), ApiClient::scopeNames($scopes)];
 
-            $client->update([
+            $this->auditLog->withListChanges($client, ['scopes' => $scopeNames], fn () => $client->update([
                 'name' => $name,
                 'scopes' => $scopes,
                 'responsible_user_id' => $responsibleUserId,
-            ]);
+            ]));
 
             if ($scopeRemoved) {
                 $client->revokeTokens();

@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Audit\AuditActor;
+use App\Audit\AuditLog;
 use App\Companies\CurrentCompany;
 use App\Enums\Role;
 use App\Models\Company;
@@ -32,10 +34,12 @@ class BrowserTestSeeder extends Seeder
         }
 
         // tests/Browser/support/test-data.ts expects this address.
-        $company = Company::factory()->create(['name' => 'Browser Test Company', 'slug' => 'browser-test']);
+        $company = Company::factory()->create(['name' => 'Browser Test Co', 'slug' => 'browser-test']);
         app(CurrentCompany::class)->set($company);
 
         $admin = User::factory()->admin()->create(['name' => 'Browser Admin', 'email' => 'admin@browser-test.example']);
+        // Renamed by the admin, so the audit log has an entry of theirs (auditLog in test-data.ts).
+        app(AuditLog::class)->actingAs(AuditActor::user($admin), fn () => $company->update(['name' => 'Browser Test Company']));
         $buyer = User::factory()->buyer()->create(['name' => 'Browser Buyer', 'email' => 'buyer@browser-test.example']);
         $viewer = User::factory()->create(['name' => 'Browser Viewer', 'email' => 'viewer@browser-test.example']);
         // Runs the browser test projects; a company viewer, like the viewer, as rights come from project roles.

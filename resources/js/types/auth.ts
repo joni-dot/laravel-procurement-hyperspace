@@ -20,6 +20,7 @@ export type Auth = {
         manageRatingCriteria: boolean;
         manageSettings: boolean;
         manageApiClients: boolean;
+        viewAuditLog: boolean;
     };
 };
 

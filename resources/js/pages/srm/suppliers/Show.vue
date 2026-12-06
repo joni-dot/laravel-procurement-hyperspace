@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, router, setLayoutProps } from '@inertiajs/vue3';
-import { Archive, ArchiveRestore, Pencil, TriangleAlert } from '@lucide/vue';
+import {
+    Archive,
+    ArchiveRestore,
+    History,
+    Pencil,
+    TriangleAlert,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ArchiveSupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ArchiveSupplierController';
 import RestoreSupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/RestoreSupplierController';
+import ShowSupplierHistoryController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ShowSupplierHistoryController';
 import DocumentController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/DocumentController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
 import RatingList from '@/components/srm/ratings/RatingList.vue';
@@ -184,6 +191,18 @@ function restore(): void {
                 </Button>
                 <Button v-if="can.restore" variant="outline" @click="restore">
                     <ArchiveRestore /> {{ $t('Restore') }}
+                </Button>
+                <Button variant="outline" as-child>
+                    <Link
+                        :href="
+                            ShowSupplierHistoryController({
+                                supplier: supplier.id,
+                            })
+                        "
+                        data-test="supplier-history-link"
+                    >
+                        <History /> {{ $t('History') }}
+                    </Link>
                 </Button>
             </div>
         </div>

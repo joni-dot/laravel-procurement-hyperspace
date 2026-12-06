@@ -2,12 +2,15 @@
 
 namespace App\Modules\Ppr;
 
+use App\Audit\AuditKinds;
 use App\Companies\DemoData;
 use App\Events\MembershipDeactivated;
 use App\Events\MembershipReactivated;
 use App\Models\Company;
 use App\Models\User;
 use App\Modules\Ppr\Access\ProjectRoles;
+use App\Modules\Ppr\Audit\ProjectAuditKind;
+use App\Modules\Ppr\Audit\RiskWarningSettingsAuditKind;
 use App\Modules\Ppr\Console\Commands\CheckPackageRisks;
 use App\Modules\Ppr\Dashboard\HomeSections;
 use App\Modules\Ppr\Demo\DemoProject;
@@ -58,6 +61,7 @@ class PprServiceProvider extends ServiceProvider
         $this->addOnboardingSteps();
         $this->checkRisksWhenMembershipsChange();
         $this->plugInNotifications();
+        $this->plugInAuditLog();
         $this->registerRoutes();
         $this->registerCommands();
     }
@@ -125,6 +129,15 @@ class PprServiceProvider extends ServiceProvider
                 'notificationDays' => $user->notification_days,
                 'maxNotificationDays' => NotificationDaysUpdateRequest::MAX_DAYS,
             ]);
+    }
+
+    /** What the audit log records about projects and the risk warnings, and who may see it. */
+    private function plugInAuditLog(): void
+    {
+        $this->callAfterResolving(AuditKinds::class, function (AuditKinds $kinds): void {
+            $kinds->register(new ProjectAuditKind);
+            $kinds->register(new RiskWarningSettingsAuditKind);
+        });
     }
 
     private function registerRoutes(): void
