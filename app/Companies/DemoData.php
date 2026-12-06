@@ -2,6 +2,7 @@
 
 namespace App\Companies;
 
+use App\Audit\AuditLog;
 use App\Models\Company;
 use App\Models\User;
 use Closure;
@@ -60,11 +61,12 @@ final class DemoData
      */
     public function fill(Company $company, User $admin): void
     {
-        // CurrentCompany is renewed for every request and job, so it is looked up now rather than kept.
-        app(CurrentCompany::class)->runAs($company, function (Company $company) use ($admin): void {
+        // CurrentCompany is renewed for every request and job, so it is looked up now rather than kept. The
+        // made-up records are not anyone's changes, so they stay out of the audit log.
+        app(CurrentCompany::class)->runAs($company, fn (Company $company) => app(AuditLog::class)->withoutRecording(function () use ($company, $admin): void {
             foreach ($this->keys() as $key) {
                 ($this->fillers[$key]['fill'])($company, $admin);
             }
-        });
+        }));
     }
 }

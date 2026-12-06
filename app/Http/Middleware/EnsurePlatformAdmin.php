@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Audit\AuditActor;
+use App\Audit\AuditLog;
 use App\Auth\StrongSignIn;
 use App\Companies\CurrentCompany;
 use App\Models\User;
@@ -20,7 +22,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsurePlatformAdmin
 {
-    public function __construct(private readonly CurrentCompany $currentCompany) {}
+    public function __construct(
+        private readonly CurrentCompany $currentCompany,
+        private readonly AuditLog $auditLog,
+    ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -55,6 +60,8 @@ class EnsurePlatformAdmin
             $this->currentCompany->clear();
         }
 
-        return $next($request);
+        // What the platform changes in a company reads as "Platform" in the company's audit log, never as the
+        // platform admin by name.
+        return $this->auditLog->actingAs(AuditActor::platform($user), fn () => $next($request));
     }
 }
