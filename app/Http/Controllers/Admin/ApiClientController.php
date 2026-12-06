@@ -49,6 +49,7 @@ class ApiClientController extends Controller
                 'value' => $scope->value,
                 'label' => $scope->label(),
                 'description' => $scope->description(),
+                'restricted' => $scope->restricted,
                 'records' => $scope->records === null ? null : [
                     'key' => $scope->records->key(),
                     'label' => $scope->records->label(),

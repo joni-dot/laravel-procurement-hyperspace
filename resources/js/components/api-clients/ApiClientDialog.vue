@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TriangleAlert } from '@lucide/vue';
 import { Form } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import ApiClientController from '@/actions/App/Http/Controllers/Admin/ApiClientController';
@@ -143,6 +144,20 @@ function recordsError(
                         </Label>
                         <p class="pl-6 text-sm text-muted-foreground">
                             {{ scope.description }}
+                        </p>
+                        <p
+                            v-if="scope.restricted"
+                            class="flex items-start gap-1.5 pl-6 text-sm text-amber-700 dark:text-amber-400"
+                        >
+                            <TriangleAlert
+                                class="mt-0.5 size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                            {{
+                                $t(
+                                    'Restricted data: in the app, only buyers and admins see it.',
+                                )
+                            }}
                         </p>
                         <ApiScopeRecordsPicker
                             v-if="scope.records && ticked[scope.value]"

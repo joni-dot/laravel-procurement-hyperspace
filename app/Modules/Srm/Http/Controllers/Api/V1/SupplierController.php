@@ -21,7 +21,7 @@ class SupplierController extends Controller
             ->with('categories:id,name')
             ->unless($request->boolean('include_archived'), fn ($query) => $query->whereNull('archived_at'))
             ->when($request->validated('status'), fn ($query, $status) => $query->where('status', $status))
-            ->when($request->date('updated_since'), fn ($query, $since) => $query->where('updated_at', '>=', $since))
+            ->when($request->updatedSince(), fn ($query, $since) => $query->where('updated_at', '>=', $since))
             ->orderBy('id')
             ->cursorPaginate($request->perPage());
 

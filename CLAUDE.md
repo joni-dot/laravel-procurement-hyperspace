@@ -87,6 +87,8 @@ Every change meets [docs/standards.md](docs/standards.md), the security and code
     - Required certificates: `app/Modules/Srm/Compliance/RequiredCertificates.php` and `Supplier::missingRequiredCertificates()`
     - Contract health: `Contract::health()` and `Contract::needingActionSoon()`
     - Chosen supplier at risk: the SQL check in `SourcingServiceProvider::addSupplierRiskToPackages()` and `PackageSuppliers::makesPackageAtRisk()` (the package page's warning)
+    - Certificate status: `CertificateStatus::forExpiryDate()` / `Certificate::status()` and `Certificate::withStatus()` (`CertificateStatusFilterTest`)
+    - Missing required certificates of one type: `RequiredCertificates::missingTypeIdsFor()` and `Supplier::missingRequiredCertificates($typeId)` (`RequiredCertificatesTest`)
     - Risk reason wording: `app/Modules/Ppr/Notifications/RiskReasonWords.php` (notifications and emails) and `resources/js/lib/ppr/packageRisk.ts` (pages); same `lang/en.json` texts
 - **Dashboard tile counts must equal the supplier list each tile links to,** on the supplier dashboard and on Home. Archived suppliers never count. They are defined only in `app/Modules/Srm/Dashboard/SupplierAttention.php`; the project dashboard and Home share `app/Modules/Ppr/Dashboard/MyProjects.php`.
 - **Overall rating scores are calculated in one place only:** `app/Modules/Srm/Actions/Ratings/RecalculateOverallScores.php`.
@@ -127,6 +129,7 @@ Every change meets [docs/standards.md](docs/standards.md), the security and code
     - A new PostgreSQL major version is a planned step (Dependabot skips them): change it everywhere at once (`docker/postgres/Dockerfile`, `compose.production.yaml`'s `DB_IMAGE` default, `compose.yaml`, `tests.yml`, the image smoke test, the docs), and set `UPGRADE_FROM_COMMIT` in `backups.yml` to the last commit on the old version, so its upgrade job proves `docker/postgres/upgrade.sh` still moves real installations. Never hard-code a version's data folder: use `PGDATA`.
 - **The API (README "API for other systems").**
     - Scopes are registered by their module in `App\Api\ApiScopes`; Core never names a module's data. Every API route checks its scope with `RequireApiScope::for()`.
+    - Contracts in the API never read value, currency, value period, notes or owner: `ContractResource::selectWhatItShows()`, and `{contract}` is looked up by the controller, not by route model binding (`ContractApiTest`). A scope with restricted data is marked `restricted` so the API clients page warns about it.
     - An API client reads projects only through `Project::readableByApiClient()` (the projects an admin picked, `api_client_projects`); its controllers look `{project}`/`{package}` up themselves, never by route model binding.
     - `resources/api/openapi.yaml` describes every route, filter and field: change it with the API, or `ApiDescriptionTest` fails. Response objects there keep `additionalProperties: false`, so a new field (such as a person or notes) is a deliberate decision.
 - **Seeders must refuse to run in production.** `SeedersRefuseProductionTest` covers this, so add any new seeder to it.

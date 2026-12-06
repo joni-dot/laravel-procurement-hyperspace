@@ -50,6 +50,35 @@ class RequiredCertificatesTest extends TestCase
         );
     }
 
+    public function test_the_list_filter_for_one_type_agrees_with_the_missing_type_ids()
+    {
+        $insurance = CertificateType::factory()->required()->create(['name' => 'Insurance']);
+        $optional = CertificateType::query()->where('is_required', false)->firstOrFail();
+        $missingInsurance = Supplier::factory()->active()->create();
+        Certificate::factory()->for($missingInsurance)->for($this->codeOfConduct, 'type')->create();
+        $missingBoth = Supplier::factory()->active()->create();
+        Certificate::factory()->for($missingBoth)->for($insurance, 'type')->expired()->create();
+        $compliant = Supplier::factory()->active()->create();
+        Certificate::factory()->for($compliant)->for($this->codeOfConduct, 'type')->create();
+        Certificate::factory()->for($compliant)->for($insurance, 'type')->create(['expires_on' => null]);
+        Supplier::factory()->create(['status' => SupplierStatus::Inactive]);
+
+        $missingIds = app(RequiredCertificates::class)->missingTypeIdsFor(Supplier::query()->orderBy('id')->get());
+
+        $this->assertSame([
+            $missingInsurance->id => [$insurance->id],
+            $missingBoth->id => [$this->codeOfConduct->id, $insurance->id],
+        ], $missingIds);
+
+        foreach ([$this->codeOfConduct, $insurance, $optional] as $type) {
+            $this->assertSame(
+                array_keys(array_filter($missingIds, fn (array $typeIds) => in_array($type->id, $typeIds, true))),
+                Supplier::query()->missingRequiredCertificates($type->id)->orderBy('id')->pluck('id')->all(),
+                "The list filter and the missing types must agree for {$type->name}.",
+            );
+        }
+    }
+
     public function test_nothing_is_flagged_when_no_type_is_required()
     {
         $this->codeOfConduct->update(['is_required' => false]);

@@ -10,7 +10,7 @@ use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
-use App\Modules\Srm\Api\SupplierApiScope;
+use App\Modules\Srm\Api\SrmApiScopes;
 use Illuminate\Pagination\Cursor;
 use Tests\Concerns\IssuesApiTokens;
 use Tests\Concerns\RefreshDatabase;
@@ -108,7 +108,7 @@ class ProjectApiTest extends TestCase
 
     public function test_a_client_without_read_projects_is_forbidden_even_for_a_picked_project()
     {
-        $supplierClient = $this->createApiClient([SupplierApiScope::READ]);
+        $supplierClient = $this->createApiClient([SrmApiScopes::SUPPLIERS_READ]);
         app(ProjectApiAccess::class)->replace($supplierClient, [$this->project->id]);
         $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($supplierClient)];
 

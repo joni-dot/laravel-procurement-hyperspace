@@ -100,6 +100,26 @@ class Certificate extends Model implements HasAuditDefinition
         return CertificateStatus::forExpiryDate($this->expires_on);
     }
 
+    /**
+     * The certificates whose status() is this one, for a list filter. Must agree with CertificateStatus::forExpiryDate().
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withStatus(Builder $query, CertificateStatus $status): void
+    {
+        $today = today();
+        $soon = today()->addDays(CertificateStatus::EXPIRING_SOON_DAYS);
+
+        match ($status) {
+            CertificateStatus::Expired => $query->where('certificates.expires_on', '<', $today),
+            CertificateStatus::ExpiringSoon => $query->where('certificates.expires_on', '>=', $today)->where('certificates.expires_on', '<', $soon),
+            CertificateStatus::Valid => $query->where(fn (Builder $query) => $query
+                ->whereNull('certificates.expires_on')
+                ->orWhere('certificates.expires_on', '>=', $soon)),
+        };
+    }
+
     public function hasFile(): bool
     {
         return $this->file_path !== null;

@@ -15,11 +15,17 @@ use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
 use App\Modules\Ppr\Risk\RiskLevel as PackageRiskLevel;
 use App\Modules\Ppr\Risk\RiskReason;
+use App\Modules\Srm\Enums\CertificateStatus;
+use App\Modules\Srm\Enums\ContractHealth;
+use App\Modules\Srm\Enums\ContractStatus;
 use App\Modules\Srm\Enums\Currency;
 use App\Modules\Srm\Enums\DeliveryTerm;
 use App\Modules\Srm\Enums\RiskLevel as SupplierRiskLevel;
 use App\Modules\Srm\Enums\SupplierStatus;
 use App\Modules\Srm\Models\Category;
+use App\Modules\Srm\Models\Certificate;
+use App\Modules\Srm\Models\CertificateType;
+use App\Modules\Srm\Models\Contract;
 use App\Modules\Srm\Models\Supplier;
 use BackedEnum;
 use cebe\openapi\Reader;
@@ -69,6 +75,9 @@ class ApiDescriptionTest extends TestCase
         'PurchaseType' => PurchaseType::class,
         'PackageRiskLevel' => PackageRiskLevel::class,
         'RiskReason' => RiskReason::class,
+        'ContractStatus' => ContractStatus::class,
+        'ContractHealth' => ContractHealth::class,
+        'CertificateStatus' => CertificateStatus::class,
     ];
 
     private static ?ValidatorInterface $validator = null;
@@ -317,6 +326,115 @@ class ApiDescriptionTest extends TestCase
         ], ['suppliers:read']);
     }
 
+    public function test_contract_answers_are_described()
+    {
+        $headers = $this->headersFor(['contracts:read']);
+        $full = Contract::factory()->autoRenewing(12, 90)->create(['contract_number' => 'C-2026-001', 'notes' => 'Internal']);
+        $empty = Contract::factory()->for(Supplier::factory()->archived()->state(['supplier_number' => null]))->create([
+            'contract_number' => null, 'status' => ContractStatus::Draft, 'starts_on' => null, 'ends_on' => null,
+            'value' => null, 'currency_code' => null, 'value_period' => null,
+        ]);
+        Contract::factory()->endsInDays(-5)->create();
+        $contracts = '/api/v1/contracts';
+        $contract = '/api/v1/contracts/{contract}';
+
+        $firstPage = $this->getJson(route('api.v1.contracts.index', ['per_page' => 2, 'include_archived' => 'true']), $headers)->assertOk();
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->assertDescribed($firstPage, $contracts);
+        $this->assertDescribed(
+            $this->getJson(route('api.v1.contracts.index', ['per_page' => 2, 'include_archived' => 'true', 'cursor' => $firstPage->json('next_cursor')]), $headers)
+                ->assertOk()->assertJsonPath('next_cursor', null),
+            $contracts,
+        );
+        foreach ([
+            ['status' => 'draft', 'include_archived' => '1'],
+            ['supplier_id' => $full->supplier_id, 'contract_type_id' => $full->contract_type_id, 'updated_since' => now()->subDay()->toIso8601String()],
+            ['action_by_before' => now()->toDateString()],
+            ['status' => 'terminated'],
+        ] as $filters) {
+            $this->assertDescribed($this->getJson(route('api.v1.contracts.index', $filters), $headers)->assertOk(), $contracts);
+        }
+        $this->assertDescribed($this->getJson(route('api.v1.contracts.show', $full->id), $headers)->assertOk()->assertJsonPath('data.health', 'active'), $contract);
+        $this->assertDescribed($this->getJson(route('api.v1.contracts.show', $empty->id), $headers)->assertOk()->assertJsonPath('data.action_by', null), $contract);
+        $this->assertDescribed($this->getJson(route('api.v1.contract-types.index'), $headers)->assertOk(), '/api/v1/contract-types');
+
+        $this->assertDescribed($this->getJson(route('api.v1.contracts.index', ['status' => 'expired', 'action_by_before' => 'soon', 'per_page' => 0]), $headers)->assertUnprocessable(), $contracts);
+        $this->assertDescribed($this->getJson(route('api.v1.contracts.show', 999999), $headers)->assertNotFound(), $contract);
+        $this->assertDescribed($this->getJson('/api/v1/contracts/not-a-number', $headers)->assertNotFound(), $contract);
+
+        $this->assertRefusalsDescribed([
+            $contracts => route('api.v1.contracts.index'),
+            $contract => route('api.v1.contracts.show', $full->id),
+            '/api/v1/contract-types' => route('api.v1.contract-types.index'),
+        ], ['suppliers:read', 'certificates:read']);
+    }
+
+    public function test_certificate_answers_are_described()
+    {
+        $headers = $this->headersFor(['certificates:read']);
+        $type = CertificateType::factory()->required()->create(['name' => 'ISO 9001']);
+        $full = Certificate::factory()->for(Supplier::factory()->active())->for($type, 'type')->create(['reference' => 'CERT-2026-0042']);
+        $full->forceFill(['file_path' => 'companies/1/certificates/stored.pdf', 'file_name' => 'iso9001.pdf', 'file_mime_type' => 'application/pdf', 'file_size' => 183204])->save();
+        $empty = Certificate::factory()->for(Supplier::factory()->archived()->state(['supplier_number' => null]))->create([
+            'reference' => null, 'issued_on' => null, 'expires_on' => null,
+        ]);
+        Certificate::factory()->expired()->create();
+        Supplier::factory()->active()->count(3)->create();
+        $certificates = '/api/v1/certificates';
+        $certificate = '/api/v1/certificates/{certificate}';
+        $missing = '/api/v1/missing-certificates';
+
+        $firstPage = $this->getJson(route('api.v1.certificates.index', ['per_page' => 2, 'include_archived' => 'true']), $headers)->assertOk();
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->assertDescribed($firstPage, $certificates);
+        $this->assertDescribed(
+            $this->getJson(route('api.v1.certificates.index', ['per_page' => 2, 'include_archived' => 'true', 'cursor' => $firstPage->json('next_cursor')]), $headers)
+                ->assertOk()->assertJsonPath('next_cursor', null),
+            $certificates,
+        );
+        foreach ([
+            ['status' => 'expired'],
+            ['supplier_id' => $full->supplier_id, 'certificate_type_id' => $type->id, 'updated_since' => now()->subDay()->toIso8601String()],
+            ['expires_before' => today()->addYears(2)->toDateString(), 'status' => 'valid'],
+            ['status' => 'expiring_soon'],
+        ] as $filters) {
+            $this->assertDescribed($this->getJson(route('api.v1.certificates.index', $filters), $headers)->assertOk(), $certificates);
+        }
+        $this->assertDescribed($this->getJson(route('api.v1.certificates.show', $full), $headers)->assertOk()->assertJsonPath('data.file.size', 183204), $certificate);
+        $this->assertDescribed($this->getJson(route('api.v1.certificates.show', $empty), $headers)->assertOk()->assertJsonPath('data.file', null), $certificate);
+        $this->assertDescribed($this->getJson(route('api.v1.certificate-types.index'), $headers)->assertOk(), '/api/v1/certificate-types');
+
+        $missingPage = $this->getJson(route('api.v1.missing-certificates.index', ['per_page' => 2]), $headers)->assertOk();
+        $this->assertNotNull($missingPage->json('next_cursor'));
+        $this->assertDescribed($missingPage, $missing);
+        $this->assertDescribed($this->getJson(route('api.v1.missing-certificates.index', ['certificate_type_id' => $type->id, 'cursor' => $missingPage->json('next_cursor')]), $headers)->assertOk(), $missing);
+        $type->update(['is_required' => false]);
+        $this->assertDescribed($this->getJson(route('api.v1.missing-certificates.index'), $headers)->assertOk()->assertJsonCount(0, 'data'), $missing);
+
+        $this->assertDescribed($this->getJson(route('api.v1.certificates.index', ['status' => 'nope', 'expires_before' => 'soon', 'per_page' => 0]), $headers)->assertUnprocessable(), $certificates);
+        $this->assertDescribed($this->getJson(route('api.v1.missing-certificates.index', ['certificate_type_id' => 'abc']), $headers)->assertUnprocessable(), $missing);
+        $this->assertDescribed($this->getJson(route('api.v1.certificates.show', 999999), $headers)->assertNotFound(), $certificate);
+        $this->assertDescribed($this->getJson('/api/v1/certificates/not-a-number', $headers)->assertNotFound(), $certificate);
+
+        $this->assertRefusalsDescribed([
+            $certificates => route('api.v1.certificates.index'),
+            $certificate => route('api.v1.certificates.show', $full),
+            '/api/v1/certificate-types' => route('api.v1.certificate-types.index'),
+            $missing => route('api.v1.missing-certificates.index'),
+        ], ['suppliers:read', 'contracts:read']);
+    }
+
+    public function test_category_answers_are_described()
+    {
+        $headers = $this->headersFor(['suppliers:read']);
+        $this->assertDescribed($this->getJson(route('api.v1.categories.index'), $headers)->assertOk()->assertJsonCount(0, 'data'), '/api/v1/categories');
+
+        Category::factory()->count(2)->create();
+        $this->assertDescribed($this->getJson(route('api.v1.categories.index'), $headers)->assertOk()->assertJsonCount(2, 'data'), '/api/v1/categories');
+
+        $this->assertRefusalsDescribed(['/api/v1/categories' => route('api.v1.categories.index')], ['contracts:read']);
+    }
+
     /**
      * A sub-package with dates, quantity and a hand flag, its parent, one with nothing filled in, and a cancelled one.
      *
@@ -420,7 +538,8 @@ class ApiDescriptionTest extends TestCase
      */
     private function formRequestOf(Route $route): ?FormRequest
     {
-        [$controller, $method] = explode('@', $route->getActionName());
+        // A single-action controller's action name is its class alone.
+        [$controller, $method] = explode('@', $route->getActionName().'@__invoke');
 
         foreach ((new ReflectionMethod($controller, $method))->getParameters() as $parameter) {
             $type = $parameter->getType();

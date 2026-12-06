@@ -229,17 +229,18 @@ class Supplier extends Model implements HasAuditDefinition
     }
 
     /**
-     * Active suppliers that lack a currently valid certificate of at least one required type.
+     * Active suppliers that lack a currently valid certificate of at least one required type, or of the one given.
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
-    protected function missingRequiredCertificates(Builder $query): void
+    protected function missingRequiredCertificates(Builder $query, ?int $certificateTypeId = null): void
     {
         $query
             ->where('status', SupplierStatus::Active)
             ->whereExists(CertificateType::query()
                 ->where('is_required', true)
+                ->when($certificateTypeId, fn (Builder $types, int $id) => $types->whereKey($id))
                 ->whereNotExists(Certificate::query()
                     ->currentlyValid()
                     ->whereColumn('certificates.supplier_id', 'suppliers.id')

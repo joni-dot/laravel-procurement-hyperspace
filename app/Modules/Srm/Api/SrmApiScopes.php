@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Modules\Srm\Api;
+
+use App\Api\ApiScope;
+
+/**
+ * The supplier module's API scopes. None of them gives contacts, notes, the responsible buyer, files, comments,
+ * contract values or spend.
+ */
+final class SrmApiScopes
+{
+    public const string SUPPLIERS_READ = 'suppliers:read';
+
+    public const string CERTIFICATES_READ = 'certificates:read';
+
+    public const string CONTRACTS_READ = 'contracts:read';
+
+    /**
+     * @return list<ApiScope> in the order the API clients page shows them
+     */
+    public static function all(): array
+    {
+        return [
+            new ApiScope(
+                self::SUPPLIERS_READ,
+                fn () => __('Read suppliers'),
+                fn () => __('Supplier details, categories, latest rating and risk level. Not contacts, notes, contracts or spend.'),
+            ),
+            new ApiScope(
+                self::CERTIFICATES_READ,
+                fn () => __('Read certificates'),
+                fn () => __('Every supplier\'s certificates with their dates and status, and the required certificates each supplier is missing. Not the files.'),
+            ),
+            new ApiScope(
+                self::CONTRACTS_READ,
+                fn () => __('Read contracts'),
+                fn () => __('Contract titles, numbers, types, status, dates, renewal and notice terms. Not values, notes, owners, files or comments.'),
+                // Only buyers and admins see contract details in the app.
+                restricted: true,
+            ),
+        ];
+    }
+}
