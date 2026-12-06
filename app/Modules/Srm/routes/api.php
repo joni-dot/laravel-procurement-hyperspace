@@ -31,6 +31,16 @@ Route::name('api.')->group(function () {
                 ->middleware(RequireApiScope::for(SrmApiScopes::SUPPLIERS_READ))
                 ->name('suppliers.show');
 
+            // Writing needs reading too: the answer is the supplier as GET shows it.
+            Route::post('suppliers', [SupplierController::class, 'store'])
+                ->middleware([RequireApiScope::for(SrmApiScopes::SUPPLIERS_READ), RequireApiScope::for(SrmApiScopes::SUPPLIERS_WRITE)])
+                ->name('suppliers.store');
+
+            Route::patch('suppliers/{supplier}', [SupplierController::class, 'update'])
+                ->whereNumber('supplier')
+                ->middleware([RequireApiScope::for(SrmApiScopes::SUPPLIERS_READ), RequireApiScope::for(SrmApiScopes::SUPPLIERS_WRITE)])
+                ->name('suppliers.update');
+
             Route::get('categories', ListCategoriesController::class)
                 ->middleware(RequireApiScope::for(SrmApiScopes::SUPPLIERS_READ))
                 ->name('categories.index');

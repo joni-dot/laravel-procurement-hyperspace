@@ -195,14 +195,17 @@ class RouteProtectionTest extends TestCase
         $apiRoutes = $this->routes()->filter(fn (Route $route) => str_starts_with($route->uri(), 'api/v1/') && $route->parameterNames() !== []);
 
         foreach ($apiRoutes as $route) {
-            $this->getJson($this->url($route, $records), $headers)->assertOk();
+            foreach ($this->methods($route) as $method) {
+                // An empty change is a valid one, so a write route answers like a read.
+                $this->json($method, $this->url($route, $records), [], $headers)->assertOk();
 
-            foreach ($route->parameterNames() as $parameter) {
-                foreach (self::IMPOSSIBLE_IDS as $id) {
-                    $response = $this->getJson($this->url($route, [...$records, $parameter => $id]), $headers);
+                foreach ($route->parameterNames() as $parameter) {
+                    foreach (self::IMPOSSIBLE_IDS as $id) {
+                        $response = $this->json($method, $this->url($route, [...$records, $parameter => $id]), [], $headers);
 
-                    $response->assertNotFound();
-                    $this->assertNoCodeDetails($response, 'GET', $route);
+                        $response->assertNotFound();
+                        $this->assertNoCodeDetails($response, $method, $route);
+                    }
                 }
             }
         }

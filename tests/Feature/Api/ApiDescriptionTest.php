@@ -51,6 +51,7 @@ use Osteel\OpenApi\Testing\ValidatorBuilder;
 use Osteel\OpenApi\Testing\ValidatorInterface;
 use ReflectionMethod;
 use ReflectionNamedType;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Yaml\Yaml;
 use Tests\Concerns\IssuesApiTokens;
@@ -59,7 +60,8 @@ use Tests\TestCase;
 
 /**
  * The published description of the API (resources/api/openapi.yaml) must stay true: every route is in it,
- * and real answers of every endpoint, successes and errors, match it field for field.
+ * real answers of every endpoint, successes and errors, match it field for field, and so do real requests
+ * of the endpoints that take a body.
  */
 class ApiDescriptionTest extends TestCase
 {
@@ -133,9 +135,12 @@ class ApiDescriptionTest extends TestCase
                     : null,
                 $route->gatherMiddleware(),
             )));
-            $operation = $this->description()['paths']['/'.$route->uri()]['get'];
 
-            $this->assertSame([['oauth2' => $required]], $operation['security'], "GET /{$route->uri()}");
+            foreach ($this->methodsOf($route) as $method) {
+                $operation = $this->description()['paths']['/'.$route->uri()][$method];
+
+                $this->assertSame([['oauth2' => $required]], $operation['security'], strtoupper($method)." /{$route->uri()}");
+            }
         }
     }
 
@@ -146,16 +151,59 @@ class ApiDescriptionTest extends TestCase
                 continue;
             }
 
-            $operation = $this->description()['paths']['/'.$route->uri()]['get'];
-            $described = collect($operation['parameters'] ?? [])
-                ->map($this->resolved(...))
-                ->where('in', 'query')
-                ->pluck('name')
-                ->all();
-            $request = $this->formRequestOf($route);
+            foreach ($this->methodsOf($route) as $method) {
+                $operation = $this->description()['paths']['/'.$route->uri()][$method];
+                $described = collect([...$this->description()['paths']['/'.$route->uri()]['parameters'] ?? [], ...$operation['parameters'] ?? []])
+                    ->map($this->resolved(...))
+                    ->where('in', 'query')
+                    ->pluck('name')
+                    ->all();
+                $request = $method === 'get' ? $this->formRequestOf($route) : null;
 
-            $this->assertEqualsCanonicalizing($request === null ? [] : array_keys($request->rules()), $described, "GET /{$route->uri()}");
+                $this->assertEqualsCanonicalizing($request === null ? [] : array_keys($request->rules()), $described, strtoupper($method)." /{$route->uri()}");
+            }
         }
+    }
+
+    /**
+     * A body's fields are the ones its form request checks, with the same required fields and the same limits.
+     */
+    public function test_the_described_body_fields_are_the_ones_each_write_accepts()
+    {
+        $writes = 0;
+
+        foreach (Router::getRoutes()->getRoutes() as $route) {
+            foreach (array_diff($this->methodsOf($route), ['get']) as $method) {
+                if (! str_starts_with($route->uri(), 'api/v1/')) {
+                    continue;
+                }
+
+                $where = strtoupper($method)." /{$route->uri()}";
+                $body = $this->bodySchemaOf($this->description()['paths']['/'.$route->uri()][$method]);
+                $rules = Arr::where($this->formRequestOf($route)?->rules() ?? [], fn ($rule, string $field) => ! str_contains($field, '.'));
+
+                $this->assertFalse($body['additionalProperties'], $where);
+                $this->assertEqualsCanonicalizing(array_keys($rules), array_keys($body['properties']), $where);
+                $this->assertEqualsCanonicalizing(
+                    $method === 'post' ? array_keys(array_filter($rules, fn (array $fieldRules) => in_array('required', $fieldRules, true))) : [],
+                    $body['required'],
+                    $where,
+                );
+                foreach ($rules as $field => $fieldRules) {
+                    $max = collect($fieldRules)->first(fn ($rule) => is_string($rule) && str_starts_with($rule, 'max:'));
+                    $property = $body['properties'][$field];
+
+                    $this->assertSame(
+                        $max === null ? null : (int) substr($max, 4),
+                        $property['maxLength'] ?? $property['maxItems'] ?? null,
+                        "{$where}: the limit of {$field}",
+                    );
+                }
+                $writes++;
+            }
+        }
+
+        $this->assertGreaterThan(0, $writes);
     }
 
     public function test_the_described_values_of_each_enum_are_the_apps()
@@ -218,6 +266,29 @@ class ApiDescriptionTest extends TestCase
 
             try {
                 $this->validator()->validate($drifted, '/api/v1/suppliers/{supplier}', 'get');
+                $this->fail("The description let {$drift} through.");
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /**
+     * A request the server refuses must not match the description either, so a system that follows it is never refused
+     * for the shape of its body.
+     */
+    public function test_requests_that_drift_from_the_description_are_caught()
+    {
+        foreach ([
+            'a field the API never sets' => ['name' => 'Example Ltd', 'country_code' => 'FI', 'status' => 'blocked'],
+            'a missing required field' => ['name' => 'Example Ltd'],
+            'null where none may be' => ['name' => null, 'country_code' => 'FI'],
+            'a wrong type' => ['name' => 'Example Ltd', 'country_code' => 'FI', 'category_ids' => ['4']],
+            'too long' => ['name' => str_repeat('a', 256), 'country_code' => 'FI'],
+            'an unknown value' => ['name' => 'Example Ltd', 'country_code' => 'FI', 'currency_code' => 'XYZ'],
+        ] as $drift => $body) {
+            try {
+                $this->validator()->validate($this->describedRequest('POST', '/api/v1/suppliers', $body), '/api/v1/suppliers', 'post');
                 $this->fail("The description let {$drift} through.");
             } catch (ValidationException) {
                 $this->addToAssertionCount(1);
@@ -288,6 +359,44 @@ class ApiDescriptionTest extends TestCase
         $this->assertDescribed($this->getJson('/api/v1/suppliers/not-a-number', $headers)->assertNotFound(), '/api/v1/suppliers/{supplier}');
 
         $this->assertRefusalsDescribed(['/api/v1/suppliers' => route('api.v1.suppliers.index'), '/api/v1/suppliers/{supplier}' => route('api.v1.suppliers.show', $full)], ['projects:read']);
+    }
+
+    public function test_supplier_write_answers_are_described()
+    {
+        $headers = $this->headersFor(['suppliers:read', 'suppliers:write']);
+        $categories = Category::factory()->count(2)->create()->modelKeys();
+        $taken = Supplier::factory()->create(['supplier_number' => 'S-1']);
+        $archived = Supplier::factory()->archived()->create();
+        $suppliers = '/api/v1/suppliers';
+        $supplier = '/api/v1/suppliers/{supplier}';
+
+        $full = $this->sendDescribed('POST', $suppliers, route('api.v1.suppliers.store'), [
+            'name' => 'Example Fasteners Ltd', 'supplier_number' => 'S-1001', 'country_code' => 'fi', 'business_id' => '1234567-1',
+            'vat_number' => 'FI12345671', 'street_address' => 'Example Street 1', 'postal_code' => '00100', 'city' => 'Helsinki',
+            'website' => 'fasteners.example.com', 'email' => 'sales@fasteners.example.com', 'phone' => '+358 40 000 0000',
+            'payment_terms' => '30 days net', 'currency_code' => 'EUR', 'delivery_term' => 'DAP', 'delivery_place' => 'Helsinki',
+            'category_ids' => $categories,
+        ], $headers)->assertCreated();
+        $this->assertDescribed($full, $suppliers, 'post');
+        $bare = $this->sendDescribed('POST', $suppliers, route('api.v1.suppliers.store'), ['name' => 'Bare Ltd', 'country_code' => 'SE'], $headers)->assertCreated();
+        $this->assertDescribed($bare, $suppliers, 'post');
+
+        $url = route('api.v1.suppliers.update', $full->json('data.id'));
+        $this->assertDescribed($this->sendDescribed('PATCH', $supplier, $url, ['payment_terms' => '45 days net', 'email' => null, 'category_ids' => []], $headers)->assertOk(), $supplier, 'patch');
+        $this->assertDescribed($this->sendDescribed('PATCH', $supplier, $url, [], $headers)->assertOk(), $supplier, 'patch');
+
+        $this->assertDescribed($this->postJson(route('api.v1.suppliers.store'), ['name' => 'Again', 'country_code' => 'FI', 'supplier_number' => 'S-1', 'status' => 'blocked'], $headers)->assertUnprocessable(), $suppliers, 'post');
+        $this->assertDescribed($this->patchJson($url, ['supplier_number' => $taken->supplier_number, 'notes' => 'Internal'], $headers)->assertUnprocessable(), $supplier, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.suppliers.update', 999999), ['city' => 'Turku'], $headers)->assertNotFound(), $supplier, 'patch');
+        $this->assertDescribed($this->patchJson('/api/v1/suppliers/not-a-number', ['city' => 'Turku'], $headers)->assertNotFound(), $supplier, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.suppliers.update', $archived), ['city' => 'Turku'], $headers)->assertConflict(), $supplier, 'patch');
+
+        // Reading alone is not enough to write.
+        $this->assertRefusalsDescribed(
+            [$suppliers => route('api.v1.suppliers.store'), $supplier => $url],
+            ['suppliers:read', 'projects:read'],
+            [$suppliers => 'post', $supplier => 'patch'],
+        );
     }
 
     public function test_project_answers_are_described()
@@ -592,15 +701,17 @@ class ApiDescriptionTest extends TestCase
      *
      * @param  array<string, string>  $urls  url by described path
      * @param  list<string>  $otherScopes  scopes that don't open these urls
+     * @param  array<string, string>  $methods  method by described path, when not GET
      */
-    private function assertRefusalsDescribed(array $urls, array $otherScopes): void
+    private function assertRefusalsDescribed(array $urls, array $otherScopes, array $methods = []): void
     {
         $withoutScope = $this->headersFor($otherScopes);
 
         foreach ($urls as $path => $url) {
-            $this->assertDescribed($this->getJson($url)->assertUnauthorized(), $path);
-            $this->assertDescribed($this->getJson($url, ['Authorization' => 'Bearer not-a-token'])->assertUnauthorized(), $path);
-            $this->assertDescribed($this->getJson($url, $withoutScope)->assertForbidden(), $path);
+            $method = $methods[$path] ?? 'get';
+            $this->assertDescribed($this->json($method, $url)->assertUnauthorized(), $path, $method);
+            $this->assertDescribed($this->json($method, $url, [], ['Authorization' => 'Bearer not-a-token'])->assertUnauthorized(), $path, $method);
+            $this->assertDescribed($this->json($method, $url, [], $withoutScope)->assertForbidden(), $path, $method);
         }
 
         // The real limit is 120 a minute; one keeps the test quick, and the answer is the same.
@@ -608,10 +719,64 @@ class ApiDescriptionTest extends TestCase
         $limited = $this->headersFor($otherScopes);
 
         foreach ($urls as $path => $url) {
+            $method = $methods[$path] ?? 'get';
             RateLimiter::clear(md5('api'.'api-description-test'));
-            $this->getJson($url, $limited);
-            $this->assertDescribed($this->getJson($url, $limited)->assertTooManyRequests(), $path);
+            $this->json($method, $url, [], $limited);
+            $this->assertDescribed($this->json($method, $url, [], $limited)->assertTooManyRequests(), $path, $method);
         }
+    }
+
+    /**
+     * Checks the request against the description before sending it.
+     *
+     * @param  array<string, mixed>  $body
+     * @param  array<string, string>  $headers
+     * @return TestResponse<Response>
+     */
+    private function sendDescribed(string $method, string $path, string $url, array $body, array $headers): TestResponse
+    {
+        try {
+            $this->validator()->validate($this->describedRequest($method, $url, $body), $path, strtolower($method));
+        } catch (ValidationException $exception) {
+            $this->fail(sprintf("The request %s %s doesn't match %s: %s\n%s", $method, $path, self::DESCRIPTION, $exception->getMessage(), json_encode($body)));
+        }
+        $this->addToAssertionCount(1);
+
+        return $this->json($method, $url, $body, $headers);
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function describedRequest(string $method, string $url, array $body): Request
+    {
+        return Request::create($url, $method, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer token'], content: (string) json_encode((object) $body));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function methodsOf(Route $route): array
+    {
+        return array_values(array_map(strtolower(...), array_diff($route->methods(), ['HEAD'])));
+    }
+
+    /**
+     * The JSON body's schema, with the schemas it is made of (allOf) put together.
+     *
+     * @param  array<string, mixed>  $operation
+     * @return array{additionalProperties: bool, properties: array<string, array<string, mixed>>, required: list<string>}
+     */
+    private function bodySchemaOf(array $operation): array
+    {
+        $schema = $this->resolved($operation['requestBody']['content']['application/json']['schema']);
+        $parts = array_map($this->resolved(...), $schema['allOf'] ?? [$schema]);
+
+        return [
+            'additionalProperties' => collect($parts)->contains(fn (array $part) => ($part['additionalProperties'] ?? true) === false) === true ? false : true,
+            'properties' => array_merge(...array_map(fn (array $part) => $part['properties'] ?? [], $parts)),
+            'required' => array_merge(...array_map(fn (array $part) => $part['required'] ?? [], $parts)),
+        ];
     }
 
     /**
