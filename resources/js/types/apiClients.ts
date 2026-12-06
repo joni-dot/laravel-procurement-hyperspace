@@ -1,13 +1,23 @@
+/** Records an admin limits a scope to, such as the projects a client may read. */
+export type ApiScopeRecords = {
+    key: string;
+    label: string;
+    options: { id: number; label: string }[];
+};
+
 export type ApiScopeOption = {
     value: string;
     label: string;
     description: string;
+    records: ApiScopeRecords | null;
 };
 
 export type ApiClientRow = {
     id: string;
     name: string;
     scopes: string[];
+    /** Picked record ids by the records' key, for every scope limited to picked records. */
+    records: Record<string, number[]>;
     responsible_user_id: number | null;
     responsible_user_name: string | null;
     revoked: boolean;

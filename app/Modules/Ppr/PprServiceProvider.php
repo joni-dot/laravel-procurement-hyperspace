@@ -2,6 +2,7 @@
 
 namespace App\Modules\Ppr;
 
+use App\Api\ApiScopes;
 use App\Audit\AuditKinds;
 use App\Companies\DemoData;
 use App\Events\MembershipDeactivated;
@@ -9,6 +10,7 @@ use App\Events\MembershipReactivated;
 use App\Models\Company;
 use App\Models\User;
 use App\Modules\Ppr\Access\ProjectRoles;
+use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Audit\ProjectAuditKind;
 use App\Modules\Ppr\Audit\RiskWarningSettingsAuditKind;
 use App\Modules\Ppr\Console\Commands\CheckPackageRisks;
@@ -62,8 +64,14 @@ class PprServiceProvider extends ServiceProvider
         $this->checkRisksWhenMembershipsChange();
         $this->plugInNotifications();
         $this->plugInAuditLog();
+        $this->registerApiScopes();
         $this->registerRoutes();
         $this->registerCommands();
+    }
+
+    private function registerApiScopes(): void
+    {
+        $this->callAfterResolving(ApiScopes::class, fn (ApiScopes $scopes) => $scopes->register($this->app->make(ProjectApiAccess::class)->scope()));
     }
 
     /** The start of the person's project dashboard, for project members and admins. */

@@ -35,6 +35,7 @@ class AuditCoverageTest extends TestCase
         'contract_reminders' => 'recorded as the contract\'s reminder days; the dates and sent times are worked out and bookkeeping',
         'rating_scores' => 'recorded as the rating\'s scores',
         'company_slugs' => 'recorded as the company\'s address (core.company)',
+        'api_client_projects' => 'recorded as the API client\'s projects (core.api_client)',
     ];
 
     /** Columns no definition needs to list. */

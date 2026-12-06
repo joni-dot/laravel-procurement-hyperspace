@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
-use App\Enums\ApiScope;
+use App\Api\ApiScopes;
 use App\Models\ApiClient;
 use App\Models\Company;
 use App\Models\User;
@@ -72,9 +72,9 @@ class ApiClientManagementTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('admin/api-clients/Index')
                 ->where('apiClients.0.id', $client->id)
-                ->where('apiClients.0.scopes', [ApiScope::SuppliersRead->value])
+                ->where('apiClients.0.scopes', ['suppliers:read'])
                 ->missing('apiClients.0.secret')
-                ->has('scopes', count(ApiScope::cases())));
+                ->has('scopes', count(app(ApiScopes::class)->all())));
     }
 
     public function test_creating_a_client_shows_its_secret_once_and_stores_a_hash()
@@ -87,7 +87,7 @@ class ApiClientManagementTest extends TestCase
         $shown = session(SessionKey::FLASH_DATA)['apiClientSecret'];
 
         $this->assertSame('ERP integration', $client->name);
-        $this->assertSame([ApiScope::SuppliersRead->value], $client->scopes);
+        $this->assertSame(['suppliers:read'], $client->scopes);
         $this->assertSame([ApiClient::GRANT_TYPE], $client->grant_types);
         $this->assertSame($client->id, $shown['client_id']);
         $this->assertTrue(Hash::check($shown['secret'], $client->getRawOriginal('secret')));
@@ -194,7 +194,7 @@ class ApiClientManagementTest extends TestCase
     {
         return [
             'name' => 'ERP integration',
-            'scopes' => [ApiScope::SuppliersRead->value],
+            'scopes' => ['suppliers:read'],
             'responsible_user_id' => $this->admin->id,
             ...$overrides,
         ];

@@ -3,6 +3,7 @@ import { Form } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import ApiClientController from '@/actions/App/Http/Controllers/Admin/ApiClientController';
 import FormField from '@/components/FormField.vue';
+import ApiScopeRecordsPicker from '@/components/api-clients/ApiScopeRecordsPicker.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -35,14 +36,54 @@ const action = props.apiClient
     ? ApiClientController.update.form({ apiClient: props.apiClient.id })
     : ApiClientController.store.form();
 
-function hasScope(scope: string): boolean {
-    return props.apiClient?.scopes.includes(scope) ?? false;
+const ticked = ref<Record<string, boolean>>(
+    Object.fromEntries(
+        props.scopes.map((scope) => [
+            scope.value,
+            props.apiClient?.scopes.includes(scope.value) ?? false,
+        ]),
+    ),
+);
+
+// Kept while a scope is unticked, so ticking it again brings its picks back; only a ticked scope sends them.
+const picked = ref<Record<string, number[]>>(
+    Object.fromEntries(
+        props.scopes.flatMap((scope) =>
+            scope.records
+                ? [
+                      [
+                          scope.records.key,
+                          [
+                              ...(props.apiClient?.records[scope.records.key] ??
+                                  []),
+                          ],
+                      ],
+                  ]
+                : [],
+        ),
+    ),
+);
+
+/** The list's own error, or the first one about a single pick (such as "records.projects.3"). */
+function recordsError(
+    errors: Record<string, string>,
+    key: string,
+): string | undefined {
+    const field = `records.${key}`;
+
+    return (
+        errors[field] ??
+        Object.entries(errors).find(([name]) =>
+            name.startsWith(`${field}.`),
+        )?.[1]
+    );
 }
 </script>
 
 <template>
     <Dialog v-model:open="isOpen">
-        <DialogContent>
+        <!-- Picking records makes the form taller than a small screen, so it scrolls inside the dialog. -->
+        <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <Form
                 v-bind="action"
                 :options="{ preserveScroll: true }"
@@ -61,7 +102,7 @@ function hasScope(scope: string): boolean {
                     <DialogDescription>
                         {{
                             $t(
-                                'A system that reads supplier data on its own, such as an ERP or reporting tool.',
+                                'A system that reads company data on its own, such as an ERP or reporting tool.',
                             )
                         }}
                     </DialogDescription>
@@ -94,15 +135,22 @@ function hasScope(scope: string): boolean {
                     >
                         <Label class="flex items-center gap-2 font-normal">
                             <Checkbox
+                                v-model="ticked[scope.value]"
                                 name="scopes[]"
                                 :value="scope.value"
-                                :default-value="hasScope(scope.value)"
                             />
                             {{ scope.label }}
                         </Label>
                         <p class="pl-6 text-sm text-muted-foreground">
                             {{ scope.description }}
                         </p>
+                        <ApiScopeRecordsPicker
+                            v-if="scope.records && ticked[scope.value]"
+                            v-model="picked[scope.records.key]"
+                            :records="scope.records"
+                            :error="recordsError(errors, scope.records.key)"
+                            class="mt-2 ml-6"
+                        />
                     </div>
                     <InputError :message="errors.scopes" />
                 </fieldset>

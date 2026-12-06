@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
+use App\Api\ApiScopes;
 use App\Audit\AuditDefinition;
 use App\Audit\Audited;
 use App\Audit\HasAuditDefinition;
 use App\Companies\CurrentCompany;
-use App\Enums\ApiScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Laravel\Passport\Client;
 
 /**
- * A system that reads supplier data through the API with the OAuth client credentials grant.
+ * A system that reads company data through the API with the OAuth client credentials grant.
  *
  * A client belongs to one company and only ever sees that company's data. There is no company
  * scope on every query, because the token endpoint must find a client before any company is known;
@@ -57,15 +57,21 @@ class ApiClient extends Client implements HasAuditDefinition
      * The audit log records a client's name, scopes and responsible person, and when it is revoked or gets a
      * new secret (events of their own, recorded by RevokeApiClient and RegenerateApiClientSecret). The secret
      * and its hash are never recorded. A client's id is a UUID, which an entry can't hold, so its entries are
-     * known by the name kept with them.
+     * known by the name kept with them. The records a scope is limited to (ApiScopeRecords) are a list each.
      *
      * @return AuditDefinition<self>
      */
     public static function auditDefinition(): AuditDefinition
     {
-        return AuditDefinition::forModel(self::class, 'core.api_client', __('API client'))
+        $definition = AuditDefinition::forModel(self::class, 'core.api_client', __('API client'))
             ->text('name', __('Name'))
-            ->list('scopes', __('Scopes'))
+            ->list('scopes', __('Scopes'));
+
+        foreach (app(ApiScopes::class)->records() as $records) {
+            $definition->list($records->key(), $records->label());
+        }
+
+        return $definition
             ->member('responsible_user_id', __('Responsible person'))
             ->event('revoked', __('Revoked'))
             ->event('secret_regenerated', __('Secret regenerated'))
@@ -83,7 +89,9 @@ class ApiClient extends Client implements HasAuditDefinition
      */
     public static function scopeNames(array $scopes): array
     {
-        return array_map(fn (string $scope) => ApiScope::tryFrom($scope)?->label() ?? $scope, $scopes);
+        $registered = app(ApiScopes::class);
+
+        return array_map(fn (string $scope) => $registered->find($scope)?->label() ?? $scope, $scopes);
     }
 
     /**

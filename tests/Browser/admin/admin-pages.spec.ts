@@ -97,3 +97,72 @@ test('an admin can add an API client, see its secret once and revoke it', async 
         page.getByRole('button', { name: 'Revoke Browser Test Integration' }),
     ).toHaveCount(0);
 });
+
+test('an admin picks the projects an API client may read', async ({ page }) => {
+    await page.goto(`${company}/admin/api-clients`);
+    // The session may still remember the password from the test before.
+    const confirmPassword = page.getByRole('heading', {
+        name: 'Confirm password',
+    });
+    const apiClients = page.getByRole('heading', {
+        name: 'API clients',
+        exact: true,
+    });
+    await expect(confirmPassword.or(apiClients)).toBeVisible();
+    if (await confirmPassword.isVisible()) {
+        await page.getByRole('textbox', { name: 'Password' }).fill(password);
+        await page.getByRole('button', { name: 'Confirm password' }).click();
+        await expect(apiClients).toBeVisible();
+    }
+
+    await page.getByRole('button', { name: 'Add API client' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Name').fill('Browser Projects Integration');
+    await expect(form.getByRole('group', { name: 'Projects' })).toHaveCount(0);
+    await form.getByLabel('Read projects').check();
+    await form.getByLabel('Responsible person').selectOption({ index: 1 });
+
+    // Ticked with nothing picked is refused.
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form.getByText('Pick at least one.')).toBeVisible();
+
+    const projects = form.getByRole('group', { name: 'Projects' });
+    await projects
+        .getByRole('searchbox', { name: 'Search' })
+        .fill('browser project');
+    await expect(projects.getByRole('checkbox')).toHaveCount(1);
+    await projects.getByLabel('BP1 Browser Project').check();
+    await expect(projects.getByText('1 picked')).toBeVisible();
+    await form.getByRole('button', { name: 'Save' }).click();
+
+    const credentials = page.getByRole('dialog', {
+        name: 'Credentials for Browser Projects Integration',
+    });
+    await credentials.getByRole('button', { name: 'Done' }).click();
+
+    const row = page
+        .getByRole('listitem')
+        .filter({ hasText: 'Browser Projects Integration' });
+    await expect(row.getByText('Read projects (1 picked)')).toBeVisible();
+
+    await page
+        .getByRole('button', { name: 'Edit Browser Projects Integration' })
+        .click();
+    const edit = page.getByRole('dialog');
+    await expect(edit.getByLabel('Read projects')).toBeChecked();
+    await expect(edit.getByLabel('BP1 Browser Project')).toBeChecked();
+    await edit.getByRole('button', { name: 'Cancel' }).click();
+
+    await page
+        .getByRole('button', { name: 'Revoke Browser Projects Integration' })
+        .click();
+    await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Revoke' })
+        .click();
+    await expect(
+        page.getByRole('button', {
+            name: 'Revoke Browser Projects Integration',
+        }),
+    ).toHaveCount(0);
+});

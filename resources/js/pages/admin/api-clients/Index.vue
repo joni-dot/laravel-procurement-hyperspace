@@ -53,7 +53,14 @@ watch(
 function scopeLabels(client: ApiClientRow): string {
     return props.scopes
         .filter((scope) => client.scopes.includes(scope.value))
-        .map((scope) => scope.label)
+        .map((scope) =>
+            scope.records
+                ? trans(':scope (:count picked)', {
+                      scope: scope.label,
+                      count: client.records[scope.records.key]?.length ?? 0,
+                  })
+                : scope.label,
+        )
         .join(', ');
 }
 </script>
@@ -67,7 +74,7 @@ function scopeLabels(client: ApiClientRow): string {
                 :title="$t('API clients')"
                 :description="
                     $t(
-                        'Systems that read supplier data on their own. Each one trades its secret for an access token that lasts :minutes minutes.',
+                        'Systems that read company data on their own. Each one trades its secret for an access token that lasts :minutes minutes.',
                         { minutes: accessTokenMinutes },
                     )
                 "

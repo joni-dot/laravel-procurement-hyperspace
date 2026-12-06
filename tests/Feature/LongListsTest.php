@@ -100,6 +100,21 @@ class LongListsTest extends TestCase
         $this->assertRefusedWithoutCheckingEveryItem($response, 'scopes');
     }
 
+    public function test_api_client_projects_are_limited_before_their_items_are_checked()
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->withSession(['auth.password_confirmed_at' => time()]);
+
+        $response = $this->timed(fn () => $this->post(route('admin.api-clients.store'), [
+            'name' => 'ERP integration',
+            'scopes' => ['projects:read'],
+            'records' => ['projects' => range(1, self::LONG)],
+            'responsible_user_id' => $admin->id,
+        ]));
+
+        $this->assertRefusedWithoutCheckingEveryItem($response, 'records.projects');
+    }
+
     public function test_package_dates_are_limited_before_their_items_are_checked()
     {
         $manager = User::factory()->create();
