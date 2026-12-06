@@ -1,0 +1,1016 @@
+openapi: 3.1.0
+info:
+    title: Procurement Hyperspace API
+    version: '1'
+    summary: Read suppliers, projects and packages from other systems, such as an ERP or a reporting tool.
+    description: |
+        Every request needs an access token. An admin adds your system on the **API clients** page of the
+        company and ticks what it may read; you get a client ID and a secret (shown once).
+
+        1. Trade the client ID and secret for an access token at `POST /api/oauth/token`
+           (OAuth 2.0 client credentials). A token lasts 15 minutes. There are no refresh tokens: ask for a new one.
+        2. Send the token with every call: `Authorization: Bearer <token>`.
+
+        A client belongs to one company and only ever sees that company's data.
+
+        **Paging:** lists come 100 at a time (`per_page`, 1 to 200), ordered by id. When `next_cursor` is not
+        null, pass it as `cursor` to get the next page, with the same filters. Pages never skip or repeat a record.
+
+        **Limits:** each client may make 120 requests a minute, of which at most 30 to the package endpoints (each
+        works out the whole project's dates and risk; at 200 per page that is 6,000 packages a minute); the token endpoint takes 30 requests a minute
+        from one address, and blocks an address for 15 minutes after 10 failed token requests.
+
+        **Dates** are `YYYY-MM-DD`; times are ISO 8601 with a time zone. Fields that can be empty are `null`, never left out.
+
+        Servers only: web pages on other sites cannot call the API from a browser.
+    license:
+        name: AGPL-3.0-only
+        identifier: AGPL-3.0-only
+servers:
+    - url: https://hyperspace.example.com
+      description: Your installation's address
+tags:
+    - name: Access tokens
+    - name: Suppliers
+      description: Needs the scope `suppliers:read` ("Read suppliers").
+    - name: Projects
+      description: |
+          Needs the scope `projects:read` ("Read projects"). A client reads only the projects an admin picked
+          for it; a new project is never readable until picked, and a project taken away answers 404 at once.
+security:
+    - oauth2: []
+paths:
+    /api/oauth/token:
+        post:
+            tags: [Access tokens]
+            operationId: issueAccessToken
+            summary: Get an access token
+            description: |
+                Send the client ID and secret either as form fields or with HTTP Basic authentication
+                (`curl -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials …`). Only the client
+                credentials grant is offered.
+            security: []
+            requestBody:
+                required: true
+                content:
+                    application/x-www-form-urlencoded:
+                        schema:
+                            type: object
+                            required: [grant_type]
+                            properties:
+                                grant_type:
+                                    type: string
+                                    enum: [client_credentials]
+                                client_id:
+                                    type: string
+                                    description: Leave out when sent with HTTP Basic authentication.
+                                client_secret:
+                                    type: string
+                                    description: Leave out when sent with HTTP Basic authentication.
+                                scope:
+                                    type: string
+                                    description: |
+                                        Optional, space-separated. Leave it out to get every scope the admin allowed for the client.
+                                        A scope the client isn't allowed is left out of the token, so calls that need it get 403.
+                                    examples: ['suppliers:read projects:read']
+            responses:
+                '200':
+                    description: A token for 15 minutes (900 seconds).
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [token_type, expires_in, access_token]
+                                properties:
+                                    token_type:
+                                        type: string
+                                        enum: [Bearer]
+                                    expires_in:
+                                        type: integer
+                                        enum: [900]
+                                        description: Seconds until the token stops working.
+                                    access_token:
+                                        type: string
+                            example:
+                                token_type: Bearer
+                                expires_in: 900
+                                access_token: eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.example.signature
+                '400':
+                    description: The request is missing a field, names another grant type or an unknown scope.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OAuthError'
+                            example:
+                                error: unsupported_grant_type
+                                error_description: The authorization grant type is not supported by the authorization server.
+                                hint: Check that all required parameters have been provided
+                '401':
+                    description: Wrong client ID or secret, or the client was revoked or its company suspended.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OAuthError'
+                            example:
+                                error: invalid_client
+                                error_description: Client authentication failed
+                '429':
+                    description: |
+                        Too many token requests from this address: more than 30 a minute, or 10 failed requests
+                        (then the address is blocked for 15 minutes, and `error` is `too_many_attempts`).
+                    headers:
+                        Retry-After:
+                            $ref: '#/components/headers/Retry-After'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [message]
+                                properties:
+                                    error:
+                                        type: string
+                                        enum: [too_many_attempts]
+                                    message:
+                                        type: string
+                            example:
+                                error: too_many_attempts
+                                message: Too many failed attempts. Try again later.
+
+    /api/v1/suppliers:
+        get:
+            tags: [Suppliers]
+            operationId: listSuppliers
+            summary: List suppliers
+            description: Archived suppliers are left out unless `include_archived=true`.
+            security:
+                - oauth2: ['suppliers:read']
+            parameters:
+                - name: status
+                  in: query
+                  schema:
+                      $ref: '#/components/schemas/SupplierStatus'
+                - name: updated_since
+                  in: query
+                  description: Only suppliers whose own details changed at or after this time (ISO 8601).
+                  schema:
+                      type: string
+                  example: '2026-11-01T00:00:00+00:00'
+                - name: include_archived
+                  in: query
+                  schema:
+                      type: string
+                      enum: ['true', 'false', '1', '0']
+                      default: 'false'
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of suppliers.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Supplier'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/suppliers/{supplier}:
+        get:
+            tags: [Suppliers]
+            operationId: getSupplier
+            summary: Get one supplier
+            description: Archived suppliers are found too.
+            security:
+                - oauth2: ['suppliers:read']
+            parameters:
+                - name: supplier
+                  in: path
+                  required: true
+                  description: The supplier's id.
+                  schema:
+                      type: integer
+            responses:
+                '200':
+                    description: The supplier.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Supplier'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/projects:
+        get:
+            tags: [Projects]
+            operationId: listProjects
+            summary: List the projects picked for this client
+            security:
+                - oauth2: ['projects:read']
+            parameters:
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of projects.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Project'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/projects/{project}:
+        get:
+            tags: [Projects]
+            operationId: getProject
+            summary: Get one project
+            security:
+                - oauth2: ['projects:read']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+            responses:
+                '200':
+                    description: The project.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Project'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/projects/{project}/packages:
+        get:
+            tags: [Projects]
+            operationId: listProjectPackages
+            summary: List a project's packages
+            description: Every package of the project, cancelled and closed ones too, ordered by id.
+            security:
+                - oauth2: ['projects:read']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+                - name: status
+                  in: query
+                  schema:
+                      $ref: '#/components/schemas/PackageStatus'
+                - $ref: '#/components/parameters/PerPage'
+                - $ref: '#/components/parameters/Cursor'
+            responses:
+                '200':
+                    description: One page of packages.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, next_cursor, as_of]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Package'
+                                    next_cursor:
+                                        $ref: '#/components/schemas/NextCursor'
+                                    as_of:
+                                        $ref: '#/components/schemas/AsOf'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/projects/{project}/packages/{package}:
+        get:
+            tags: [Projects]
+            operationId: getProjectPackage
+            summary: Get one package
+            security:
+                - oauth2: ['projects:read']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+                - name: package
+                  in: path
+                  required: true
+                  description: The package's id. A package of another project answers 404.
+                  schema:
+                      type: integer
+            responses:
+                '200':
+                    description: The package.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, as_of]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Package'
+                                    as_of:
+                                        $ref: '#/components/schemas/AsOf'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+components:
+    securitySchemes:
+        oauth2:
+            type: oauth2
+            description: OAuth 2.0 client credentials. Tokens last 15 minutes; there are no refresh tokens.
+            flows:
+                clientCredentials:
+                    tokenUrl: /api/oauth/token
+                    scopes:
+                        'suppliers:read': 'Read suppliers: details, categories, latest rating and risk level. Not contacts, notes, contracts or spend.'
+                        'projects:read': 'Read projects: the projects an admin picked for the client, with their packages. No names of people, notes or the reasons typed for risk flags.'
+
+    parameters:
+        PerPage:
+            name: per_page
+            in: query
+            description: How many records a page holds.
+            schema:
+                type: integer
+                minimum: 1
+                maximum: 200
+                default: 100
+        Cursor:
+            name: cursor
+            in: query
+            description: The `next_cursor` of the previous page.
+            schema:
+                type: string
+                maxLength: 500
+        Project:
+            name: project
+            in: path
+            required: true
+            description: The project's id. A project not picked for this client answers 404, as an unknown id does.
+            schema:
+                type: integer
+
+    headers:
+        X-RateLimit-Limit:
+            description: Requests this client may make a minute (120).
+            required: true
+            schema:
+                type: integer
+        X-RateLimit-Remaining:
+            description: Requests left in the current minute.
+            required: true
+            schema:
+                type: integer
+        Retry-After:
+            description: Seconds to wait before trying again.
+            required: true
+            schema:
+                type: integer
+
+    responses:
+        Unauthenticated:
+            description: No access token, or it is wrong, expired or revoked. Ask for a new token.
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Message'
+                    example:
+                        message: Unauthenticated.
+        Forbidden:
+            description: The token lacks the scope this call needs, or the company's account is suspended.
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Message'
+                    example:
+                        message: Invalid scope(s) provided.
+        NotFound:
+            description: No such record for this client. The answer is the same whether the record doesn't exist or the client may not read it.
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        additionalProperties: false
+                        required: [message]
+                        properties:
+                            message:
+                                type: string
+                                enum: [Not found.]
+                    example:
+                        message: Not found.
+        ValidationFailed:
+            description: A filter or paging value is not valid. `errors` names each field with its messages.
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        additionalProperties: false
+                        required: [message, errors]
+                        properties:
+                            message:
+                                type: string
+                            errors:
+                                type: object
+                                additionalProperties:
+                                    type: array
+                                    items:
+                                        type: string
+                    example:
+                        message: The per page field must not be greater than 200.
+                        errors:
+                            per_page:
+                                [
+                                    The per page field must not be greater than 200.,
+                                ]
+        TooManyRequests:
+            description: More than 120 requests in a minute from this client, or more than 30 to the package endpoints. Wait `Retry-After` seconds.
+            headers:
+                Retry-After:
+                    $ref: '#/components/headers/Retry-After'
+                X-RateLimit-Limit:
+                    $ref: '#/components/headers/X-RateLimit-Limit'
+                X-RateLimit-Remaining:
+                    $ref: '#/components/headers/X-RateLimit-Remaining'
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Message'
+                    example:
+                        message: Too Many Attempts.
+
+    schemas:
+        Message:
+            type: object
+            additionalProperties: false
+            required: [message]
+            properties:
+                message:
+                    type: string
+
+        OAuthError:
+            type: object
+            additionalProperties: false
+            required: [error, error_description]
+            properties:
+                error:
+                    type: string
+                    description: An OAuth 2.0 error code, such as `invalid_request`, `invalid_client`, `invalid_scope` or `unsupported_grant_type`.
+                error_description:
+                    type: string
+                hint:
+                    type: string
+
+        NextCursor:
+            type: [string, 'null']
+            description: Pass as `cursor` for the next page; null on the last page.
+
+        AsOf:
+            type: string
+            format: date
+            description: The day (UTC) that expected dates, `overdue` and risk were worked out for.
+            examples: ['2027-01-20']
+
+        Date:
+            type: [string, 'null']
+            format: date
+            examples: ['2027-03-01']
+
+        Timestamp:
+            type: string
+            format: date-time
+            examples: ['2026-11-07T10:00:00+00:00']
+
+        SupplierStatus:
+            type: string
+            enum: [prospect, active, inactive, blocked]
+
+        SupplierRiskLevel:
+            type: string
+            enum: [low, medium, high]
+
+        Currency:
+            type: string
+            description: ISO 4217 currency code.
+            enum: [EUR, USD, GBP, SEK, NOK, DKK, CHF, PLN, CZK, CNY, JPY]
+
+        DeliveryTerm:
+            type: string
+            description: Incoterms 2020.
+            enum: [EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF]
+
+        Supplier:
+            type: object
+            description: Company details only. Notes, contacts, the responsible buyer, contracts and spend are never included.
+            additionalProperties: false
+            required:
+                - id
+                - supplier_number
+                - name
+                - status
+                - country_code
+                - business_id
+                - vat_number
+                - address
+                - website
+                - email
+                - phone
+                - payment_terms
+                - currency_code
+                - delivery_term
+                - delivery_place
+                - categories
+                - latest_rating_score
+                - risk_level
+                - archived_at
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: integer
+                supplier_number:
+                    type: [string, 'null']
+                name:
+                    type: string
+                status:
+                    $ref: '#/components/schemas/SupplierStatus'
+                country_code:
+                    type: string
+                    description: ISO 3166-1 alpha-2.
+                    pattern: '^[A-Z]{2}$'
+                business_id:
+                    type: [string, 'null']
+                vat_number:
+                    type: [string, 'null']
+                address:
+                    type: object
+                    additionalProperties: false
+                    required: [street, postal_code, city]
+                    properties:
+                        street:
+                            type: [string, 'null']
+                        postal_code:
+                            type: [string, 'null']
+                        city:
+                            type: [string, 'null']
+                website:
+                    type: [string, 'null']
+                email:
+                    type: [string, 'null']
+                phone:
+                    type: [string, 'null']
+                payment_terms:
+                    type: [string, 'null']
+                currency_code:
+                    oneOf:
+                        - $ref: '#/components/schemas/Currency'
+                        - type: 'null'
+                delivery_term:
+                    oneOf:
+                        - $ref: '#/components/schemas/DeliveryTerm'
+                        - type: 'null'
+                delivery_place:
+                    type: [string, 'null']
+                categories:
+                    type: array
+                    description: Category names, sorted.
+                    items:
+                        type: string
+                latest_rating_score:
+                    type: [number, 'null']
+                    description: Overall score of the latest rating, 1 to 5.
+                risk_level:
+                    $ref: '#/components/schemas/SupplierRiskLevel'
+                archived_at:
+                    type: [string, 'null']
+                    format: date-time
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 42
+                supplier_number: S-1001
+                name: Example Fasteners Ltd
+                status: active
+                country_code: FI
+                business_id: 1234567-1
+                vat_number: FI12345671
+                address:
+                    street: Example Street 1
+                    postal_code: '00100'
+                    city: Helsinki
+                website: https://fasteners.example.com
+                email: sales@fasteners.example.com
+                phone: +358 40 000 0000
+                payment_terms: 30 days net
+                currency_code: EUR
+                delivery_term: DAP
+                delivery_place: Helsinki
+                categories: [Fasteners, Steel]
+                latest_rating_score: 4.25
+                risk_level: low
+                archived_at: null
+                created_at: '2026-11-07T10:00:00+00:00'
+                updated_at: '2026-11-20T08:30:00+00:00'
+
+        Category:
+            type: object
+            description: A package category of the project.
+            additionalProperties: false
+            required: [id, code, name]
+            properties:
+                id:
+                    type: integer
+                code:
+                    type: string
+                name:
+                    type: string
+
+        Project:
+            type: object
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    code,
+                    name,
+                    description,
+                    risk_warnings,
+                    milestones,
+                    categories,
+                    created_at,
+                    updated_at,
+                ]
+            properties:
+                id:
+                    type: integer
+                code:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: [string, 'null']
+                risk_warnings:
+                    type: object
+                    description: A package turns amber or red when its float (spare days before the need date) drops below these.
+                    additionalProperties: false
+                    required: [amber_days, red_days]
+                    properties:
+                        amber_days:
+                            type: integer
+                        red_days:
+                            type: integer
+                milestones:
+                    type: array
+                    description: The steps every package goes through, in order. Exactly one is the need date.
+                    items:
+                        type: object
+                        additionalProperties: false
+                        required: [id, name, position, is_need_date]
+                        properties:
+                            id:
+                                type: integer
+                            name:
+                                type: string
+                            position:
+                                type: integer
+                            is_need_date:
+                                type: boolean
+                categories:
+                    type: array
+                    description: Ordered by code.
+                    items:
+                        $ref: '#/components/schemas/Category'
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 12
+                code: P100
+                name: Substation
+                description: null
+                risk_warnings:
+                    amber_days: 7
+                    red_days: 0
+                milestones:
+                    - id: 31
+                      name: Order placed
+                      position: 3
+                      is_need_date: false
+                    - id: 33
+                      name: Required on site
+                      position: 5
+                      is_need_date: true
+                categories:
+                    - id: 5
+                      code: ELE
+                      name: Electrical
+                created_at: '2026-11-07T10:00:00+00:00'
+                updated_at: '2026-11-07T10:00:00+00:00'
+
+        PackageStatus:
+            type: string
+            description: '`closed` and `cancelled` packages, and every package under them, are finished.'
+            enum:
+                [
+                    draft,
+                    planned,
+                    tendering,
+                    ordered,
+                    delivered,
+                    closed,
+                    cancelled,
+                ]
+
+        PurchaseType:
+            type: string
+            enum: [equipment, material, service, subcontract]
+
+        PackageRiskLevel:
+            type: string
+            enum: [none, amber, red]
+
+        RiskReason:
+            type: string
+            description: |
+                Why a package is at risk: `manual_flag` (flagged by hand), `overdue` (a milestone passed its due
+                date without an actual date), `late` (float, counting sub-packages, below the project's warning),
+                `no_need_date`, `no_owner`, `owner_deactivated`, `no_buyer`, `buyer_deactivated`,
+                `supplier_at_risk` (the chosen supplier is blocked, archived or high risk).
+            enum:
+                [
+                    manual_flag,
+                    overdue,
+                    late,
+                    no_need_date,
+                    no_owner,
+                    owner_deactivated,
+                    no_buyer,
+                    buyer_deactivated,
+                    supplier_at_risk,
+                ]
+
+        PackageMilestone:
+            type: object
+            description: |
+                One milestone of the package. Planned, forecast and actual dates and the lead time are typed in;
+                the app works out the rest: `expected_date` (the actual date, else the forecast, else the previous
+                milestone's expected date plus the lead time, else the planned date; never before `as_of` until done, unless the package is finished),
+                `due_date` (the forecast, else the planned date; `overdue` counts from it) and `latest_date` (the last
+                day it can happen without making the package late; null when there is no need date or a lead time after it is missing).
+            additionalProperties: false
+            required:
+                [
+                    milestone_id,
+                    planned_date,
+                    forecast_date,
+                    actual_date,
+                    lead_days,
+                    expected_date,
+                    due_date,
+                    latest_date,
+                    overdue,
+                ]
+            properties:
+                milestone_id:
+                    type: integer
+                    description: The id of the project milestone.
+                planned_date:
+                    $ref: '#/components/schemas/Date'
+                forecast_date:
+                    $ref: '#/components/schemas/Date'
+                actual_date:
+                    $ref: '#/components/schemas/Date'
+                lead_days:
+                    type: [integer, 'null']
+                    description: Calendar days from the previous milestone to this one.
+                expected_date:
+                    $ref: '#/components/schemas/Date'
+                due_date:
+                    $ref: '#/components/schemas/Date'
+                latest_date:
+                    $ref: '#/components/schemas/Date'
+                overdue:
+                    type: boolean
+                    description: Due before `as_of` and not done. Never true for a finished package.
+
+        Package:
+            type: object
+            description: Work data only. Owners, buyers, notes and the reason text of a risk flag are never included. Risk reasons can still say that a package has no active owner or buyer, or that its chosen supplier is at risk, without naming anyone.
+            additionalProperties: false
+            required:
+                - id
+                - number
+                - parent_id
+                - title
+                - description
+                - category
+                - status
+                - purchase_type
+                - quantity
+                - unit
+                - flagged
+                - finished
+                - risk
+                - need_date
+                - expected_need_date
+                - float_days
+                - expected_need_date_with_sub_packages
+                - float_days_with_sub_packages
+                - milestones
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: integer
+                number:
+                    type: string
+                    description: The package number, never reused in the project.
+                parent_id:
+                    type: [integer, 'null']
+                    description: The package this one is a sub-package of.
+                title:
+                    type: string
+                description:
+                    type: [string, 'null']
+                category:
+                    oneOf:
+                        - $ref: '#/components/schemas/Category'
+                        - type: 'null'
+                status:
+                    $ref: '#/components/schemas/PackageStatus'
+                purchase_type:
+                    oneOf:
+                        - $ref: '#/components/schemas/PurchaseType'
+                        - type: 'null'
+                quantity:
+                    type: [number, 'null']
+                unit:
+                    type: [string, 'null']
+                flagged:
+                    type: boolean
+                    description: Flagged at risk by hand.
+                finished:
+                    type: boolean
+                    description: Closed or cancelled, itself or a package above it. Finished packages are never at risk or overdue.
+                risk:
+                    type: object
+                    additionalProperties: false
+                    required: [level, reasons]
+                    properties:
+                        level:
+                            $ref: '#/components/schemas/PackageRiskLevel'
+                        reasons:
+                            type: array
+                            description: Empty when there is no risk.
+                            items:
+                                $ref: '#/components/schemas/RiskReason'
+                need_date:
+                    $ref: '#/components/schemas/Date'
+                expected_need_date:
+                    $ref: '#/components/schemas/Date'
+                float_days:
+                    type: [integer, 'null']
+                    description: Days between the expected need date and the need date; below zero when late.
+                expected_need_date_with_sub_packages:
+                    $ref: '#/components/schemas/Date'
+                float_days_with_sub_packages:
+                    type: [integer, 'null']
+                    description: The float with the latest expected date among the package and its open sub-packages. Risk counts this one.
+                milestones:
+                    type: array
+                    description: One entry per project milestone, in the project's order, even when nothing is filled in.
+                    items:
+                        $ref: '#/components/schemas/PackageMilestone'
+                created_at:
+                    $ref: '#/components/schemas/Timestamp'
+                updated_at:
+                    $ref: '#/components/schemas/Timestamp'
+            example:
+                id: 41
+                number: P100-ELE-0007.01
+                parent_id: 40
+                title: Main transformer
+                description: null
+                category:
+                    id: 5
+                    code: ELE
+                    name: Electrical
+                status: ordered
+                purchase_type: equipment
+                quantity: 2.5
+                unit: pcs
+                flagged: false
+                finished: false
+                risk:
+                    level: red
+                    reasons: [overdue, late]
+                need_date: '2027-03-01'
+                expected_need_date: '2027-03-06'
+                float_days: -5
+                expected_need_date_with_sub_packages: '2027-03-06'
+                float_days_with_sub_packages: -5
+                milestones:
+                    - milestone_id: 31
+                      planned_date: '2027-01-10'
+                      forecast_date: null
+                      actual_date: null
+                      lead_days: 30
+                      expected_date: '2027-01-15'
+                      due_date: '2027-01-10'
+                      latest_date: '2027-01-12'
+                      overdue: true
+                created_at: '2026-11-07T10:00:00+00:00'
+                updated_at: '2026-11-20T08:30:00+00:00'

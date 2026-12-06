@@ -1,0 +1,489 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Api\ApiScopes;
+use App\Http\Middleware\Api\GuardTokenEndpoint;
+use App\Http\Middleware\Api\RequireApiScope;
+use App\Modules\Ppr\Actions\Packages\CreatePackage;
+use App\Modules\Ppr\Api\ProjectApiAccess;
+use App\Modules\Ppr\Enums\PackageStatus;
+use App\Modules\Ppr\Enums\PurchaseType;
+use App\Modules\Ppr\Models\Package;
+use App\Modules\Ppr\Models\PackageMilestone;
+use App\Modules\Ppr\Models\Project;
+use App\Modules\Ppr\Models\ProjectCategory;
+use App\Modules\Ppr\Risk\RiskLevel as PackageRiskLevel;
+use App\Modules\Ppr\Risk\RiskReason;
+use App\Modules\Srm\Enums\Currency;
+use App\Modules\Srm\Enums\DeliveryTerm;
+use App\Modules\Srm\Enums\RiskLevel as SupplierRiskLevel;
+use App\Modules\Srm\Enums\SupplierStatus;
+use App\Modules\Srm\Models\Category;
+use App\Modules\Srm\Models\Supplier;
+use BackedEnum;
+use cebe\openapi\Reader;
+use cebe\openapi\spec\OpenApi;
+use cebe\openapi\spec\Schema;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route as Router;
+use Illuminate\Testing\TestResponse;
+use League\OpenAPIValidation\Schema\Exception\SchemaMismatch;
+use League\OpenAPIValidation\Schema\SchemaValidator;
+use Osteel\OpenApi\Testing\Exceptions\ValidationException;
+use Osteel\OpenApi\Testing\ValidatorBuilder;
+use Osteel\OpenApi\Testing\ValidatorInterface;
+use ReflectionMethod;
+use ReflectionNamedType;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Yaml\Yaml;
+use Tests\Concerns\IssuesApiTokens;
+use Tests\Concerns\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * The published description of the API (resources/api/openapi.yaml) must stay true: every route is in it,
+ * and real answers of every endpoint, successes and errors, match it field for field.
+ */
+class ApiDescriptionTest extends TestCase
+{
+    use IssuesApiTokens;
+    use RefreshDatabase;
+
+    public const string DESCRIPTION = 'resources/api/openapi.yaml';
+
+    private const array HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+
+    /** The enums the description lists the values of, by the name of their schema. */
+    private const array ENUMS = [
+        'SupplierStatus' => SupplierStatus::class,
+        'SupplierRiskLevel' => SupplierRiskLevel::class,
+        'Currency' => Currency::class,
+        'DeliveryTerm' => DeliveryTerm::class,
+        'PackageStatus' => PackageStatus::class,
+        'PurchaseType' => PurchaseType::class,
+        'PackageRiskLevel' => PackageRiskLevel::class,
+        'RiskReason' => RiskReason::class,
+    ];
+
+    private static ?ValidatorInterface $validator = null;
+
+    /** @var array<string, mixed>|null */
+    private static ?array $parsed = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpPassportKeys();
+        // Answers are checked as a production server sends them: debug mode adds the exception and its trace.
+        config(['app.debug' => false]);
+    }
+
+    public function test_every_api_route_is_described_and_every_described_operation_is_a_route()
+    {
+        $routes = collect(Router::getRoutes()->getRoutes())
+            ->filter(fn (Route $route) => str_starts_with($route->uri(), 'api/'))
+            ->flatMap(fn (Route $route) => array_map(
+                fn (string $method) => strtoupper($method).' /'.$route->uri(),
+                array_diff($route->methods(), ['HEAD']),
+            ))
+            ->sort()->values()->all();
+
+        $this->assertNotEmpty($routes);
+        $this->assertSame($routes, $this->describedOperations());
+    }
+
+    public function test_the_described_scopes_are_the_registered_ones_and_each_operation_needs_its_routes_scope()
+    {
+        $flows = $this->description()['components']['securitySchemes']['oauth2']['flows'];
+
+        $this->assertSame(['clientCredentials'], array_keys($flows));
+        $this->assertSame('/'.Router::getRoutes()->getByName('api.oauth.token')?->uri(), $flows['clientCredentials']['tokenUrl']);
+        $this->assertEqualsCanonicalizing(app(ApiScopes::class)->values(), array_keys($flows['clientCredentials']['scopes']));
+
+        foreach (Router::getRoutes()->getRoutes() as $route) {
+            if (! str_starts_with($route->uri(), 'api/v1/')) {
+                continue;
+            }
+
+            $required = array_values(array_filter(array_map(
+                fn (string $middleware) => str_starts_with($middleware, RequireApiScope::class.':')
+                    ? substr($middleware, strlen(RequireApiScope::class.':'))
+                    : null,
+                $route->gatherMiddleware(),
+            )));
+            $operation = $this->description()['paths']['/'.$route->uri()]['get'];
+
+            $this->assertSame([['oauth2' => $required]], $operation['security'], "GET /{$route->uri()}");
+        }
+    }
+
+    public function test_the_described_query_parameters_are_the_ones_each_list_accepts()
+    {
+        foreach (Router::getRoutes()->getRoutes() as $route) {
+            if (! str_starts_with($route->uri(), 'api/v1/')) {
+                continue;
+            }
+
+            $operation = $this->description()['paths']['/'.$route->uri()]['get'];
+            $described = collect($operation['parameters'] ?? [])
+                ->map($this->resolved(...))
+                ->where('in', 'query')
+                ->pluck('name')
+                ->all();
+            $request = $this->formRequestOf($route);
+
+            $this->assertEqualsCanonicalizing($request === null ? [] : array_keys($request->rules()), $described, "GET /{$route->uri()}");
+        }
+    }
+
+    public function test_the_described_values_of_each_enum_are_the_apps()
+    {
+        $schemas = $this->description()['components']['schemas'];
+
+        foreach (self::ENUMS as $schema => $enum) {
+            $this->assertSame(
+                array_map(fn (BackedEnum $case) => $case->value, $enum::cases()),
+                $schemas[$schema]['enum'],
+                "The values of {$schema}",
+            );
+        }
+    }
+
+    public function test_the_description_is_a_valid_openapi_document()
+    {
+        $openApi = Reader::readFromYamlFile(base_path(self::DESCRIPTION));
+
+        $this->assertTrue($openApi->validate(), implode("\n", $openApi->getErrors()));
+        $this->assertSame('3.1.0', $openApi->openapi);
+    }
+
+    public function test_the_examples_in_the_description_match_their_schemas()
+    {
+        $openApi = Reader::readFromYamlFile(base_path(self::DESCRIPTION));
+        $examples = 0;
+
+        foreach ($this->schemasWithExamples($openApi) as $where => [$schema, $example]) {
+            try {
+                (new SchemaValidator(SchemaValidator::VALIDATE_AS_RESPONSE))->validate($example, $schema);
+            } catch (SchemaMismatch $mismatch) {
+                $this->fail("The example of {$where} doesn't match its schema: {$mismatch->getMessage()}");
+            }
+            $examples++;
+        }
+
+        $this->assertGreaterThan(10, $examples);
+    }
+
+    /**
+     * The check is only as good as the description is strict, so this makes sure it notices a field
+     * too many, a missing field, a null where none may be and a wrong type.
+     */
+    public function test_answers_that_drift_from_the_description_are_caught()
+    {
+        $response = $this->getJson(route('api.v1.suppliers.show', Supplier::factory()->create()), $this->headersFor(['suppliers:read']))->assertOk();
+        $supplier = $response->json('data');
+        $this->assertDescribed($response, '/api/v1/suppliers/{supplier}');
+
+        foreach ([
+            'a field too many' => [...$supplier, 'notes' => 'Internal'],
+            'a nested field too many' => [...$supplier, 'address' => [...$supplier['address'], 'country' => 'FI']],
+            'a missing field' => array_diff_key($supplier, ['vat_number' => true]),
+            'null where none may be' => [...$supplier, 'name' => null],
+            'a wrong type' => [...$supplier, 'id' => (string) $supplier['id']],
+            'an unknown value' => [...$supplier, 'risk_level' => 'unknown'],
+        ] as $drift => $data) {
+            $drifted = new JsonResponse(['data' => $data], 200, $response->headers->all());
+
+            try {
+                $this->validator()->validate($drifted, '/api/v1/suppliers/{supplier}', 'get');
+                $this->fail("The description let {$drift} through.");
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_token_answers_are_described()
+    {
+        $client = $this->createApiClient(['suppliers:read', 'projects:read']);
+        $path = '/api/oauth/token';
+
+        $this->assertDescribed($this->requestToken($client->id, $client->plainSecret)->assertOk(), $path, 'post');
+        $this->assertDescribed($this->requestToken($client->id, $client->plainSecret, ['scope' => 'projects:read'])->assertOk(), $path, 'post');
+        $this->assertDescribed(
+            $this->withBasicAuth($client->id, (string) $client->plainSecret)->post(route('api.oauth.token'), ['grant_type' => 'client_credentials'])->assertOk(),
+            $path,
+            'post',
+        );
+        $this->flushHeaders();
+
+        $this->assertDescribed($this->requestToken($client->id, null)->assertBadRequest(), $path, 'post');
+        $this->assertDescribed($this->requestToken($client->id, $client->plainSecret, ['grant_type' => 'password'])->assertBadRequest(), $path, 'post');
+        $this->assertDescribed($this->requestToken($client->id, $client->plainSecret, ['scope' => 'everything'])->assertBadRequest(), $path, 'post');
+        $this->assertDescribed($this->requestToken($client->id, 'wrong-secret')->assertUnauthorized(), $path, 'post');
+
+        for ($attempt = 1; $attempt < GuardTokenEndpoint::MAX_FAILURES; $attempt++) {
+            $this->requestToken($client->id, 'wrong-secret');
+        }
+        $this->assertDescribed(
+            $this->requestToken($client->id, $client->plainSecret)->assertTooManyRequests()->assertJsonPath('error', 'too_many_attempts'),
+            $path,
+            'post',
+        );
+
+        // Past the limit of 30 token requests a minute from one address.
+        do {
+            $response = $this->requestToken($client->id, $client->plainSecret);
+        } while ($response->json('error') === 'too_many_attempts');
+        $this->assertDescribed($response->assertTooManyRequests()->assertJsonMissingPath('error'), $path, 'post');
+    }
+
+    public function test_supplier_answers_are_described()
+    {
+        $headers = $this->headersFor(['suppliers:read']);
+        $full = Supplier::factory()->active()->create(['latest_rating_score' => 4.25]);
+        $full->categories()->attach(Category::factory()->count(2)->create());
+        $empty = Supplier::factory()->archived()->create([
+            'supplier_number' => null, 'business_id' => null, 'vat_number' => null, 'street_address' => null,
+            'postal_code' => null, 'city' => null, 'website' => null, 'email' => null, 'phone' => null,
+            'payment_terms' => null, 'currency_code' => null, 'delivery_term' => null, 'delivery_place' => null,
+        ]);
+        Supplier::factory()->create();
+
+        $firstPage = $this->getJson(route('api.v1.suppliers.index', ['per_page' => 2, 'include_archived' => 'true']), $headers)->assertOk();
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->assertDescribed($firstPage, '/api/v1/suppliers');
+        $this->assertDescribed(
+            $this->getJson(route('api.v1.suppliers.index', ['per_page' => 2, 'include_archived' => 'true', 'cursor' => $firstPage->json('next_cursor')]), $headers)
+                ->assertOk()->assertJsonPath('next_cursor', null),
+            '/api/v1/suppliers',
+        );
+        $this->assertDescribed($this->getJson(route('api.v1.suppliers.show', $full), $headers)->assertOk(), '/api/v1/suppliers/{supplier}');
+        $this->assertDescribed($this->getJson(route('api.v1.suppliers.show', $empty), $headers)->assertOk(), '/api/v1/suppliers/{supplier}');
+
+        $this->assertDescribed($this->getJson(route('api.v1.suppliers.index', ['status' => 'nope', 'per_page' => 0]), $headers)->assertUnprocessable(), '/api/v1/suppliers');
+        $this->assertDescribed($this->getJson(route('api.v1.suppliers.show', 999999), $headers)->assertNotFound(), '/api/v1/suppliers/{supplier}');
+        $this->assertDescribed($this->getJson('/api/v1/suppliers/not-a-number', $headers)->assertNotFound(), '/api/v1/suppliers/{supplier}');
+
+        $this->assertRefusalsDescribed(['/api/v1/suppliers' => route('api.v1.suppliers.index'), '/api/v1/suppliers/{supplier}' => route('api.v1.suppliers.show', $full)], ['projects:read']);
+    }
+
+    public function test_project_answers_are_described()
+    {
+        $project = Project::factory()->withDefaultMilestones()->create(['code' => 'P100', 'description' => 'Grid connection']);
+        $bare = Project::factory()->create();
+        $hidden = Project::factory()->create();
+        $client = $this->createApiClient(['projects:read']);
+        app(ProjectApiAccess::class)->replace($client, [$project->id, $bare->id]);
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($client)];
+        [$parent, $child, $empty, $cancelled] = $this->packagesIn($project);
+
+        $firstPage = $this->getJson(route('api.v1.projects.index', ['per_page' => 1]), $headers)->assertOk();
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->assertDescribed($firstPage, '/api/v1/projects');
+        $this->assertDescribed($this->getJson(route('api.v1.projects.index'), $headers)->assertOk()->assertJsonCount(2, 'data'), '/api/v1/projects');
+        $this->assertDescribed($this->getJson(route('api.v1.projects.show', $project), $headers)->assertOk(), '/api/v1/projects/{project}');
+        $this->assertDescribed($this->getJson(route('api.v1.projects.show', $bare), $headers)->assertOk(), '/api/v1/projects/{project}');
+
+        $packages = '/api/v1/projects/{project}/packages';
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'per_page' => 2]), $headers)->assertOk(), $packages);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', $project), $headers)->assertOk()->assertJsonCount(4, 'data'), $packages);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'status' => 'cancelled']), $headers)->assertOk(), $packages);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', $bare), $headers)->assertOk()->assertJsonCount(0, 'data'), $packages);
+
+        $package = '/api/v1/projects/{project}/packages/{package}';
+        foreach ([$parent, $child, $empty, $cancelled] as $each) {
+            $this->assertDescribed($this->getJson(route('api.v1.projects.packages.show', [$project, $each]), $headers)->assertOk(), $package);
+        }
+
+        $this->assertDescribed($this->getJson(route('api.v1.projects.index', ['per_page' => 500]), $headers)->assertUnprocessable(), '/api/v1/projects');
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'status' => 'nope']), $headers)->assertUnprocessable(), $packages);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.show', $hidden), $headers)->assertNotFound(), '/api/v1/projects/{project}');
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', $hidden), $headers)->assertNotFound(), $packages);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.show', [$bare, $parent]), $headers)->assertNotFound(), $package);
+
+        $this->assertRefusalsDescribed([
+            '/api/v1/projects' => route('api.v1.projects.index'),
+            '/api/v1/projects/{project}' => route('api.v1.projects.show', $project),
+            $packages => route('api.v1.projects.packages.index', $project),
+            $package => route('api.v1.projects.packages.show', [$project, $parent]),
+        ], ['suppliers:read']);
+    }
+
+    /**
+     * A sub-package with dates, quantity and a hand flag, its parent, one with nothing filled in, and a cancelled one.
+     *
+     * @return list<Package>
+     */
+    private function packagesIn(Project $project): array
+    {
+        $category = ProjectCategory::factory()->for($project)->create(['code' => 'ELE', 'name' => 'Electrical']);
+        $create = app(CreatePackage::class);
+        $parent = $create->handle($project->fresh(), 'Transformer', $category);
+        $child = $create->handle($project->fresh(), 'Core', $category, $parent);
+        $empty = $create->handle($project->fresh(), 'Cables', null);
+        $cancelled = $create->handle($project->fresh(), 'Old pump', $category);
+
+        $child->forceFill([
+            'description' => 'Oil-filled', 'status' => PackageStatus::Ordered, 'purchase_type' => PurchaseType::Equipment,
+            'quantity' => '2.5', 'unit' => 'pcs', 'risk_flag_reason' => 'Strike at the factory', 'risk_flagged_at' => now(),
+        ])->save();
+        $cancelled->forceFill(['status' => PackageStatus::Cancelled])->save();
+
+        $milestones = $project->milestones()->orderBy('position')->get();
+        foreach ([$parent, $child, $cancelled] as $package) {
+            PackageMilestone::factory()->for($package)->for($milestones[0])->create(['actual_date' => now()->subDays(20)->toDateString()]);
+            PackageMilestone::factory()->for($package)->for($milestones[3])->create(['planned_date' => now()->subDays(3)->toDateString(), 'lead_days' => 30]);
+            PackageMilestone::factory()->for($package)->for($milestones->firstWhere('is_need_date', true))
+                ->create(['planned_date' => now()->addDays(40)->toDateString(), 'forecast_date' => now()->addDays(50)->toDateString(), 'lead_days' => 14]);
+        }
+
+        return [$parent, $child, $empty, $cancelled];
+    }
+
+    /**
+     * No token, a token without the scope, and too many requests.
+     *
+     * @param  array<string, string>  $urls  url by described path
+     * @param  list<string>  $otherScopes  scopes that don't open these urls
+     */
+    private function assertRefusalsDescribed(array $urls, array $otherScopes): void
+    {
+        $withoutScope = $this->headersFor($otherScopes);
+
+        foreach ($urls as $path => $url) {
+            $this->assertDescribed($this->getJson($url)->assertUnauthorized(), $path);
+            $this->assertDescribed($this->getJson($url, ['Authorization' => 'Bearer not-a-token'])->assertUnauthorized(), $path);
+            $this->assertDescribed($this->getJson($url, $withoutScope)->assertForbidden(), $path);
+        }
+
+        // The real limit is 120 a minute; one keeps the test quick, and the answer is the same.
+        RateLimiter::for('api', fn () => Limit::perMinute(1)->by('api-description-test'));
+        $limited = $this->headersFor($otherScopes);
+
+        foreach ($urls as $path => $url) {
+            RateLimiter::clear(md5('api'.'api-description-test'));
+            $this->getJson($url, $limited);
+            $this->assertDescribed($this->getJson($url, $limited)->assertTooManyRequests(), $path);
+        }
+    }
+
+    /**
+     * @param  list<string>  $scopes
+     * @return array<string, string>
+     */
+    private function headersFor(array $scopes): array
+    {
+        return ['Authorization' => 'Bearer '.$this->accessTokenFor($this->createApiClient($scopes))];
+    }
+
+    /**
+     * @param  TestResponse<Response>  $response
+     */
+    private function assertDescribed(TestResponse $response, string $path, string $method = 'get'): void
+    {
+        try {
+            $this->validator()->validate($response->baseResponse, $path, $method);
+        } catch (ValidationException $exception) {
+            $this->fail(sprintf(
+                "The %d answer of %s %s doesn't match %s: %s\n%s",
+                $response->getStatusCode(), strtoupper($method), $path, self::DESCRIPTION,
+                $exception->getMessage(), $response->getContent(),
+            ));
+        }
+
+        $this->addToAssertionCount(1);
+    }
+
+    private function validator(): ValidatorInterface
+    {
+        return self::$validator ??= ValidatorBuilder::fromYamlFile(base_path(self::DESCRIPTION))->getValidator();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function description(): array
+    {
+        return self::$parsed ??= Yaml::parseFile(base_path(self::DESCRIPTION));
+    }
+
+    /**
+     * The form request a route's controller method takes, which lists every query parameter it accepts.
+     */
+    private function formRequestOf(Route $route): ?FormRequest
+    {
+        [$controller, $method] = explode('@', $route->getActionName());
+
+        foreach ((new ReflectionMethod($controller, $method))->getParameters() as $parameter) {
+            $type = $parameter->getType();
+
+            if ($type instanceof ReflectionNamedType && is_subclass_of($type->getName(), FormRequest::class)) {
+                return new ($type->getName());
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function resolved(array $item): array
+    {
+        if (! isset($item['$ref'])) {
+            return $item;
+        }
+
+        return Arr::get($this->description(), str_replace('/', '.', substr($item['$ref'], strlen('#/'))));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function describedOperations(): array
+    {
+        $operations = [];
+
+        foreach ($this->description()['paths'] as $path => $item) {
+            foreach (array_intersect(array_keys($item), self::HTTP_METHODS) as $method) {
+                $operations[] = strtoupper($method).' '.$path;
+            }
+        }
+        sort($operations);
+
+        return $operations;
+    }
+
+    /**
+     * @return iterable<string, array{Schema, mixed}>
+     */
+    private function schemasWithExamples(OpenApi $openApi): iterable
+    {
+        foreach ($openApi->components->schemas ?? [] as $name => $schema) {
+            if ($schema instanceof Schema && $schema->example !== null) {
+                yield "schema {$name}" => [$schema, $schema->example];
+            }
+        }
+
+        foreach ($openApi->paths ?? [] as $path => $item) {
+            foreach ($item->getOperations() as $method => $operation) {
+                foreach ($operation->responses ?? [] as $status => $response) {
+                    foreach ($response->content ?? [] as $type => $media) {
+                        if ($media->example !== null && $media->schema instanceof Schema) {
+                            yield "{$method} {$path} {$status} {$type}" => [$media->schema, $media->example];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
