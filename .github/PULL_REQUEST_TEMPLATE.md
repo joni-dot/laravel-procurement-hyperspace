@@ -24,6 +24,7 @@
 
 - [ ] Server-side permission check on every new or changed route; responses checked per role
 - [ ] New company tables have row-level security; new record pages are in `CrossCompanyAccessTest`
+- [ ] Changes to company records reach the audit log; personal data and free text recorded only as "changed"; new entries visible only to those who may see the record
 - [ ] Every field validated by a form request; lists read with `ListFilters`; no `v-html`, inline script or unescaped text
 - [ ] New rate limits have their own name; new email links come from `APP_URL`; no answer or timing reveals whether an address has an account
 - [ ] No secret or real data in the diff; new logs and error context hold ids only

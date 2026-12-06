@@ -24,6 +24,7 @@ A change is done when every line below is true, or the pull request says which o
 - [ ] Every new table with company data has `company_id`, row-level security and company links from `CompanyIsolation`, and its model uses `BelongsToCompany`.
 - [ ] Every new company page is under `/{company}` and, if it takes a record, is in `CrossCompanyAccessTest`. Every new top-level path is in `App\Rules\CompanySlug::RESERVED`.
 - [ ] Nothing is deleted that is kept on purpose: suppliers are archived, packages cancelled, users and memberships deactivated (README; CLAUDE.md "Records are kept").
+- [ ] Every change to a company's records reaches the audit log (README "Audit log"): a new table or column is recorded in its model's `auditDefinition()` or left out on purpose, personal data and free text are `private()`, and saves without model events (query-builder updates, pivot syncs, imports) record through `AuditLog`. A new kind of entry is read only through `AuditEntry::visibleTo()`, with the same rule as the record's own page.
 
 **Input and output**
 
