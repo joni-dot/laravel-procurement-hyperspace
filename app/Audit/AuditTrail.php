@@ -3,6 +3,7 @@
 namespace App\Audit;
 
 use App\Companies\CurrentCompany;
+use App\Models\ApiClient;
 use App\Models\Membership;
 use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,10 +17,11 @@ use UnexpectedValueException;
 /**
  * Turns audit entries into what the history pages show (resources/js/types/audit.ts): who, when, what happened
  * to which record, and each changed field in words. A page of entries takes a fixed number of queries: one for
- * people's names, one per reference field and one per subject type with live names, however many entries.
+ * people's names, one for API clients' names, one per reference field and one per subject type with live names,
+ * however many entries.
  *
- * People are named as the company knows them (Membership::nameOnRecordsSql()); the platform and the system are
- * never named.
+ * People are named as the company knows them (Membership::nameOnRecordsSql()), API clients by their name (revoked
+ * ones too); the platform and the system are never named.
  *
  * @phpstan-type Change array{field: string, type: 'text'|'date'|'datetime'|'private', old: string|null, new: string|null}
  * @phpstan-type DescribedEntry array{id: int, at: string, actor: array{type: string, name: string|null}, event: string, subject: array{type: string, name: string|null, url: string|null}, changes: list<Change>}
@@ -104,11 +106,12 @@ final class AuditTrail
 
         $definitions = $this->kinds->definitions();
         $names = $this->peopleNames($entries, $definitions);
+        $apiClientNames = $this->apiClientNames($entries);
         $references = $this->referenceNames($entries, $definitions);
         $liveLabels = $this->liveLabels($entries, $definitions);
         $urls = $this->urls($entries, $kinds);
 
-        return array_values(array_map(function (AuditEntry $entry) use ($definitions, $names, $references, $liveLabels, $urls): array {
+        return array_values(array_map(function (AuditEntry $entry) use ($definitions, $names, $apiClientNames, $references, $liveLabels, $urls): array {
             $definition = $definitions[$entry->subject_type];
 
             return [
@@ -116,7 +119,11 @@ final class AuditTrail
                 'at' => $entry->created_at->toIso8601String(),
                 'actor' => [
                     'type' => $entry->actor_type,
-                    'name' => $entry->actor_type === AuditActor::USER ? ($names[$entry->actor_user_id] ?? null) : null,
+                    'name' => match ($entry->actor_type) {
+                        AuditActor::USER => $names[$entry->actor_user_id] ?? null,
+                        AuditActor::API_CLIENT => $apiClientNames[$entry->actor_api_client_id] ?? null,
+                        default => null,
+                    },
                 ],
                 'event' => $definition->eventLabel($entry->event) ?? $this->eventLabel($entry->event),
                 'subject' => [
@@ -287,6 +294,35 @@ final class AuditTrail
                 ->where('memberships.company_id', $this->currentCompany->id() ?? 0))
             ->whereIn('users.id', array_values(array_unique($ids)))
             ->selectRaw('users.id, '.Membership::nameOnRecordsSql().' as name')
+            ->pluck('name', 'id')
+            ->map(fn (mixed $name) => (string) $name)
+            ->all();
+    }
+
+    /**
+     * The names of the API clients acting, in one query. Revoked clients are kept, so they are still named.
+     *
+     * @param  Collection<int, AuditEntry>  $entries
+     * @return array<string, string> by client id
+     */
+    private function apiClientNames(Collection $entries): array
+    {
+        $ids = $entries
+            ->where('actor_type', AuditActor::API_CLIENT)
+            ->pluck('actor_api_client_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return ApiClient::query()
+            // API clients have no row-level security and no company scope: name the company by hand.
+            ->where('company_id', $this->currentCompany->id() ?? 0)
+            ->whereIn('id', $ids)
             ->pluck('name', 'id')
             ->map(fn (mixed $name) => (string) $name)
             ->all();

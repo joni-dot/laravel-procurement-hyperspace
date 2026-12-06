@@ -3,7 +3,8 @@ import { trans } from '@/lib/i18n';
 import type { AuditChange, AuditHistoryEntry } from '@/types';
 
 /**
- * Who made an audit entry's change, in words. The platform and the system are never named.
+ * Who made an audit entry's change, in words. The platform and the system are never named; another system that
+ * changed it through the API is named by its API client.
  */
 export function auditActorName(entry: AuditHistoryEntry): string {
     switch (entry.actor.type) {
@@ -11,6 +12,10 @@ export function auditActorName(entry: AuditHistoryEntry): string {
             return trans('Platform');
         case 'system':
             return trans('System');
+        case 'api_client':
+            return entry.actor.name === null
+                ? trans('API client')
+                : trans('API: :name', { name: entry.actor.name });
         default:
             return entry.actor.name ?? trans('Unknown person');
     }
