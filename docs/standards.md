@@ -50,6 +50,7 @@ A change is done when every line below is true, or the pull request says which o
 
 - [ ] New behaviour has feature tests, including one per role for access and one for another company's record. A new page or user flow has a browser test.
 - [ ] A fix has a test that failed before the fix.
+- [ ] Access tests for new routes and unit tests for new business rules were written before the code and seen to fail.
 - [ ] New lists and filters were measured against the demo data (about 2,000 suppliers, a project of about 3,000 packages): queries don't grow with the number of rows, and new filters use an index.
 - [ ] Background work is idempotent (safe to run twice) and runs inside a company.
 
@@ -196,6 +197,7 @@ Readable code is a security control: a reviewer can only find what they can read
 ### Tests
 
 - **Every change has tests at the right level.** A rule gets a unit test. A route gets a feature test. A page or user flow gets a browser test. A bug fix gets a test that failed before the fix.
+- **Access and business rules are tested first.** Before writing a new route, write its access tests from the README: every role, another company's record and a signed-out visitor. Before writing a business rule (risk, dates, numbering, counts, scores), write its unit tests from the README. Run them, see them fail, then write the code. A test written after the code tends to check what the code does, mistakes included; a test written from the README checks what it should do. A refusal test passes before the route exists, so the set always includes a role that is allowed in, which fails until the code is there. Pages and user flows are built first and get their browser test before merge, because their layout changes while they are built.
 - **Every new route is tested for every role,** including a user from another company and a signed-out visitor, and the test asserts on what the response contains, not just the status code.
 - **Tests are independent and fast.** Each test builds its own data with factories and runs inside its own company. No test depends on another's data or on the clock (`Carbon::setTestNow`).
 - **Guard tests protect the rules.** `CompanyIsolationTest`, `CrossCompanyAccessTest`, `CompanySlugTest`, `ModuleBoundariesTest`, `TranslationsTest`, `SeedersRefuseProductionTest`, `ContentSecurityPolicyTest`, `SecurityHeadersTest` and the query-count tests exist so a rule can't be broken quietly. A new rule gets a guard test.
