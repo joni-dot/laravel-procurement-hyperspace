@@ -16,7 +16,7 @@ class ApiScopesTest extends TestCase
 {
     public function test_each_module_registers_its_own_scopes_in_the_order_the_modules_load()
     {
-        $this->assertSame(['suppliers:read', 'certificates:read', 'contracts:read', 'projects:read'], app(ApiScopes::class)->values());
+        $this->assertSame(['suppliers:read', 'ratings:read', 'certificates:read', 'contracts:read', 'spend:read', 'projects:read'], app(ApiScopes::class)->values());
     }
 
     public function test_tokens_can_be_issued_for_exactly_the_registered_scopes()
@@ -35,17 +35,19 @@ class ApiScopesTest extends TestCase
     }
 
     /**
-     * Contract details are for buyers and admins only in the app, so the admin is warned before giving them to a system.
+     * Contract details and spend are for buyers and admins only in the app, so the admin is warned before giving them
+     * to a system.
      */
-    public function test_only_the_contracts_scope_gives_restricted_data()
+    public function test_only_the_contracts_and_spend_scopes_give_restricted_data()
     {
         $restricted = array_values(array_filter(app(ApiScopes::class)->all(), fn (ApiScope $scope) => $scope->restricted));
 
-        $this->assertSame(['contracts:read'], array_map(fn (ApiScope $scope) => $scope->value, $restricted));
+        $this->assertSame(['contracts:read', 'spend:read'], array_map(fn (ApiScope $scope) => $scope->value, $restricted));
     }
 
     /**
-     * A data route without a scope check would be open to every client of the company, whatever an admin ticked.
+     * A data route without a scope check would be open to every client of the company, whatever an admin ticked. A
+     * route that joins two modules' data checks both scopes.
      */
     public function test_every_data_route_of_the_api_checks_a_registered_scope()
     {
@@ -58,14 +60,17 @@ class ApiScopesTest extends TestCase
                 ->filter(fn ($middleware) => is_string($middleware) && str_starts_with($middleware, RequireApiScope::class.':'))
                 ->map(fn (string $middleware) => substr($middleware, strlen(RequireApiScope::class.':')));
 
-            $this->assertCount(1, $scopes, "{$route->uri()} must check exactly one scope.");
-            $this->assertNotNull(app(ApiScopes::class)->find($scopes->first()), "{$route->uri()} checks a scope nobody registered.");
+            $this->assertNotEmpty($scopes, "{$route->uri()} must check a scope.");
+
+            foreach ($scopes as $scope) {
+                $this->assertNotNull(app(ApiScopes::class)->find($scope), "{$route->uri()} checks {$scope}, which nobody registered.");
+            }
         }
     }
 
     public function test_an_unknown_scope_is_not_found()
     {
-        $this->assertNull(app(ApiScopes::class)->find('spend:read'));
+        $this->assertNull(app(ApiScopes::class)->find('orders:read'));
     }
 
     public function test_a_scope_cannot_be_registered_twice()

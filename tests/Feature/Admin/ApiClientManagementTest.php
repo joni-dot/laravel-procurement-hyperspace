@@ -83,7 +83,7 @@ class ApiClientManagementTest extends TestCase
             ->get(route('admin.api-clients.index'))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('scopes', fn ($scopes) => collect($scopes)->where('restricted', true)->pluck('value')->all() === ['contracts:read']));
+                ->where('scopes', fn ($scopes) => collect($scopes)->where('restricted', true)->pluck('value')->all() === ['contracts:read', 'spend:read']));
     }
 
     public function test_creating_a_client_shows_its_secret_once_and_stores_a_hash()
