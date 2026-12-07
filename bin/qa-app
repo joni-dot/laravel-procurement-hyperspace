@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Gives each QA tester (a person or an agent) a copy of the app of its own: the built frontend, the
+# browser test data on a database of its own (qa_<name>), emails in Mailpit. Run from the host.
+#
+#   bin/qa-app start <name>                  builds the frontend and starts (or restarts) that copy
+#   bin/qa-app run <name> <script> [args]    runs a Playwright script from tests/Qa/.work/<name>/ against it
+#   bin/qa-app reset <name>                  restarts the copy, which fills its database again
+#   bin/qa-app logs <name>                   the end of that copy's Laravel log
+#   bin/qa-app artisan <name> <command...>   an artisan command on that copy, for example schedule:run
+#   bin/qa-app stop <name>                   removes the copy and its database (tests/Qa/.work stays)
+#   bin/qa-app list                          the copies that are running
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+usage() {
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+action="${1:-}"
+[ -n "$action" ] || usage
+shift
+
+project="$(basename "$PWD")"
+
+if [ "$action" = 'list' ]; then
+    docker ps --filter "name=^${project}-qa-" --format '{{.Names}}  {{.Status}}' | sed "s/^${project}-qa-//"
+    exit 0
+fi
+
+name="${1:-}"
+[ -n "$name" ] || usage
+shift
+
+# The name becomes part of a database name, so only short lowercase names are allowed.
+if ! [[ "$name" =~ ^[a-z0-9]{1,20}$ ]]; then
+    echo "The name may only have lowercase letters and digits (at most 20): $name" >&2
+    exit 2
+fi
+
+container="${project}-qa-${name}"
+database="qa_${name}"
+work="tests/Qa/.work/${name}"
+
+psql() {
+    docker compose exec -T pgsql sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1"' _ "$1"
+}
+
+app_env() {
+    # The same settings tests/Qa/serve.sh gives the web server; keep the two lists equal.
+    printf '%s\n' -e APP_ENV=testing -e APP_DEBUG=false -e APP_URL=http://localhost:8001 -e BCRYPT_ROUNDS=4 \
+        -e CACHE_STORE=array -e DB_DATABASE="$database" -e DB_URL= -e LARAVEL_STORAGE_PATH=/tmp/hyperspace-qa/storage \
+        -e MAIL_MAILER=smtp -e MAIL_REQUIRE_TLS=false -e QUEUE_CONNECTION=sync -e SESSION_DRIVER=file
+}
+
+# Scripts started with `run` share the copy's network; restarting the copy cuts them off.
+refuse_while_scripts_run() {
+    local id
+    id="$(docker inspect -f '{{.Id}}' "$container" 2>/dev/null)" || return 0
+    if docker ps -q | xargs -r docker inspect -f '{{.HostConfig.NetworkMode}}' | grep -qx "container:${id}"; then
+        echo "A script is running against the QA copy '$name'; wait for it to finish first." >&2
+        exit 1
+    fi
+}
+
+require_running() {
+    if [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" != 'true' ]; then
+        echo "The QA copy '$name' isn't running: bin/qa-app start $name" >&2
+        exit 1
+    fi
+}
+
+wait_until_ready() {
+    for _ in $(seq 1 120); do
+        if [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" != 'true' ]; then
+            echo "The QA copy '$name' stopped while starting:" >&2
+            docker logs --tail 40 "$container" >&2
+            exit 1
+        fi
+        if docker exec "$container" curl --silent --fail --output /dev/null http://localhost:8001/login; then
+            echo "QA copy '$name' is ready. Scripts go in ${work}/; run them with: bin/qa-app run $name <script>"
+            return
+        fi
+        sleep 1
+    done
+    echo "The QA copy '$name' didn't answer within two minutes:" >&2
+    docker logs --tail 40 "$container" >&2
+    exit 1
+}
+
+build_frontend() {
+    if [ -f public/hot ]; then
+        echo 'Stop the Vite dev server first: the QA copies need the built frontend.' >&2
+        exit 1
+    fi
+    # One build at a time, also with the browser tests, which build too.
+    exec 8>"$(git rev-parse --git-common-dir)/frontend-build.lock"
+    flock 8
+    # Old files stay, so copies already serving pages from the previous build keep working.
+    ./vendor/bin/sail pnpm run build --emptyOutDir=false >/dev/null
+    flock --unlock 8
+}
+
+case "$action" in
+    start)
+        ./vendor/bin/sail up -d >/dev/null
+        refuse_while_scripts_run
+        if [ "$(psql "SELECT 1 FROM pg_database WHERE datname = '${database}'")" != '1' ]; then
+            psql "CREATE DATABASE ${database}" >/dev/null
+        fi
+        # The app's restricted database user needs the same rights here as in the other databases.
+        # Granted on every start (it is safe to repeat), so an interrupted first start can't leave them out.
+        docker compose exec -T pgsql sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$1" -v app_user="$APP_DB_USERNAME" -v owner="$POSTGRES_USER" -f /docker-entrypoint-initdb.d/app-role.sql.inc' _ "$database" >/dev/null
+        build_frontend
+        docker rm --force "$container" >/dev/null 2>&1 || true
+        docker compose --profile qa run --detach --name "$container" -e QA_NAME="$name" qa-app >/dev/null
+        mkdir -p "$work"
+        wait_until_ready
+        ;;
+    reset)
+        require_running
+        refuse_while_scripts_run
+        docker restart "$container" >/dev/null
+        wait_until_ready
+        ;;
+    run)
+        require_running
+        script="${1:-}"
+        [ -n "$script" ] || usage
+        shift
+        # Scripts live inside the project, so they find its node_modules.
+        case "$(realpath -m "$script")" in
+            "$(realpath -m "$work")"/*) ;;
+            *)
+                echo "Put the script in ${work}/ (it is ignored by git): $script" >&2
+                exit 2
+                ;;
+        esac
+        image="$(grep -o "mcr.microsoft.com/playwright:[^']*" compose.yaml)"
+        # Sharing the copy's network makes it "localhost", which browsers treat as secure, like HTTPS.
+        exec docker run --rm --network "container:${container}" --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e QA_NAME="$name" -v "$PWD:/app" -w /app "$image" \
+            node "$(realpath -m --relative-to="$(realpath "$PWD")" "$script")" "$@"
+        ;;
+    logs)
+        require_running
+        docker exec "$container" sh -c 'tail -n "${1:-100}" /tmp/hyperspace-qa/storage/logs/laravel.log 2>/dev/null || echo "(no log lines yet)"' _ "${1:-100}"
+        ;;
+    artisan)
+        require_running
+        # shellcheck disable=SC2046 # app_env prints one option per line on purpose.
+        exec docker exec -u sail $(app_env) "$container" php artisan "$@"
+        ;;
+    stop)
+        docker rm --force "$container" >/dev/null 2>&1 || true
+        # FORCE ends connections the removed copy or an artisan session may still hold.
+        psql "DROP DATABASE IF EXISTS ${database} WITH (FORCE)" >/dev/null
+        echo "Removed the QA copy '$name' and ${database}. Its scripts and findings stay in ${work}/."
+        ;;
+    *)
+        usage
+        ;;
+esac
