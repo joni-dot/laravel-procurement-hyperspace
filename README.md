@@ -523,6 +523,23 @@ If a test fails, the screenshot and a step-by-step trace are in `tests/Browser/.
 
 The Playwright version is set in three places that must match: `package.json`, `compose.yaml` and `.github/workflows/tests.yml`.
 
+## QA testing
+
+Browser tests check what someone thought of; QA testing tries what nobody did. A QA tester (a person or an agent) uses the app in a real browser as each role, the way the people it's made for would: odd input, double clicks, the Back button, two tabs, keyboard only, Firefox and Safari's engine, phone sizes, and an automatic accessibility check (axe-core, WCAG 2.1 AA) on every page. Every reported problem is reproduced before it's fixed, with a test that fails without the fix.
+
+Each tester gets a copy of the app of their own, filled with the browser test data on a database of its own (`qa_<name>`). Its emails go to Mailpit (http://localhost:8025 by default).
+
+```bash
+bin/qa-app start q1                              # build the frontend and start copy "q1"
+bin/qa-app run q1 tests/Qa/.work/q1/script.ts    # run a Playwright script against it
+bin/qa-app logs q1                               # the server's errors
+bin/qa-app stop q1                               # remove the copy and its database
+```
+
+Two things a copy can't show: rate limits (it keeps its cache in memory, so limits don't hold between requests) and which copy sent an email to a seeded address (the copies share Mailpit, so testers invite addresses of their own). Expiry of links needs the clock moved by hand.
+
+Scripts go in `tests/Qa/.work/<name>/` (ignored by git) and use the helpers in `tests/Qa/support/qa.ts`: signing in as any role, screenshots, the accessibility check and emails. Pull requests that change a page or a user flow get a QA pass before they open (docs/standards.md "Review").
+
 ## Security rules for developers
 
 - **No inline JavaScript.** The Content Security Policy only lets the browser run scripts from this app's own files. `<script>` blocks, `onclick="..."` attributes and scripts from other websites are blocked. If a Blade view truly needs an inline script, give it `nonce="{{ Vite::cspNonce() }}"`.

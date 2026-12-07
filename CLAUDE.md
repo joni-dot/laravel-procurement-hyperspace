@@ -19,11 +19,12 @@ bin/test-changed                         # only the PHP tests the changes can af
 ./vendor/bin/sail restart queue scheduler  # after changing PHP that runs in the background
 bin/image-smoke-test http://localhost:8080   # checks a running production setup (see docs/hosting.md)
 tests/Browser/run.sh                     # real-browser tests, run from the host; see /browser-test
+bin/qa-app start <name>                  # a QA tester's own copy of the app (README "QA testing", /qa-test)
 ```
 
 There is no `.env.testing`: `artisan ... --env=testing` still uses the development database. Only `artisan test` (phpunit.xml) and `bin/agent-test` reach the test databases, so never migrate or seed with `--env=testing`.
 
-Helper scripts for several agents working at once, run from the host: `bin/agent-test <name>` (tests on the agent's own database), `bin/test-changed --agent <name>` (only the tests the changes can affect, on that database), `bin/browser-test` (browser tests behind a lock), `bin/sync-check --fix` and `bin/lint-files <files>`.
+Helper scripts for several agents working at once, run from the host: `bin/agent-test <name>` (tests on the agent's own database), `bin/test-changed --agent <name>` (only the tests the changes can affect, on that database), `bin/browser-test` (browser tests behind a lock), `bin/sync-check --fix`, `bin/lint-files <files>` and `bin/qa-app` (a copy of the app per QA tester, on its own `qa_<name>` database).
 
 `ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests, the PHP tests in parallel (`artisan test --parallel`; add `--parallel` to `bin/agent-test` too). GitHub runs the same command and the browser tests on every pull request, the browser tests split into three jobs. A pull request that changes only Markdown, `docs/` or `LICENSE` gets only a Markdown format check instead (`.github/docs-only.sh`, `DocsOnlyChangeTest`); a file anything reads at run or build time must never count as documentation there. The required check `ci` passes when every job the change needed passed (`.github/workflows/tests.yml`).
 
