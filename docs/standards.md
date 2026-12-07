@@ -51,6 +51,7 @@ A change is done when every line below is true, or the pull request says which o
 - [ ] New behaviour has feature tests, including one per role for access and one for another company's record. A new page or user flow has a browser test.
 - [ ] A fix has a test that failed before the fix.
 - [ ] Access tests for new routes and unit tests for new business rules were written before the code and seen to fail.
+- [ ] A change to a page or user flow had a QA pass (or the pull request says why not): its confirmed bugs, security and serious accessibility problems are fixed with tests.
 - [ ] New lists and filters were measured against the demo data (about 2,000 suppliers, a project of about 3,000 packages): queries don't grow with the number of rows, and new filters use an index.
 - [ ] Background work is idempotent (safe to run twice) and runs inside a company.
 
@@ -213,6 +214,7 @@ Every pull request is reviewed before it is merged, by someone (or some agent) w
 - **A confirmed high or medium finding blocks the merge** until it is fixed with a test. Low findings are fixed when small, or written down as open.
 - **A behaviour decision belongs to the product owner,** not the reviewer or the author: ask, don't guess.
 - **The pull request reports the review:** found, confirmed, refuted, not proven; fixed; left open and why.
+- **A change to a page or user flow also gets a QA pass** (README "QA testing"): testers who don't see the code use the app in real browsers as every role it changes, with an accessibility check (WCAG 2.1 AA) on every page. Every report is reproduced before it is fixed with a test; a confirmed bug, security problem or serious accessibility problem blocks the merge like a review finding; suggestions go to the product owner. Changes with nothing a person sees in the browser (API only, docs, dependencies) skip it and say so.
 
 ## What blocks a merge
 

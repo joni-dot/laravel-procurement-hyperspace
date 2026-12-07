@@ -59,3 +59,4 @@ yarn-error.log
 
 /tests/Browser/.auth
 /tests/Browser/.output
+/tests/Qa/.work

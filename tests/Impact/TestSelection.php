@@ -38,7 +38,7 @@ final class TestSelection
     private const array UNSEEN_BY_TESTS = [
         '*.md', 'LICENSE', '.editorconfig', '.gitattributes', '.gitignore', '.dockerignore',
         'pint.json', 'phpstan.neon', 'playwright.config.ts',
-        'docs/*', '.github/*', '.claude/*', 'bin/*', 'storage/*', 'tests/Browser/*',
+        'docs/*', '.github/*', '.claude/*', 'bin/*', 'storage/*', 'tests/Browser/*', 'tests/Qa/*',
     ];
 
     /**

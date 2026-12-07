@@ -15,7 +15,12 @@ compose() {
 }
 
 ./vendor/bin/sail up -d
-./vendor/bin/sail pnpm run build
+# One build at a time, also with bin/qa-app, which builds too.
+exec 8>"$(git rev-parse --git-common-dir)/frontend-build.lock"
+flock 8
+# Old files stay, so a QA copy (bin/qa-app) serving the previous build keeps working.
+./vendor/bin/sail pnpm run build --emptyOutDir=false
+flock --unlock 8
 
 trap 'compose rm --force --stop browser-app' EXIT
 compose up --detach --wait --force-recreate browser-app

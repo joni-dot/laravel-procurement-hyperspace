@@ -142,6 +142,23 @@ services:
             HOME: /tmp
         volumes:
             - '.:/app'
+    # Used only by bin/qa-app: one copy of the app per QA tester, each on a database of its own
+    # (qa_<name>). Started with `compose run --name`, so several can run at once. No ports published.
+    qa-app:
+        image: 'sail-8.5/app'
+        profiles:
+            - qa
+        command: 'bash tests/Qa/serve.sh'
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            pgsql:
+                condition: service_healthy
 networks:
     sail:
         driver: bridge

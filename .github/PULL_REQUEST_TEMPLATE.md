@@ -16,6 +16,10 @@
 
 <!-- Found N, confirmed C, refuted R, not proven P. Fixed: … Left open: … and why. -->
 
+**QA**
+
+<!-- Pages and flows changed: N testers, browsers and sizes. Reported N, confirmed C, suggestions G, not reproduced R. Fixed: … Left open: … Or: not needed, and why (API only, docs). -->
+
 **Checks**
 
 <!-- composer ci:check: N tests passed, PHPStan 0. Browser tests: N/N. -->
@@ -29,7 +33,7 @@
 - [ ] New rate limits have their own name; new email links come from `APP_URL`; no answer or timing reveals whether an address has an account
 - [ ] No secret or real data in the diff; new logs and error context hold ids only
 - [ ] Rules live in one place; no new static-analysis suppressions without a reason; texts translated
-- [ ] Tests for new behaviour (every role, another company's record); browser test for a new page or flow; access and business-rule tests, and a fix's test, failed before the code
+- [ ] Tests for new behaviour (every role, another company's record); browser test for a new page or flow; QA pass for a changed page or flow; access and business-rule tests, and a fix's test, failed before the code
 - [ ] New lists and filters measured against the demo data; background work is idempotent and runs inside a company
 - [ ] New packages and actions pinned, licence checked, `composer audit` and `pnpm audit --prod` clean
 - [ ] README, CLAUDE.md, `docs/` and `.env.example` updated where someone would look
