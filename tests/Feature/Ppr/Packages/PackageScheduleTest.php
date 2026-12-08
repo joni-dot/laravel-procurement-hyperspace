@@ -14,11 +14,12 @@ use App\Modules\Ppr\Models\ProjectMilestone;
 use App\Modules\Ppr\Scheduling\Days;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 class PackageScheduleTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private User $manager;
 
@@ -45,7 +46,7 @@ class PackageScheduleTest extends TestCase
 
         foreach ([$this->member(ProjectRole::Viewer), User::factory()->create()] as $user) {
             $this->actingAs($user)->get($this->editUrl($package))->assertForbidden();
-            $this->actingAs($user)->put($this->updateUrl($package), $payload)->assertForbidden();
+            $this->actingAs($user)->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), ...$this->packageDatesFormVersion($package), ...$payload])->assertForbidden();
         }
 
         $this->assertDatabaseCount('package_milestones', 0);
@@ -61,9 +62,9 @@ class PackageScheduleTest extends TestCase
         $payload = ['milestones' => [$this->row('Order placed', forecast: '2027-01-10')]];
 
         $this->actingAs($owner)->get($this->editUrl($own))->assertOk();
-        $this->actingAs($owner)->put($this->updateUrl($own), $payload)->assertRedirect(route('projects.packages.show', [$this->project, $own]));
+        $this->actingAs($owner)->put($this->updateUrl($own), [...$this->packageDatesFormVersion($own), ...$this->packageDatesFormVersion($own), ...$payload])->assertRedirect(route('projects.packages.show', [$this->project, $own]));
         $this->actingAs($owner)->get($this->editUrl($someoneElses))->assertForbidden();
-        $this->actingAs($owner)->put($this->updateUrl($someoneElses), $payload)->assertForbidden();
+        $this->actingAs($owner)->put($this->updateUrl($someoneElses), [...$this->packageDatesFormVersion($someoneElses), ...$this->packageDatesFormVersion($someoneElses), ...$payload])->assertForbidden();
 
         $this->assertDatabaseHas('package_milestones', ['package_id' => $own->id, 'forecast_date' => '2027-01-10']);
         $this->assertDatabaseMissing('package_milestones', ['package_id' => $someoneElses->id]);
@@ -96,7 +97,7 @@ class PackageScheduleTest extends TestCase
         $this->setDates($package, 'Specification ready', ['actual_date' => '2026-09-01']);
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [
                 $this->row('Order placed', planned: '2027-01-15', forecast: '2027-01-10', lead: 30),
                 $this->row('Required on site', planned: '2027-06-30', lead: 30),
             ]])
@@ -121,7 +122,7 @@ class PackageScheduleTest extends TestCase
         $this->setDates($package, 'Order placed', ['forecast_date' => '2027-01-10', 'lead_days' => 30]);
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Order placed'), $this->row('Offers received')]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Order placed'), $this->row('Offers received')]])
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseCount('package_milestones', 0);
@@ -132,7 +133,7 @@ class PackageScheduleTest extends TestCase
         $package = $this->addPackage('Transformer');
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [
                 $this->row('Specification ready', lead: 10),
                 $this->row('Request for quotation sent', lead: 10),
             ]])
@@ -148,7 +149,7 @@ class PackageScheduleTest extends TestCase
         $otherMilestone = ProjectMilestone::factory()->create();
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [
                 ['id' => $otherMilestone->id, 'planned_date' => '2027-01-01', 'forecast_date' => null, 'actual_date' => null, 'lead_days' => null],
             ]])
             ->assertSessionHasErrors(['milestones.0.id' => 'This milestone is not part of the project.']);
@@ -161,7 +162,7 @@ class PackageScheduleTest extends TestCase
         $package = $this->addPackage('Transformer');
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [
                 $this->row('Order placed', forecast: '2027-01-10'),
                 $this->row('Order placed', forecast: '2027-02-10'),
             ]])
@@ -178,14 +179,14 @@ class PackageScheduleTest extends TestCase
         $this->actingAs($buyer)->get($this->editUrl($package))->assertInertia(fn ($page) => $page->where('canChangePlannedDates', false));
 
         $this->actingAs($buyer)
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Required on site', planned: '2027-07-31')]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Required on site', planned: '2027-07-31')]])
             ->assertSessionHasErrors(['milestones.0.planned_date' => $message]);
         $this->actingAs($buyer)
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Required on site', planned: null)]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Required on site', planned: null)]])
             ->assertSessionHasErrors(['milestones.0.planned_date' => $message]);
 
         $this->actingAs($buyer)
-            ->put($this->updateUrl($package), ['milestones' => [
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [
                 $this->row('Order placed', planned: '2027-01-15'),
                 $this->row('Required on site', planned: '2027-06-30', forecast: '2027-06-20'),
             ]])
@@ -206,10 +207,10 @@ class PackageScheduleTest extends TestCase
         $this->setDates($package, 'Order placed', ['planned_date' => '2027-01-15']);
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Required on site', planned: '2027-07-31')]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Required on site', planned: '2027-07-31')]])
             ->assertSessionHasNoErrors();
         $this->actingAs(User::factory()->admin()->create())
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Order placed', planned: null)]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Order placed', planned: null)]])
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('package_milestones', ['project_milestone_id' => $this->milestoneId('Required on site'), 'planned_date' => '2027-07-31']);
@@ -222,11 +223,11 @@ class PackageScheduleTest extends TestCase
         $tomorrow = Days::add(Days::latestToday(), 1);
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Order placed', actual: $tomorrow)]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Order placed', actual: $tomorrow)]])
             ->assertSessionHasErrors(['milestones.0.actual_date' => 'An actual date can’t be in the future.']);
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Order placed', actual: Days::latestToday(), forecast: $tomorrow)]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Order placed', actual: Days::latestToday(), forecast: $tomorrow)]])
             ->assertSessionHasNoErrors();
     }
 
@@ -237,7 +238,7 @@ class PackageScheduleTest extends TestCase
         $this->travelTo(now('UTC')->setDate(2027, 1, 1)->setTime(23, 30));
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [$this->row('Order placed', actual: '2027-01-02')]])
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Order placed', actual: '2027-01-02')]])
             ->assertSessionHasNoErrors();
     }
 
@@ -246,7 +247,7 @@ class PackageScheduleTest extends TestCase
         $package = $this->addPackage('Transformer');
 
         $this->actingAs($this->manager)
-            ->put($this->updateUrl($package), ['milestones' => [
+            ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [
                 $this->row('Request for quotation sent', planned: '1999-12-31', lead: 3651),
                 $this->row('Offers received', forecast: '2101-01-01', lead: -1),
                 $this->row('Order placed', planned: '15.01.2027', lead: 2),

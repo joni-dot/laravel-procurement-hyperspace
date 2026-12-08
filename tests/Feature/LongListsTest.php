@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 /**
@@ -23,7 +24,7 @@ use Tests\TestCase;
  */
 class LongListsTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private const int LONG = 10_000;
 
@@ -125,7 +126,7 @@ class LongListsTest extends TestCase
 
         $response = $this->timed(fn () => $this->actingAs($manager)->put(
             route('projects.packages.schedule.update', [$project, $package]),
-            ['milestones' => array_fill(0, self::LONG, $row)],
+            [...$this->packageDatesFormVersion($package), 'milestones' => array_fill(0, self::LONG, $row)],
         ));
 
         $this->assertRefusedWithoutCheckingEveryItem($response, 'milestones');

@@ -13,11 +13,12 @@ use App\Modules\Ppr\Models\ProjectMember;
 use App\Modules\Ppr\Notifications\PackageAssigned;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 class PackageAssignedNotificationTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private User $manager;
 
@@ -141,7 +142,7 @@ class PackageAssignedNotificationTest extends TestCase
     private function assign(array $changes): void
     {
         $this->actingAs($this->manager)
-            ->put(route('projects.packages.update', [$this->project, $this->package]), [
+            ->put(route('projects.packages.update', [$this->project, $this->package]), [...$this->packageFormVersion($this->package),
                 'title' => $this->package->title,
                 'status' => 'draft',
                 ...$changes,

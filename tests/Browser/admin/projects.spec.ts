@@ -60,6 +60,12 @@ test('the numbering preview matches the numbers the server makes', async ({
     await page.getByLabel('Separator', { exact: true }).selectOption('slash');
     await page.getByLabel('Digits', { exact: true }).fill('3');
     await page.getByLabel('First number').fill('42');
+    // A number the save would refuse doesn't change the preview: it shows the saved 4 digits.
+    await page.getByLabel('Digits', { exact: true }).fill('3,5');
+    await expect(page.getByTestId('preview-package-number')).toHaveText(
+        'PKG/BP1/ELE/0042',
+    );
+    await page.getByLabel('Digits', { exact: true }).fill('3');
     await page.getByLabel('Sub-package separator').selectOption('hyphen');
     await page.getByLabel('Sub-package digits').fill('3');
 

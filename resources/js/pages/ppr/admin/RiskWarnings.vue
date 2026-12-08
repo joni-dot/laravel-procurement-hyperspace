@@ -53,11 +53,9 @@ defineProps<{
                 >
                     <Input
                         id="risk_amber_days"
-                        type="number"
+                        type="text"
                         name="risk_amber_days"
                         :default-value="riskAmberDays"
-                        min="-365"
-                        max="365"
                         required
                     />
                 </FormField>
@@ -74,11 +72,9 @@ defineProps<{
                 >
                     <Input
                         id="risk_red_days"
-                        type="number"
+                        type="text"
                         name="risk_red_days"
                         :default-value="riskRedDays"
-                        min="-365"
-                        max="365"
                         required
                     />
                 </FormField>

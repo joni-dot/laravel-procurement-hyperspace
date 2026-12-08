@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { typedWholeNumber } from '@/lib/wholeNumber';
 import { trans } from '@/lib/i18n';
 
 type CriterionRow = {
@@ -68,14 +69,15 @@ watch(
     { immediate: true },
 );
 
+// A weight the save would refuse (2.5, -5) counts as none, so the shares match what saving would give.
+function weightOf(criterion: CriterionRow): number {
+    return typedWholeNumber(weights.value[criterion.id] ?? '') ?? 0;
+}
+
 const totalWeightInUse = computed(() =>
     props.criteria
         .filter((criterion) => !criterion.retired_at)
-        .reduce(
-            (total, criterion) =>
-                total + (Number(weights.value[criterion.id]) || 0),
-            0,
-        ),
+        .reduce((total, criterion) => total + weightOf(criterion), 0),
 );
 
 const isOverMaximum = computed(() => totalWeightInUse.value > MAX_TOTAL_WEIGHT);
@@ -85,7 +87,7 @@ function share(criterion: CriterionRow): string {
         return trans('Old ratings only');
     }
 
-    const weight = Number(weights.value[criterion.id]) || 0;
+    const weight = weightOf(criterion);
 
     if (weight === 0) {
         return trans('Does not count');
@@ -175,10 +177,8 @@ function restore(criterion: CriterionRow): void {
                                         name: criterion.name,
                                     })
                                 "
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="1"
+                                type="text"
+                                inputmode="numeric"
                                 required
                                 class="w-20"
                             />

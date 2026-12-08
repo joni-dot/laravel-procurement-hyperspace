@@ -12,11 +12,12 @@ use App\Modules\Ppr\Models\ProjectMember;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\LoadsPackageTree;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 class PackageManagementTest extends TestCase
 {
-    use LoadsPackageTree, RefreshDatabase;
+    use LoadsPackageTree, RefreshDatabase, SendsFormVersions;
 
     private User $manager;
 
@@ -209,7 +210,7 @@ class PackageManagementTest extends TestCase
         $buyer = $this->member(ProjectRole::Buyer);
 
         $this->actingAs($this->manager)
-            ->put(route('projects.packages.update', [$this->project, $package]), [
+            ->put(route('projects.packages.update', [$this->project, $package]), [...$this->packageFormVersion($package),
                 'title' => 'Main transformer',
                 'category_id' => $this->electrical->id,
                 'status' => 'tendering',
@@ -239,7 +240,7 @@ class PackageManagementTest extends TestCase
         $mechanical = ProjectCategory::factory()->for($this->project)->create(['code' => 'MEC']);
 
         $this->actingAs($this->manager)
-            ->put(route('projects.packages.update', [$this->project, $package]), ['title' => 'Transformer', 'status' => 'draft', 'category_id' => $mechanical->id]);
+            ->put(route('projects.packages.update', [$this->project, $package]), [...$this->packageFormVersion($package), 'title' => 'Transformer', 'status' => 'draft', 'category_id' => $mechanical->id]);
 
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'category_id' => $mechanical->id, 'number' => 'P100-ELE-0001']);
     }
@@ -253,9 +254,9 @@ class PackageManagementTest extends TestCase
         $update = route('projects.packages.update', [$this->project, $package]);
         $valid = ['title' => 'Transformer', 'status' => 'draft', 'category_id' => $this->electrical->id];
 
-        $this->actingAs($this->manager)->put($update, [...$valid, 'owner_id' => $viewer->id, 'buyer_id' => $packageOwner->id])
+        $this->actingAs($this->manager)->put($update, [...$this->packageFormVersion($package), ...$valid, 'owner_id' => $viewer->id, 'buyer_id' => $packageOwner->id])
             ->assertSessionHasErrors(['owner_id', 'buyer_id']);
-        $this->actingAs($this->manager)->put($update, [...$valid, 'owner_id' => $outsider->id, 'buyer_id' => $outsider->id])
+        $this->actingAs($this->manager)->put($update, [...$this->packageFormVersion($package), ...$valid, 'owner_id' => $outsider->id, 'buyer_id' => $outsider->id])
             ->assertSessionHasErrors(['owner_id', 'buyer_id']);
 
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'owner_id' => null, 'buyer_id' => null]);
@@ -282,7 +283,7 @@ class PackageManagementTest extends TestCase
         $package = $this->addPackage('Transformer');
 
         $this->actingAs($this->manager)
-            ->put(route('projects.packages.update', [$this->project, $package]), [
+            ->put(route('projects.packages.update', [$this->project, $package]), [...$this->packageFormVersion($package),
                 'title' => '',
                 'status' => 'lost',
                 'purchase_type' => 'magic',
@@ -354,11 +355,11 @@ class PackageManagementTest extends TestCase
                 ->where('ownerOptions', fn ($people) => $people->pluck('name')->contains('Cora Current') && ! $people->pluck('name')->contains('Gus Gone'))
                 ->where('buyerOptions', fn ($people) => ! $people->pluck('name')->contains('Gus Gone')));
 
-        $this->actingAs($this->manager)->put($update, [...$valid, 'owner_id' => $current->id, 'buyer_id' => $other->id])
+        $this->actingAs($this->manager)->put($update, [...$this->packageFormVersion($package), ...$valid, 'owner_id' => $current->id, 'buyer_id' => $other->id])
             ->assertSessionHasErrors('buyer_id')
             ->assertSessionDoesntHaveErrors('owner_id');
 
-        $this->actingAs($this->manager)->put($update, [...$valid, 'owner_id' => $current->id])->assertSessionHasNoErrors();
+        $this->actingAs($this->manager)->put($update, [...$this->packageFormVersion($package), ...$valid, 'owner_id' => $current->id])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'owner_id' => $current->id]);
     }
 
@@ -370,7 +371,7 @@ class PackageManagementTest extends TestCase
         $package->save();
 
         $this->actingAs($owner)
-            ->put(route('projects.packages.update', [$this->project, $package]), [
+            ->put(route('projects.packages.update', [$this->project, $package]), [...$this->packageFormVersion($package),
                 'title' => 'Renamed', 'status' => 'planned', 'category_id' => $this->electrical->id,
                 'owner_id' => 999999, 'buyer_id' => 999999,
             ])

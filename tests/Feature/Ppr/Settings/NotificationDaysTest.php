@@ -22,7 +22,7 @@ class NotificationDaysTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('settings/Notifications')
                 ->where('sections', [['key' => 'ppr_notification_days', 'component' => 'ppr/NotificationDays']])
-                ->where('section_ppr_notification_days', ['notificationDays' => 14, 'maxNotificationDays' => 90])
+                ->where('section_ppr_notification_days', ['notificationDays' => 14])
             );
     }
 

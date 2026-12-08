@@ -179,3 +179,17 @@ test('an admin picks the projects an API client may read', async ({ page }) => {
         }),
     ).toHaveCount(0);
 });
+
+test('a rating weight the save would refuse is not counted in the shares', async ({
+    page,
+}) => {
+    await page.goto(`${company}/admin/rating-criteria`);
+    const weight = page.getByLabel('Weight of Quality');
+    const row = page.getByRole('listitem').filter({ has: weight });
+
+    // Weights are whole numbers; 2.5 and -5 are refused when saved, so they don't count here either.
+    for (const typed of ['2.5', '-5']) {
+        await weight.fill(typed);
+        await expect(row).toContainText('Does not count');
+    }
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
+import OutdatedFormAlert from '@/components/OutdatedFormAlert.vue';
 import FormField from '@/components/FormField.vue';
 import Heading from '@/components/Heading.vue';
 import ProjectLayout from '@/components/ppr/projects/ProjectLayout.vue';
@@ -60,6 +61,7 @@ const props = defineProps<{
     canAssignPeople: boolean;
     ownerOptions: PersonOption[];
     buyerOptions: PersonOption[];
+    formVersion: string;
 }>();
 
 const form = useForm({
@@ -76,6 +78,7 @@ const form = useForm({
     unit: props.package.unit ?? '',
     description: props.package.description ?? '',
     notes: props.package.notes ?? '',
+    form_version: props.formVersion,
 });
 
 function save(): void {
@@ -199,9 +202,8 @@ function save(): void {
                             <Input
                                 id="quantity"
                                 v-model="form.quantity"
-                                type="number"
-                                min="0.001"
-                                step="0.001"
+                                type="text"
+                                inputmode="decimal"
                             />
                         </FormField>
                         <FormField
@@ -328,6 +330,8 @@ function save(): void {
                     />
                 </FormField>
             </section>
+
+            <OutdatedFormAlert :message="form.errors.form_version" />
 
             <div class="flex gap-2">
                 <Button type="submit" :disabled="form.processing">

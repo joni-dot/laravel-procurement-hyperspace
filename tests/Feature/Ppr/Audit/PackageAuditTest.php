@@ -12,6 +12,7 @@ use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 /**
@@ -20,7 +21,7 @@ use Tests\TestCase;
  */
 class PackageAuditTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private User $manager;
 
@@ -63,7 +64,7 @@ class PackageAuditTest extends TestCase
         $package = $this->addPackage('Transformer');
         $owner = $this->member(ProjectRole::PackageOwner);
 
-        $this->actingAs($this->manager)->put(route('projects.packages.update', [$this->project, $package]), [
+        $this->actingAs($this->manager)->put(route('projects.packages.update', [$this->project, $package]), [...$this->packageFormVersion($package),
             'title' => 'Main transformer',
             'category_id' => $this->electrical->id,
             'status' => 'tendering',
@@ -137,7 +138,7 @@ class PackageAuditTest extends TestCase
         $package = $this->addPackage('Transformer');
         $url = route('projects.packages.schedule.update', [$this->project, $package]);
 
-        $this->actingAs($this->manager)->put($url, ['milestones' => [
+        $this->actingAs($this->manager)->put($url, [...$this->packageDatesFormVersion($package), 'milestones' => [
             $this->row('Order placed', planned: '2027-01-05', forecast: '2027-01-10', lead: 14),
         ]])->assertSessionHasNoErrors();
 
@@ -152,7 +153,7 @@ class PackageAuditTest extends TestCase
             'lead_days' => [null, 14],
         ], $created->changes);
 
-        $this->actingAs($this->manager)->put($url, ['milestones' => [$this->row('Order placed')]])->assertSessionHasNoErrors();
+        $this->actingAs($this->manager)->put($url, [...$this->packageDatesFormVersion($package), 'milestones' => [$this->row('Order placed')]])->assertSessionHasNoErrors();
 
         $this->assertSame(0, PackageMilestone::query()->count());
         $cleared = $this->latestEntryOf($package);
@@ -169,7 +170,7 @@ class PackageAuditTest extends TestCase
         $first = $this->addPackage('Transformer');
         $second = $this->addPackage('Switchgear');
         $rows = array_map(fn (string $name) => $this->row($name, forecast: '2027-02-10'), ['Offers received', 'Order placed', 'Delivered from supplier']);
-        $save = fn (Package $package) => $this->actingAs($this->manager)->put(route('projects.packages.schedule.update', [$this->project, $package]), ['milestones' => $rows]);
+        $save = fn (Package $package) => $this->actingAs($this->manager)->put(route('projects.packages.schedule.update', [$this->project, $package]), [...$this->packageDatesFormVersion($package), 'milestones' => $rows]);
 
         $withoutLog = $this->countQueries(fn () => app(AuditLog::class)->withoutRecording(fn () => $save($first)));
         $withLog = $this->countQueries(fn () => $save($second));
@@ -181,7 +182,7 @@ class PackageAuditTest extends TestCase
     {
         $package = $this->addPackage('Transformer');
         $url = route('projects.packages.update', [$this->project, $package]);
-        $save = fn (string $title) => $this->actingAs($this->manager)->put($url, ['title' => $title, 'category_id' => $this->electrical->id, 'status' => 'draft']);
+        $save = fn (string $title) => $this->actingAs($this->manager)->put($url, [...$this->packageFormVersion($package), 'title' => $title, 'category_id' => $this->electrical->id, 'status' => 'draft']);
 
         $withoutLog = $this->countQueries(fn () => app(AuditLog::class)->withoutRecording(fn () => $save('Main transformer')));
         $withLog = $this->countQueries(fn () => $save('Spare transformer'));

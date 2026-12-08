@@ -22,6 +22,7 @@ import {
     formatSubPackageNumber,
 } from '@/lib/ppr/packageNumber';
 import { projectBreadcrumbs } from '@/lib/ppr/projectBreadcrumbs';
+import { typedWholeNumber } from '@/lib/wholeNumber';
 import type {
     NumberingScheme,
     ProjectCategory,
@@ -54,10 +55,11 @@ const form = useForm({
     number_includes_project_code: props.numbering.includesProjectCode,
     number_includes_category: props.numbering.includesCategory,
     number_separator: props.numbering.separator,
-    number_padding: props.numbering.padding,
-    number_start: props.numbering.start,
+    // Strings once typed in: the server reads them as typed, so "2,5" is refused instead of becoming 2.
+    number_padding: props.numbering.padding as number | string,
+    number_start: props.numbering.start as number | string,
     sub_number_separator: props.numbering.subSeparator,
-    sub_number_padding: props.numbering.subPadding,
+    sub_number_padding: props.numbering.subPadding as number | string,
 });
 
 const isAddingCategory = ref(false);
@@ -78,9 +80,11 @@ const previewPackageNumber = computed(() =>
             ? (props.categories[0]?.code ?? props.exampleCategoryCode)
             : null,
         separator: separatorCharacter(props.separators, form.number_separator),
-        padding: Number(form.number_padding) || 1,
+        // What the save would refuse shows the saved setting instead.
+        padding:
+            typedWholeNumber(form.number_padding) ?? props.numbering.padding,
         runningNumber: nextRunningNumber(
-            Number(form.number_start) || 1,
+            typedWholeNumber(form.number_start) ?? props.numbering.start,
             props.lastPackageNumber,
         ),
     }),
@@ -91,7 +95,7 @@ const previewSubPackageNumber = computed(() =>
         previewPackageNumber.value,
         separatorCharacter(props.subSeparators, form.sub_number_separator),
         1,
-        Number(form.sub_number_padding) || 1,
+        typedWholeNumber(form.sub_number_padding) ?? props.numbering.subPadding,
     ),
 );
 
@@ -210,10 +214,9 @@ function save(): void {
                     >
                         <Input
                             id="number_padding"
-                            v-model.number="form.number_padding"
-                            type="number"
-                            min="1"
-                            max="8"
+                            v-model="form.number_padding"
+                            type="text"
+                            inputmode="numeric"
                             required
                         />
                     </FormField>
@@ -226,10 +229,9 @@ function save(): void {
                     >
                         <Input
                             id="number_start"
-                            v-model.number="form.number_start"
-                            type="number"
-                            min="1"
-                            max="999999"
+                            v-model="form.number_start"
+                            type="text"
+                            inputmode="numeric"
                             required
                         />
                     </FormField>
@@ -262,10 +264,9 @@ function save(): void {
                     >
                         <Input
                             id="sub_number_padding"
-                            v-model.number="form.sub_number_padding"
-                            type="number"
-                            min="1"
-                            max="4"
+                            v-model="form.sub_number_padding"
+                            type="text"
+                            inputmode="numeric"
                             required
                         />
                     </FormField>

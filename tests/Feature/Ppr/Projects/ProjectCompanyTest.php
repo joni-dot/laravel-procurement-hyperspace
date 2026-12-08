@@ -15,6 +15,7 @@ use App\Modules\Ppr\Models\ProjectMember;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 /**
@@ -23,7 +24,7 @@ use Tests\TestCase;
  */
 class ProjectCompanyTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private Company $other;
 
@@ -123,7 +124,7 @@ class ProjectCompanyTest extends TestCase
                 ->where('buyerOptions', fn ($people) => $people->pluck('name')->all() === ['Max Manager']));
 
         $this->actingAs($manager)
-            ->put(route('projects.packages.update', [$project, $package]), [
+            ->put(route('projects.packages.update', [$project, $package]), [...$this->packageFormVersion($package),
                 'title' => 'Transformer', 'status' => 'draft', 'owner_id' => $person->id, 'buyer_id' => $person->id,
             ])
             ->assertSessionHasErrors(['owner_id', 'buyer_id']);
@@ -198,7 +199,7 @@ class ProjectCompanyTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $package = $project->packages()->sole();
-        $this->put(route('projects.packages.update', [$project, $package]), ['title' => 'Big pump', 'status' => 'draft', 'buyer_id' => $newMember->id])
+        $this->put(route('projects.packages.update', [$project, $package]), [...$this->packageFormVersion($package), 'title' => 'Big pump', 'status' => 'draft', 'buyer_id' => $newMember->id])
             ->assertSessionHasNoErrors();
 
         $this->assertSame('Renamed', $project->fresh()->name);

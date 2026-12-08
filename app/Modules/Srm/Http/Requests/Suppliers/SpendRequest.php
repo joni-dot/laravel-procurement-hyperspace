@@ -2,6 +2,7 @@
 
 namespace App\Modules\Srm\Http\Requests\Suppliers;
 
+use App\Concerns\AcceptsDecimalComma;
 use App\Modules\Srm\Enums\Currency;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -9,6 +10,8 @@ use Illuminate\Validation\Rule;
 
 class SpendRequest extends FormRequest
 {
+    use AcceptsDecimalComma;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -29,5 +32,18 @@ class SpendRequest extends FormRequest
         return [
             'currency_code' => __('currency'),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->decimalCommaMessages(2, 'amount');
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->acceptDecimalComma('amount');
     }
 }

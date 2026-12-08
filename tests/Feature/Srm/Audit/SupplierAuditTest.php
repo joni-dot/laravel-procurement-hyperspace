@@ -8,6 +8,7 @@ use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Models\SupplierRating;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 /**
@@ -16,7 +17,7 @@ use Tests\TestCase;
  */
 class SupplierAuditTest extends TestCase
 {
-    use ReadsAuditEntries;
+    use ReadsAuditEntries, SendsFormVersions;
     use RefreshDatabase;
 
     private User $buyer;
@@ -68,7 +69,7 @@ class SupplierAuditTest extends TestCase
             return [$supplier, $steel, Category::factory()->create(['name' => 'Paint'])];
         });
 
-        $this->put(route('suppliers.update', $supplier), [
+        $this->put(route('suppliers.update', $supplier), [...$this->supplierFormVersion($supplier),
             ...$this->validInput(),
             'city' => 'Espoo',
             'notes' => 'Changed their mind.',
@@ -95,10 +96,10 @@ class SupplierAuditTest extends TestCase
             return [$supplier, Category::factory()->create(['name' => 'Steel'])];
         });
 
-        $this->put(route('suppliers.update', $supplier), $this->validInput())->assertSessionHasNoErrors();
+        $this->put(route('suppliers.update', $supplier), [...$this->supplierFormVersion($supplier), ...$this->validInput()])->assertSessionHasNoErrors();
         $this->assertCount(0, $this->entriesOf('srm.supplier'));
 
-        $this->put(route('suppliers.update', $supplier), [...$this->validInput(), 'category_ids' => [$steel->id]])->assertSessionHasNoErrors();
+        $this->put(route('suppliers.update', $supplier), [...$this->supplierFormVersion($supplier), ...$this->validInput(), 'category_ids' => [$steel->id]])->assertSessionHasNoErrors();
         $this->assertSame(['categories' => [null, ['Steel']]], $this->entriesOf('srm.supplier')->sole()->changes);
     }
 

@@ -2,8 +2,10 @@
 
 namespace App\Modules\Ppr\Http\Controllers\Projects;
 
+use App\Forms\FormVersion;
 use App\Http\Controllers\Controller;
 use App\Modules\Ppr\Actions\Packages\UpdatePackageMilestones;
+use App\Modules\Ppr\Forms\PackageDatesForm;
 use App\Modules\Ppr\Http\Presenters\ProjectHeader;
 use App\Modules\Ppr\Http\Requests\Packages\UpdatePackageScheduleRequest;
 use App\Modules\Ppr\Jobs\CheckProjectRisks;
@@ -15,6 +17,7 @@ use App\Modules\Ppr\Scheduling\MilestoneEntries;
 use App\Modules\Ppr\Scheduling\MilestoneEntry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,6 +37,7 @@ class PackageScheduleController extends Controller
             'milestones' => $project->milestones()
                 ->get(['id', 'name', 'is_need_date'])
                 ->map(fn (ProjectMilestone $milestone) => $this->editableMilestone($milestone, $entries[$milestone->id] ?? $empty)),
+            'formVersion' => FormVersion::of(PackageDatesForm::values($package)),
             'canChangePlannedDates' => $request->user()->can('changePlannedDates', [Package::class, $project]),
             // The same limit the server checks, so the form refuses the same future actual dates.
             'today' => Days::latestToday(),
@@ -42,11 +46,16 @@ class PackageScheduleController extends Controller
 
     public function update(UpdatePackageScheduleRequest $request, Project $project, Package $package, UpdatePackageMilestones $updateMilestones): RedirectResponse
     {
-        $updateMilestones->handle(
-            $package,
-            $request->milestoneRows(),
-            mayChangePlannedDates: $request->user()->can('changePlannedDates', [Package::class, $project]),
-        );
+        DB::transaction(function () use ($request, $project, $package, $updateMilestones): void {
+            Package::query()->whereKey($package->id)->lockForUpdate()->firstOrFail();
+            FormVersion::ensureCurrent($request->formVersion(), PackageDatesForm::values($package), PackageDatesForm::outdatedMessage());
+
+            $updateMilestones->handle(
+                $package,
+                $request->milestoneRows(),
+                mayChangePlannedDates: $request->user()->can('changePlannedDates', [Package::class, $project]),
+            );
+        });
         CheckProjectRisks::dispatch($project->id, $request->user()->id, savedPackageIds: [$package->id]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Dates saved.')]);

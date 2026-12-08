@@ -380,3 +380,50 @@ test('a buyer can choose the columns of the supplier list and the choice is reme
         })
         .toBe(1);
 });
+
+test('a supplier saved in another tab stops the older form here, and Reload brings the latest', async ({
+    page,
+    context,
+}) => {
+    const name = await createSupplier(page, 'Two Tab Supplier');
+    const editUrl = `${page.url()}/edit`;
+    const otherTab = await context.newPage();
+    await otherTab.goto(editUrl);
+    await page.goto(editUrl);
+
+    await otherTab.getByLabel('Phone').fill('+358 40 111 2222');
+    await otherTab.getByRole('button', { name: 'Save changes' }).click();
+    await expect(otherTab.getByRole('heading', { name })).toBeVisible();
+    await otherTab.close();
+
+    // This form was opened before that save; saving it would put the old phone number back.
+    await page.getByLabel('Payment terms').fill('30 days net');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('outdated-form')).toContainText(
+        'This supplier has changed since this form was opened.',
+    );
+
+    await expect(
+        page.getByRole('button', { name: 'Reload page' }),
+    ).toBeFocused();
+    await expect(
+        page.getByRole('button', { name: 'Reload page' }),
+    ).toBeInViewport();
+
+    // Saving again without reloading is refused too: the form still holds the old phone number.
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('outdated-form')).toBeVisible();
+    await expect(page.getByLabel('Phone')).not.toHaveValue('+358 40 111 2222');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId('outdated-form')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reload page' }).click();
+    await expect(page.getByTestId('outdated-form')).toHaveCount(0);
+    await expect(page.getByLabel('Phone')).toHaveValue('+358 40 111 2222');
+    await expect(page.getByLabel('Payment terms')).toHaveValue('');
+    await page.getByLabel('Payment terms').fill('30 days net');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await expect(page.getByText('30 days net')).toBeVisible();
+    await expect(page.getByText('+358 40 111 2222')).toBeVisible();
+});

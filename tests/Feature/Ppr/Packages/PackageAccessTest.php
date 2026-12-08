@@ -10,11 +10,12 @@ use App\Modules\Ppr\Models\ProjectCategory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\LoadsPackageTree;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 class PackageAccessTest extends TestCase
 {
-    use LoadsPackageTree, RefreshDatabase;
+    use LoadsPackageTree, RefreshDatabase, SendsFormVersions;
 
     /**
      * @return array<string, array{string, string}>
@@ -71,7 +72,7 @@ class PackageAccessTest extends TestCase
 
         $this->actingAs($viewer)->post($this->url('projects.packages.store', $package), ['title' => 'Sneaky'])->assertForbidden();
         $this->actingAs($viewer)->get($this->url('projects.packages.edit', $package))->assertForbidden();
-        $this->actingAs($viewer)->put($this->url('projects.packages.update', $package), $this->validPackage())->assertForbidden();
+        $this->actingAs($viewer)->put($this->url('projects.packages.update', $package), [...$this->packageFormVersion($package), ...$this->packageFormVersion($package), ...$this->validPackage()])->assertForbidden();
 
         $this->assertDatabaseMissing('packages', ['title' => 'Sneaky']);
         $this->assertDatabaseMissing('packages', ['title' => 'Changed']);
@@ -94,7 +95,7 @@ class PackageAccessTest extends TestCase
         [$user, $package] = $this->memberWithPackage($role);
 
         $this->actingAs($user)->post($this->url('projects.packages.store', $package), ['title' => 'Crane'])->assertRedirect();
-        $this->actingAs($user)->put($this->url('projects.packages.update', $package), $this->validPackage())->assertRedirect();
+        $this->actingAs($user)->put($this->url('projects.packages.update', $package), [...$this->packageFormVersion($package), ...$this->packageFormVersion($package), ...$this->validPackage()])->assertRedirect();
 
         $this->assertDatabaseHas('packages', ['title' => 'Crane']);
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'title' => 'Changed']);
@@ -106,7 +107,7 @@ class PackageAccessTest extends TestCase
         $admin = User::factory()->admin()->create();
 
         $this->actingAs($admin)->post($this->url('projects.packages.store', $package), ['title' => 'Crane'])->assertRedirect();
-        $this->actingAs($admin)->put($this->url('projects.packages.update', $package), $this->validPackage())->assertRedirect();
+        $this->actingAs($admin)->put($this->url('projects.packages.update', $package), [...$this->packageFormVersion($package), ...$this->packageFormVersion($package), ...$this->validPackage()])->assertRedirect();
 
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'title' => 'Changed']);
     }
@@ -125,9 +126,9 @@ class PackageAccessTest extends TestCase
                 ->where('packages', fn ($packages) => $packages->firstWhere('id', $own->id)['canEdit'] === true
                     && $packages->firstWhere('id', $someoneElses->id)['canEdit'] === false));
 
-        $this->actingAs($owner)->put($this->url('projects.packages.update', $own), $this->validPackage())->assertRedirect();
+        $this->actingAs($owner)->put($this->url('projects.packages.update', $own), [...$this->packageFormVersion($own), ...$this->packageFormVersion($own), ...$this->validPackage()])->assertRedirect();
         $this->actingAs($owner)->get($this->url('projects.packages.edit', $someoneElses))->assertForbidden();
-        $this->actingAs($owner)->put($this->url('projects.packages.update', $someoneElses), $this->validPackage())->assertForbidden();
+        $this->actingAs($owner)->put($this->url('projects.packages.update', $someoneElses), [...$this->packageFormVersion($someoneElses), ...$this->packageFormVersion($someoneElses), ...$this->validPackage()])->assertForbidden();
         $this->actingAs($owner)->post($this->url('projects.packages.store', $own), ['title' => 'Crane'])->assertForbidden();
 
         $this->assertDatabaseHas('packages', ['id' => $own->id, 'title' => 'Changed']);
@@ -146,7 +147,7 @@ class PackageAccessTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('canAssignPeople', false)->where('ownerOptions', [])->where('buyerOptions', []));
 
         $this->actingAs($owner)
-            ->put($this->url('projects.packages.update', $package), [...$this->validPackage(), 'owner_id' => $buyer->id, 'buyer_id' => $buyer->id])
+            ->put($this->url('projects.packages.update', $package), [...$this->packageFormVersion($package), ...$this->validPackage(), 'owner_id' => $buyer->id, 'buyer_id' => $buyer->id])
             ->assertRedirect();
 
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'owner_id' => $owner->id, 'buyer_id' => null]);
