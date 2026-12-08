@@ -7,13 +7,14 @@ import MoveProjectMilestoneController from '@/actions/App/Modules/Ppr/Http/Contr
 import ProjectMilestoneController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectMilestoneController';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
+import AddQueueNotices from '@/components/AddQueueNotices.vue';
 import ProjectLayout from '@/components/ppr/projects/ProjectLayout.vue';
 import RenameMilestoneDialog from '@/components/ppr/projects/RenameMilestoneDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { addResultOfVisit, useAddQueue } from '@/composables/useAddQueue';
 import { trans } from '@/lib/i18n';
 import { projectBreadcrumbs } from '@/lib/ppr/projectBreadcrumbs';
 import type { ManagedMilestone, ProjectHeader } from '@/types/ppr';
@@ -43,17 +44,39 @@ const form = useForm({ name: '' });
 
 const isFull = computed(() => props.milestones.length >= props.maxMilestones);
 
-function add(): void {
-    form.post(
-        ProjectMilestoneController.store.url({ project: props.project.id }),
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                form.reset('name');
-                (nameInput.value?.$el as HTMLInputElement | undefined)?.focus();
+const queue = useAddQueue<string>({
+    save: (name, done) => {
+        const visit = addResultOfVisit();
+
+        form.transform(() => ({ name })).post(
+            ProjectMilestoneController.store.url({ project: props.project.id }),
+            {
+                preserveScroll: true,
+                // Keeps the box and its focus, and the names still waiting to be saved.
+                preserveState: true,
+                onSuccess: visit.onSuccess,
+                onError: visit.onError,
+                onFinish: () => done(visit.result()),
             },
-        },
-    );
+        );
+    },
+    label: (name) => name,
+    takeBack: (name) => {
+        if (form.name.trim() !== '') {
+            return false;
+        }
+
+        form.name = name;
+
+        return true;
+    },
+});
+const { waiting, sending, stopped, refusals } = queue;
+
+function add(): void {
+    queue.add(form.name.trim() === '' ? null : form.name);
+    form.name = '';
+    (nameInput.value?.$el as HTMLInputElement | undefined)?.focus();
 }
 
 function showFirstError(errors: Record<string, string>): void {
@@ -253,21 +276,22 @@ function removalDescription(milestone: ManagedMilestone): string {
                         id="new-milestone-name"
                         ref="name"
                         v-model="form.name"
-                        required
                         maxlength="100"
+                        aria-describedby="new-milestone-notices"
                         autocomplete="off"
                         :disabled="isFull"
                         :placeholder="$t('Name of the new milestone')"
                         :aria-label="$t('Name of the new milestone')"
-                        :aria-invalid="form.errors.name ? true : undefined"
+                        :aria-invalid="
+                            refusals.some((refusal) => refusal.takenBack)
+                                ? true
+                                : undefined
+                        "
                         class="min-w-48 flex-1"
                     />
-                    <Button
-                        type="submit"
-                        variant="outline"
-                        :disabled="isFull || form.processing"
-                    >
-                        <Spinner v-if="form.processing" />
+                    <!-- Not disabled while saving: that would stop Enter from adding the next name. -->
+                    <Button type="submit" variant="outline" :disabled="isFull">
+                        <Spinner v-if="sending" />
                         <Plus v-else />
                         {{ $t('Add milestone') }}
                     </Button>
@@ -279,7 +303,12 @@ function removalDescription(milestone: ManagedMilestone): string {
                         })
                     }}
                 </p>
-                <InputError :message="form.errors.name" />
+                <AddQueueNotices
+                    id="new-milestone-notices"
+                    :refusals="refusals"
+                    :stopped="stopped"
+                    :waiting-labels="waiting"
+                />
             </form>
         </section>
     </ProjectLayout>

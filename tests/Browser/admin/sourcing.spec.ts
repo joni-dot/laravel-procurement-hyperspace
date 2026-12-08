@@ -29,14 +29,45 @@ test('the manager adds suppliers to a package, chooses one and finds the package
         await search.fill('Sourcing Blocked');
         await expect(section).toContainText('No supplier matches.');
 
-        for (const name of [sourcing.offerSupplier, sourcing.spareSupplier]) {
-            await search.fill(name);
-            await section.getByRole('button', { name: `Add ${name}` }).click();
-            await expect(
-                section.getByRole('link', { name, exact: true }),
-            ).toBeVisible();
-            await expect(search).toHaveValue('');
-        }
+        // Hold the first add, so the next search is typed while it saves.
+        let letAddThrough = () => {};
+        const addHeld = new Promise<void>((resolve) => {
+            letAddThrough = resolve;
+        });
+        await page.route('**/packages/*/suppliers', async (route) => {
+            if (route.request().method() === 'POST') {
+                await addHeld;
+            }
+
+            await route.fallback();
+        });
+
+        await search.fill(sourcing.offerSupplier);
+        await section
+            .getByRole('button', { name: `Add ${sourcing.offerSupplier}` })
+            .click();
+        // Typed while that add saves: kept, and searched once the add is done.
+        await search.fill(sourcing.spareSupplier);
+        letAddThrough();
+        await expect(
+            section.getByRole('link', {
+                name: sourcing.offerSupplier,
+                exact: true,
+            }),
+        ).toBeVisible();
+        await expect(search).toHaveValue(sourcing.spareSupplier);
+
+        await section
+            .getByRole('button', { name: `Add ${sourcing.spareSupplier}` })
+            .click();
+        await expect(
+            section.getByRole('link', {
+                name: sourcing.spareSupplier,
+                exact: true,
+            }),
+        ).toBeVisible();
+        await expect(search).toHaveValue('');
+        await expect(search).toBeFocused();
 
         await section
             .getByLabel(`Quote status of ${sourcing.offerSupplier}`)

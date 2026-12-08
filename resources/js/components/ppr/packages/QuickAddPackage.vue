@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { onMounted, useTemplateRef, watch } from 'vue';
+import { onMounted, useTemplateRef } from 'vue';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
-import InputError from '@/components/InputError.vue';
+import AddQueueNotices from '@/components/AddQueueNotices.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
+import { addResultOfVisit, useAddQueue } from '@/composables/useAddQueue';
 import type { ProjectCategory } from '@/types/ppr';
 
 /**
@@ -49,31 +50,59 @@ function focusTitle(): void {
     (titleInput.value?.$el as HTMLInputElement | undefined)?.focus();
 }
 
-// Counts changes to the title, so a save can tell whether someone typed after sending, even the same text again.
-let titleChanges = 0;
-watch(
-    () => form.title,
-    () => titleChanges++,
-    { flush: 'sync' },
-);
+type NewPackage = {
+    title: string;
+    category_id: number | null;
+    parent_id: number | null;
+};
+
+const queue = useAddQueue<NewPackage>({
+    save: (item, done) => {
+        const visit = addResultOfVisit();
+
+        form.transform(() => item).post(
+            PackageController.store.url({ project: props.projectId }),
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: props.reloadOnly ?? [],
+                onSuccess: visit.onSuccess,
+                onError: visit.onError,
+                onFinish: () => done(visit.result()),
+            },
+        );
+    },
+    label: (item) => item.title,
+    takeBack: (item) => {
+        if (form.title.trim() !== '') {
+            return false;
+        }
+
+        form.title = item.title;
+
+        return true;
+    },
+});
+const { waiting, sending, stopped, refusals } = queue;
 
 function add(): void {
-    const changesWhenSent = titleChanges;
+    // With the category as it is now: it is part of the number, so a later change mustn't reach this title.
+    queue.add(
+        form.title.trim() === ''
+            ? null
+            : {
+                  title: form.title,
+                  category_id: form.category_id,
+                  parent_id: form.parent_id,
+              },
+    );
+    form.title = '';
+    focusTitle();
+}
 
-    form.post(PackageController.store.url({ project: props.projectId }), {
-        preserveScroll: true,
-        preserveState: true,
-        only: props.reloadOnly ?? [],
-        onSuccess: () => {
-            // Someone may have typed the next title while this one was saving; keep what they typed. Cleared
-            // by hand, not with reset(): after each success the form takes its current values as the defaults.
-            if (titleChanges === changesWhenSent) {
-                form.title = '';
-            }
-
-            focusTitle();
-        },
-    });
+// Closing while titles still wait would drop them, so the form closes once they are saved.
+function close(): void {
+    queue.whenSaved(() => emit('close'));
 }
 
 onMounted(() => {
@@ -84,14 +113,14 @@ onMounted(() => {
 </script>
 
 <template>
-    <form class="grid gap-2" @submit.prevent="add" @keydown.esc="emit('close')">
+    <form class="grid gap-2" @submit.prevent="add" @keydown.esc="close">
         <div class="flex flex-wrap items-start gap-2">
             <Input
                 :id="`${idPrefix}-title`"
                 ref="title"
                 v-model="form.title"
-                required
                 maxlength="200"
+                :aria-describedby="`${idPrefix}-notices`"
                 autocomplete="off"
                 :placeholder="
                     parent
@@ -105,7 +134,11 @@ onMounted(() => {
                           })
                         : $t('Title of the new package')
                 "
-                :aria-invalid="form.errors.title ? true : undefined"
+                :aria-invalid="
+                    refusals.some((refusal) => refusal.takenBack)
+                        ? true
+                        : undefined
+                "
                 class="min-w-48 flex-1"
             />
             <NativeSelect
@@ -135,8 +168,9 @@ onMounted(() => {
                     }}
                 </option>
             </NativeSelect>
-            <Button type="submit" :disabled="form.processing">
-                <Spinner v-if="form.processing" />
+            <!-- Never disabled: that would stop Enter from adding the next title while one saves. -->
+            <Button type="submit">
+                <Spinner v-if="sending" />
                 <Plus v-else />
                 {{ parent ? $t('Add sub-package') : $t('Add package') }}
             </Button>
@@ -144,17 +178,16 @@ onMounted(() => {
                 v-if="closable"
                 type="button"
                 variant="ghost"
-                @click="emit('close')"
+                @click="close"
             >
                 {{ $t('Done') }}
             </Button>
         </div>
-        <InputError
-            :message="
-                form.errors.title ??
-                form.errors.category_id ??
-                form.errors.parent_id
-            "
+        <AddQueueNotices
+            :id="`${idPrefix}-notices`"
+            :refusals="refusals"
+            :stopped="stopped"
+            :waiting-labels="waiting.map((item) => item.title)"
         />
     </form>
 </template>
