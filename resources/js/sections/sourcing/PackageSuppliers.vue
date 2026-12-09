@@ -9,7 +9,7 @@ import {
     Trash2,
     TriangleAlert,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import PackageSupplierController from '@/actions/App/Modules/Sourcing/Http/Controllers/PackageSupplierController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
@@ -47,9 +47,12 @@ const SEARCH_DELAY_MS = 250;
 const MAX_NOTE_LENGTH = 500;
 
 const searchInput = ref('');
+const searchBox = useTemplateRef<InstanceType<typeof Input>>('searchBox');
 const isSearching = ref(false);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let searchRequest: CancelToken | null = null;
+// A search typed while a supplier is being added waits for the add: starting it would cancel the add's request.
+let isAdding = false;
 
 const candidateBeingRemoved = ref<PackageCandidate | null>(null);
 const noteBeingEdited = ref<{ id: number; note: string } | null>(null);
@@ -86,6 +89,10 @@ function cancelSearch(): void {
 
 // Asks only for this section, with up to 20 matches; the page address stays as it is.
 function search(term: string): void {
+    if (isAdding) {
+        return;
+    }
+
     router.reload({
         only: [SECTION_PROP],
         data: { supplier_search: term },
@@ -110,6 +117,9 @@ watch(searchTerm, (term) => {
 onBeforeUnmount(cancelSearch);
 
 function add(match: SupplierMatch): void {
+    const typedWhenAdded = searchInput.value;
+    isAdding = true;
+
     router.post(
         PackageSupplierController.store.url({
             project: props.data.projectId,
@@ -118,9 +128,27 @@ function add(match: SupplierMatch): void {
         { supplier_id: match.id, status: 'asked' },
         {
             preserveScroll: true,
-            onSuccess: () => (searchInput.value = ''),
+            // Keeps the search box, so a search typed while this saved isn't wiped.
+            preserveState: true,
+            onSuccess: () => {
+                if (searchInput.value === typedWhenAdded) {
+                    searchInput.value = '';
+                }
+            },
             onError: (errors) =>
                 toast.error(errors.supplier_id ?? errors.status),
+            onFinish: () => {
+                isAdding = false;
+                // The Add button that had focus is gone with its match, so the search takes focus back.
+                (searchBox.value?.$el as HTMLInputElement | undefined)?.focus();
+
+                if (
+                    searchTerm.value !== '' &&
+                    props.data.search?.term !== searchTerm.value
+                ) {
+                    search(searchTerm.value);
+                }
+            },
         },
     );
 }
@@ -390,6 +418,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                 />
                 <Input
                     id="supplier_search"
+                    ref="searchBox"
                     v-model="searchInput"
                     type="search"
                     maxlength="100"

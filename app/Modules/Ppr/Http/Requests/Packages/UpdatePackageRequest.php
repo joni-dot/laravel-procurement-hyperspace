@@ -2,11 +2,17 @@
 
 namespace App\Modules\Ppr\Http\Requests\Packages;
 
+use App\Concerns\AcceptsDecimalComma;
+use App\Forms\FormVersion;
+use App\Forms\ReportsOutdatedFormFirst;
+use App\Http\DecimalText;
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Enums\PurchaseType;
+use App\Modules\Ppr\Forms\PackageEditForm;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -14,6 +20,8 @@ use Illuminate\Validation\Rules\Exists;
 
 class UpdatePackageRequest extends FormRequest
 {
+    use AcceptsDecimalComma, ReportsOutdatedFormFirst;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -33,10 +41,11 @@ class UpdatePackageRequest extends FormRequest
             'purchase_type' => ['nullable', Rule::enum(PurchaseType::class)],
             'owner_id' => $this->personRules('owner_id', ProjectRole::owningPackages()),
             'buyer_id' => $this->personRules('buyer_id', ProjectRole::buyingPackages()),
-            'quantity' => ['nullable', 'numeric', 'decimal:0,3', 'gt:0', 'max:99999999999'],
+            'quantity' => ['nullable', 'numeric', $this->thousandsToldApart(), 'decimal:0,3', 'gt:0', 'max:99999999999'],
             'unit' => ['nullable', 'string', 'max:20'],
             'description' => ['nullable', 'string', 'max:5000'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            FormVersion::FIELD => FormVersion::RULES,
         ];
     }
 
@@ -49,7 +58,22 @@ class UpdatePackageRequest extends FormRequest
             'category_id.required' => __('Choose a category. It is part of the package number.'),
             'owner_id.exists' => __('Choose a project member who may own packages.'),
             'buyer_id.exists' => __('Choose a project member who is a buyer or project manager.'),
+            ...$this->decimalCommaMessages(3, 'quantity'),
+            ...FormVersion::messages(PackageEditForm::outdatedMessage()),
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->acceptDecimalComma('quantity');
+    }
+
+    /**
+     * The version of the edit form this save comes from (App\Forms\FormVersion).
+     */
+    public function formVersion(): string
+    {
+        return $this->string(FormVersion::FIELD)->value();
     }
 
     /**
@@ -94,6 +118,19 @@ class UpdatePackageRequest extends FormRequest
                     ->whereNull('memberships.deactivated_at')));
     }
 
+    /**
+     * "1,000" could be one thousand or 1.000, so it is asked rather than guessed. The saved quantity is let
+     * through: the edit form shows 1.125 as it is, and saving the form unchanged must still work.
+     */
+    private function thousandsToldApart(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (DecimalText::couldBeThousands($value) && $value !== $this->package()->quantity) {
+                $fail(__('Is this a thousand or a number with three decimals? Type thousands without a separator, e.g. 1000.'));
+            }
+        };
+    }
+
     private function project(): Project
     {
         /** @var Project */
@@ -104,5 +141,15 @@ class UpdatePackageRequest extends FormRequest
     {
         /** @var Package */
         return $this->route('package');
+    }
+
+    protected function currentFormValues(): ?array
+    {
+        return PackageEditForm::values($this->package());
+    }
+
+    protected function outdatedFormMessage(): string
+    {
+        return PackageEditForm::outdatedMessage();
     }
 }

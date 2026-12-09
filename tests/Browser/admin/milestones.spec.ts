@@ -121,3 +121,70 @@ test('an admin edits the milestone list of a project', async ({ page }) => {
         page.getByText('Required on site', { exact: true }),
     ).toHaveCount(0);
 });
+
+test('names typed while earlier ones are saving are each added, in the order typed', async ({
+    page,
+}) => {
+    // A project of its own, so the seeded milestone list stays as the test above expects it.
+    await page.goto(`${company}/projects`);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('Milestone Queue Project');
+    await dialog.getByLabel('Project code').fill('MQ1');
+    await dialog
+        .getByLabel('Project manager')
+        .selectOption({ label: 'Browser Admin (admin@browser-test.example)' });
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByText('Project created.')).toBeVisible();
+    await page.getByRole('link', { name: 'Milestones' }).click();
+
+    // Hold the first save until the next name is typed, so the two always overlap.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    const sent: string[] = [];
+    await page.route('**/milestones', async (route) => {
+        if (route.request().method() === 'POST') {
+            sent.push(
+                (route.request().postDataJSON() as { name: string }).name,
+            );
+            await held;
+        }
+
+        await route.fallback();
+    });
+
+    const name = page.getByLabel('Name of the new milestone');
+    await name.pressSequentially('Factory test');
+    await name.press('Enter');
+    await expect(name).toHaveValue('');
+    await name.pressSequentially('Site test');
+    await name.press('Enter');
+    await expect(name).toHaveValue('');
+    release();
+
+    await expect(names(page)).toContainText(['Factory test', 'Site test']);
+    expect(sent).toEqual(['Factory test', 'Site test']);
+    await expect(name).toBeFocused();
+
+    // A refused name comes back to the box to be corrected, and doesn't hold up the next one.
+    await name.fill('Factory test');
+    await name.press('Enter');
+    await expect(
+        page.getByText('The name has already been taken.'),
+    ).toBeVisible();
+    await expect(name).toHaveValue('Factory test');
+    // Read out with the box, for someone who can't see the message.
+    await expect(name).toHaveAccessibleDescription(
+        'The name has already been taken.',
+    );
+    await name.fill('Handover');
+    await name.press('Enter');
+    await expect(names(page)).toContainText([
+        'Factory test',
+        'Site test',
+        'Handover',
+    ]);
+    await expect(name).toHaveValue('');
+});

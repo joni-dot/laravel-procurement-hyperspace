@@ -20,6 +20,7 @@ use App\Modules\Srm\Models\Supplier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 /**
@@ -28,7 +29,7 @@ use Tests\TestCase;
  */
 class SupplierChangesCheckPackageRiskTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private User $buyer;
 
@@ -64,7 +65,7 @@ class SupplierChangesCheckPackageRiskTest extends TestCase
     {
         $this->storeLevels();
 
-        $this->actingAs($this->buyer)->put(route('suppliers.update', $this->supplier), [
+        $this->actingAs($this->buyer)->put(route('suppliers.update', $this->supplier), [...$this->supplierFormVersion($this->supplier),
             'name' => $this->supplier->name, 'status' => 'blocked', 'country_code' => 'DE',
         ])->assertSessionHasNoErrors();
 

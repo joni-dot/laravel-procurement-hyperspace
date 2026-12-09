@@ -18,7 +18,6 @@ use App\Modules\Ppr\Console\Commands\CheckPackageRisks;
 use App\Modules\Ppr\Dashboard\HomeSections;
 use App\Modules\Ppr\Demo\DemoProject;
 use App\Modules\Ppr\Http\Controllers\Api\V1\PackageController;
-use App\Modules\Ppr\Http\Requests\Settings\NotificationDaysUpdateRequest;
 use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Notifications\ProjectNotificationKinds;
@@ -142,10 +141,7 @@ class PprServiceProvider extends ServiceProvider
 
         $this->app->make(PageSections::class)->add('settings.notifications', 'ppr_notification_days', 10, 'ppr/NotificationDays',
             fn (): bool => true,
-            fn (User $user): array => [
-                'notificationDays' => $user->notification_days,
-                'maxNotificationDays' => NotificationDaysUpdateRequest::MAX_DAYS,
-            ]);
+            fn (User $user): array => ['notificationDays' => $user->notification_days]);
     }
 
     /** What the audit log records about projects and the risk warnings, and who may see it. */

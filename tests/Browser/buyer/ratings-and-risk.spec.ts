@@ -19,11 +19,21 @@ test('a rating sets the overall score and spend can be added', async ({
 
     await page.getByRole('button', { name: 'Add spend' }).click();
     const spendDialog = page.getByRole('dialog');
-    await spendDialog.getByLabel('Amount').fill('4321');
+    // Separators between thousands are refused: "4.321,50" and "4,321.50" can't both be read right.
+    await spendDialog.getByLabel('Amount').fill('4.321,50');
+    await spendDialog.getByRole('button', { name: 'Save' }).click();
+    await expect(
+        spendDialog.getByText(
+            'Type the number with at most 2 decimals after a comma or dot, and no separators between thousands, e.g. 1234,56.',
+        ),
+    ).toBeVisible();
+
+    // A decimal comma is read as the decimal point, as people in most of Europe write it.
+    await spendDialog.getByLabel('Amount').fill('4321,5');
     await spendDialog.getByRole('button', { name: 'Save' }).click();
 
     await expect(spendDialog).toHaveCount(0);
-    await expect(page.getByText(/4,321/)).toBeVisible();
+    await expect(page.getByText(/4,321\.50/)).toBeVisible();
 });
 
 test('a risk level can be overridden with a reason and switched back', async ({

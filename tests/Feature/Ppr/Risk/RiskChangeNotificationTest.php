@@ -21,11 +21,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 class RiskChangeNotificationTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private User $manager;
 
@@ -138,7 +139,7 @@ class RiskChangeNotificationTest extends TestCase
         $this->makeLate($other);
 
         $this->actingAs($this->manager)
-            ->put(route('projects.packages.update', [$this->project, $child]), ['title' => $child->title, 'status' => 'cancelled'])
+            ->put(route('projects.packages.update', [$this->project, $child]), [...$this->packageFormVersion($child), 'title' => $child->title, 'status' => 'cancelled'])
             ->assertSessionHasNoErrors();
 
         $this->assertSame([$other->id], $this->toldAbout($this->manager));
@@ -218,7 +219,7 @@ class RiskChangeNotificationTest extends TestCase
         $this->check();
         $milestone = $this->project->milestones()->where('name', 'Required on site')->firstOrFail();
 
-        $this->actingAs($this->manager)->put(route('projects.packages.schedule.update', [$this->project, $this->package]), [
+        $this->actingAs($this->manager)->put(route('projects.packages.schedule.update', [$this->project, $this->package]), [...$this->packageDatesFormVersion($this->package),
             'milestones' => [['id' => $milestone->id, 'planned_date' => '2027-12-01', 'forecast_date' => '2027-12-20', 'actual_date' => null, 'lead_days' => null]],
         ])->assertSessionHasNoErrors();
 
@@ -280,7 +281,7 @@ class RiskChangeNotificationTest extends TestCase
     {
         $milestone = $this->project->milestones()->where('name', 'Required on site')->firstOrFail();
 
-        $this->actingAs($savedBy)->put(route('projects.packages.schedule.update', [$this->project, $package]), [
+        $this->actingAs($savedBy)->put(route('projects.packages.schedule.update', [$this->project, $package]), [...$this->packageDatesFormVersion($package),
             'milestones' => [['id' => $milestone->id, 'planned_date' => '2027-12-01', 'forecast_date' => '2027-12-20', 'actual_date' => null, 'lead_days' => null]],
         ])->assertSessionHasNoErrors();
     }

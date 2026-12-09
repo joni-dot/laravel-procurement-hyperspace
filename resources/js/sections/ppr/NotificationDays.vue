@@ -11,7 +11,7 @@ import { Spinner } from '@/components/ui/spinner';
  * The projects' part of Settings → Notifications: how many days ahead the person is reminded of their packages' dates.
  */
 defineProps<{
-    data: { notificationDays: number; maxNotificationDays: number };
+    data: { notificationDays: number };
 }>();
 </script>
 
@@ -45,12 +45,11 @@ defineProps<{
             >
                 <Input
                     id="notification_days"
-                    type="number"
+                    type="text"
+                    inputmode="numeric"
                     name="notification_days"
                     class="max-w-32"
                     :default-value="data.notificationDays"
-                    min="0"
-                    :max="data.maxNotificationDays"
                     required
                 />
             </FormField>

@@ -2,6 +2,7 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
 import PackageScheduleController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageScheduleController';
+import OutdatedFormAlert from '@/components/OutdatedFormAlert.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import ProjectLayout from '@/components/ppr/projects/ProjectLayout.vue';
@@ -54,21 +55,27 @@ const props = defineProps<{
     milestones: EditableMilestone[];
     canChangePlannedDates: boolean;
     today: string;
+    formVersion: string;
 }>();
 
+// The rows as the form was opened: a refused save reloads the props, and a milestone moved or removed
+// meanwhile would otherwise show typed dates next to another milestone. The save is then refused as outdated.
+const milestones = props.milestones;
+
 const form = useForm({
-    milestones: props.milestones.map((milestone) => ({
+    milestones: milestones.map((milestone) => ({
         id: milestone.id,
         planned_date: milestone.plannedDate ?? '',
         forecast_date: milestone.forecastDate ?? '',
         actual_date: milestone.actualDate ?? '',
         lead_days: milestone.leadDays ?? ('' as number | ''),
     })),
+    form_version: props.formVersion,
 });
 
 const hasLockedPlannedDates =
     !props.canChangePlannedDates &&
-    props.milestones.some((milestone) => milestone.plannedDate !== null);
+    milestones.some((milestone) => milestone.plannedDate !== null);
 
 function isPlannedDateLocked(milestone: EditableMilestone): boolean {
     return !props.canChangePlannedDates && milestone.plannedDate !== null;
@@ -253,10 +260,8 @@ function save(): void {
                                         v-model="
                                             form.milestones[index].lead_days
                                         "
-                                        type="number"
-                                        min="0"
-                                        max="3650"
-                                        step="1"
+                                        type="text"
+                                        inputmode="numeric"
                                         class="w-24"
                                         :aria-label="
                                             $t(
@@ -289,6 +294,8 @@ function save(): void {
                     </tbody>
                 </table>
             </div>
+
+            <OutdatedFormAlert :message="form.errors.form_version" />
 
             <div class="flex gap-2">
                 <Button type="submit" :disabled="form.processing">

@@ -14,6 +14,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 /**
@@ -22,7 +23,7 @@ use Tests\TestCase;
  */
 class RiskCheckTriggersTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private User $manager;
 
@@ -52,14 +53,14 @@ class RiskCheckTriggersTest extends TestCase
 
     public function test_saving_a_package_queues_a_check_of_what_it_changed()
     {
-        $check = $this->assertQueuesCheck(fn () => $this->put(route('projects.packages.update', [$this->project, $this->package]), ['title' => 'Pump', 'status' => 'ordered']));
+        $check = $this->assertQueuesCheck(fn () => $this->put(route('projects.packages.update', [$this->project, $this->package]), [...$this->packageFormVersion($this->package), 'title' => 'Pump', 'status' => 'ordered']));
 
         $this->assertSame([$this->package->id], $check->savedPackageIds);
     }
 
     public function test_saving_a_packages_dates_queues_a_check_of_what_it_changed()
     {
-        $check = $this->assertQueuesCheck(fn () => $this->put(route('projects.packages.schedule.update', [$this->project, $this->package]), [
+        $check = $this->assertQueuesCheck(fn () => $this->put(route('projects.packages.schedule.update', [$this->project, $this->package]), [...$this->packageDatesFormVersion($this->package),
             'milestones' => [['id' => $this->milestone('Order placed')->id, 'planned_date' => '2027-01-10', 'forecast_date' => null, 'actual_date' => null, 'lead_days' => null]],
         ]));
 

@@ -9,11 +9,12 @@ use App\Modules\Srm\Enums\SupplierStatus;
 use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\Supplier;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 class SupplierFormTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     protected function setUp(): void
     {
@@ -105,7 +106,7 @@ class SupplierFormTest extends TestCase
         $supplier = Supplier::factory()->create(['country_code' => 'FI', 'business_id' => '0112038-9']);
         $supplier->categories()->attach([$keep->id, $remove->id]);
 
-        $this->put(route('suppliers.update', $supplier), [
+        $this->put(route('suppliers.update', $supplier), [...$this->supplierFormVersion($supplier),
             ...$this->validInput(),
             'name' => 'Renamed Oy',
             'category_ids' => [$keep->id, $add->id],

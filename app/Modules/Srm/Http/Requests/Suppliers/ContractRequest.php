@@ -2,6 +2,7 @@
 
 namespace App\Modules\Srm\Http\Requests\Suppliers;
 
+use App\Concerns\AcceptsDecimalComma;
 use App\Concerns\DateValidationRules;
 use App\Concerns\ShortensLongLists;
 use App\Modules\Srm\Enums\ContractStatus;
@@ -16,6 +17,7 @@ use Illuminate\Validation\Rule;
 
 class ContractRequest extends FormRequest
 {
+    use AcceptsDecimalComma;
     use DateValidationRules;
     use ShortensLongLists;
 
@@ -69,10 +71,19 @@ class ContractRequest extends FormRequest
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->decimalCommaMessages(2, 'value');
+    }
+
     protected function prepareForValidation(): void
     {
         $this->shortenLongLists(['reminder_days' => self::MAX_REMINDERS]);
         $this->keepDatesText('starts_on', 'ends_on');
+        $this->acceptDecimalComma('value');
 
         $autoRenews = $this->boolean('auto_renews');
 

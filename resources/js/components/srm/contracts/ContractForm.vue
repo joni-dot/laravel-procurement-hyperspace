@@ -33,7 +33,7 @@ const autoRenews = ref(props.contract?.auto_renews ?? false);
 const currencyCode = ref(props.contract?.currency_code ?? '');
 const valuePeriod = ref(props.contract?.value_period ?? '');
 const notes = ref(props.contract?.notes ?? '');
-const reminderDays = ref<number[]>(
+const reminderDays = ref<(number | string)[]>(
     props.contract?.reminder_days ?? DEFAULT_REMINDER_DAYS,
 );
 
@@ -198,10 +198,9 @@ function firstReminderError(
                 >
                     <Input
                         id="renewal_term_months"
-                        type="number"
+                        type="text"
+                        inputmode="numeric"
                         name="renewal_term_months"
-                        min="1"
-                        max="120"
                         required
                         :default-value="contract?.renewal_term_months ?? 12"
                     />
@@ -216,10 +215,9 @@ function firstReminderError(
                 >
                     <Input
                         id="notice_period_days"
-                        type="number"
+                        type="text"
+                        inputmode="numeric"
                         name="notice_period_days"
-                        min="0"
-                        max="730"
                         :default-value="contract?.notice_period_days ?? 90"
                     />
                 </FormField>
@@ -255,10 +253,9 @@ function firstReminderError(
                 >
                     <Input
                         id="value"
-                        type="number"
+                        type="text"
+                        inputmode="decimal"
                         name="value"
-                        min="0"
-                        step="0.01"
                         :default-value="contract?.value ?? ''"
                     />
                 </FormField>

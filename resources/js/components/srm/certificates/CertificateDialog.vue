@@ -32,7 +32,7 @@ const isOpen = defineModel<boolean>('open', { required: true });
 
 const certificateTypeId = ref(props.certificate?.certificate_type_id ?? '');
 const expiresOn = ref(props.certificate?.expires_on ?? '');
-const reminderDays = ref<number[]>(
+const reminderDays = ref<(number | string)[]>(
     props.certificate?.reminder_days ?? DEFAULT_REMINDER_DAYS,
 );
 

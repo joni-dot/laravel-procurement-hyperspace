@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { shownDate } from '../support/dates';
 import { company, projects, seededPackage } from '../support/test-data';
 import { expect, test } from '../support/test';
@@ -243,91 +244,201 @@ test('adding a package keeps the filters in the address', async ({ page }) => {
     await expect(page.getByText(/^1 of \d+ packages match$/)).toBeVisible();
 });
 
-test('a title typed while the previous package is still saving is kept', async ({
-    page,
-}) => {
-    await page.goto(`${company}/projects/${id}/packages`);
-
-    // Hold the save until the next title is typed, so the two always overlap.
-    let letSaveThrough = () => {};
-    const saveHeld = new Promise<void>((resolve) => {
-        letSaveThrough = resolve;
+/**
+ * Holds the packages added on the list until `release` is called, so what is typed next always overlaps the
+ * save, and lists the titles in the order they were sent. `change` may alter a request before it goes on.
+ */
+async function holdAdds(
+    page: Page,
+    change: (title: string) => string | null = () => null,
+) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
     });
+    const sent: string[] = [];
+
     await page.route(`**/projects/${id}/packages`, async (route) => {
-        if (route.request().method() === 'POST') {
-            await saveHeld;
+        if (route.request().method() !== 'POST') {
+            return route.fallback();
         }
 
-        await route.fallback();
+        const data = route.request().postDataJSON() as { title: string };
+        sent.push(data.title);
+        await held;
+        const changedTitle = change(data.title);
+
+        await route.fallback(
+            changedTitle === null
+                ? {}
+                : {
+                      postData: JSON.stringify({
+                          ...data,
+                          title: changedTitle,
+                      }),
+                  },
+        );
     });
 
-    const title = page.getByLabel('Title of the new package');
-    await title.fill('Junction box');
+    return { release, sent };
+}
+
+async function chooseElectrical(page: Page): Promise<void> {
     await page
         .getByRole('combobox', { name: 'Category' })
         .first()
         .selectOption({ label: 'ELE – Electrical' });
-    await title.press('Enter');
-    const addButton = page.getByRole('button', { name: 'Add package' });
-    await expect(addButton).toBeDisabled();
+}
 
-    await title.fill('Junction box lid');
-    letSaveThrough();
+test('titles typed while earlier ones are saving are each added, in the order typed', async ({
+    page,
+}) => {
+    await page.goto(`${company}/projects/${id}/packages`);
+    const adds = await holdAdds(page);
+    await chooseElectrical(page);
+
+    // Typed key by key, as a person types; the box empties at once on Enter, so nothing is glued together.
+    const title = page.getByLabel('Title of the new package');
+    await title.pressSequentially('Junction box');
+    await title.press('Enter');
+    await expect(title).toHaveValue('');
+    await title.pressSequentially('Junction box lid');
+    await title.press('Enter');
+    await expect(title).toHaveValue('');
+    await title.pressSequentially('Cable gland');
+    adds.release();
 
     await expect(
         page.getByRole('link', { name: 'Junction box', exact: true }),
     ).toBeVisible();
-    await expect(addButton).toBeEnabled();
-    await expect(title).toHaveValue('Junction box lid');
-    await expect(title).toBeFocused();
-
-    // Once nothing else is typed, the title that was sent is cleared as before.
-    await title.press('Enter');
     await expect(
         page.getByRole('link', { name: 'Junction box lid', exact: true }),
     ).toBeVisible();
-    await expect(title).toHaveValue('');
+    expect(adds.sent).toEqual(['Junction box', 'Junction box lid']);
+    // The title not sent yet stays as typed.
+    await expect(title).toHaveValue('Cable gland');
     await expect(title).toBeFocused();
 });
 
-test('the same title typed again while it is still saving is kept', async ({
+test('a refused title comes back to the box, and the titles after it are still added', async ({
     page,
 }) => {
     await page.goto(`${company}/projects/${id}/packages`);
+    let refused = false;
+    // The first save goes with a title the server refuses (too long), as any refused save would.
+    const adds = await holdAdds(page, () => {
+        if (refused) {
+            return null;
+        }
 
-    let letSaveThrough = () => {};
-    const saveHeld = new Promise<void>((resolve) => {
-        letSaveThrough = resolve;
+        refused = true;
+
+        return 'x'.repeat(201);
     });
+    await chooseElectrical(page);
+
+    const title = page.getByLabel('Title of the new package');
+    await title.fill('Pipe rack');
+    await title.press('Enter');
+    await title.fill('Pipe rack ladder');
+    await title.press('Enter');
+    adds.release();
+
+    await expect(
+        page.getByRole('link', { name: 'Pipe rack ladder', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(/200 characters/)).toBeVisible();
+    await expect(title).toHaveValue('Pipe rack');
+
+    await title.press('Enter');
+    await expect(
+        page.getByRole('link', { name: 'Pipe rack', exact: true }),
+    ).toBeVisible();
+    await expect(title).toHaveValue('');
+    expect(adds.sent).toEqual(['Pipe rack', 'Pipe rack ladder', 'Pipe rack']);
+});
+
+test('a title keeps the category chosen when Enter was pressed, even if it is changed while it waits', async ({
+    page,
+}) => {
+    await page.goto(`${company}/projects/${id}/packages`);
+    const categories: Record<string, unknown> = {};
     await page.route(`**/projects/${id}/packages`, async (route) => {
         if (route.request().method() === 'POST') {
-            await saveHeld;
+            const data = route.request().postDataJSON() as {
+                title: string;
+                category_id: unknown;
+            };
+            categories[data.title] = data.category_id;
         }
 
         await route.fallback();
     });
-
+    const adds = await holdAdds(page);
+    const category = page.getByRole('combobox', { name: 'Category' }).first();
     const title = page.getByLabel('Title of the new package');
-    await title.fill('Cable gland');
-    await page
-        .getByRole('combobox', { name: 'Category' })
-        .first()
-        .selectOption({ label: 'ELE – Electrical' });
+
+    await chooseElectrical(page);
+    const electrical = await category.inputValue();
+    await title.fill('Waiting lamp');
     await title.press('Enter');
-    await expect(
-        page.getByRole('button', { name: 'Add package' }),
-    ).toBeDisabled();
+    await title.fill('Waiting lamp shade');
+    await title.press('Enter');
+    await category.selectOption({ label: 'MEC – Mechanical' });
+    const mechanical = await category.inputValue();
+    await title.fill('Waiting pump');
+    await title.press('Enter');
+    adds.release();
 
-    // A second package with the same title, typed again from scratch.
-    await title.fill('');
-    await title.fill('Cable gland');
-    letSaveThrough();
-
     await expect(
-        page.getByRole('link', { name: 'Cable gland', exact: true }),
+        page.getByRole('link', { name: 'Waiting pump', exact: true }),
     ).toBeVisible();
-    await expect(
-        page.getByRole('button', { name: 'Add package' }),
-    ).toBeEnabled();
-    await expect(title).toHaveValue('Cable gland');
+    expect(categories).toEqual({
+        'Waiting lamp': Number(electrical),
+        'Waiting lamp shade': Number(electrical),
+        'Waiting pump': Number(mechanical),
+    });
+});
+
+test('a decimal comma is saved, and a form brought back with Back after its save is refused until reloaded', async ({
+    page,
+}) => {
+    // A package of its own, so the other tests find theirs as seeded.
+    await page.goto(`${company}/projects/${id}/packages`);
+    await chooseElectrical(page);
+    const title = page.getByLabel('Title of the new package');
+    await title.fill('Back button pump');
+    await title.press('Enter');
+    await page
+        .getByRole('link', { name: 'Back button pump', exact: true })
+        .click();
+    await page.getByRole('link', { name: 'Edit package' }).click();
+    await expect(page.getByRole('heading', { name: /^Edit / })).toBeVisible();
+
+    // Written as people in most of Europe write 12.5.
+    await page.getByLabel('Quantity (optional)').fill('12,5');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    await expect(page.getByText('Package saved.')).toBeVisible();
+    await expect(page.getByText('12.5', { exact: true })).toBeVisible();
+
+    // Back shows the form as it was before that save; saving it would put the old values back.
+    await page.goBack();
+    await expect(page.getByLabel('Quantity (optional)')).toHaveValue('');
+    await page.getByLabel('Notes (optional)').fill('Typed after Back');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    await expect(page.getByTestId('outdated-form')).toContainText(
+        'This package has changed since this form was opened.',
+    );
+    // Focus goes to Reload, which brings the message into view even on a long form.
+    const reload = page.getByRole('button', { name: 'Reload page' });
+    await expect(reload).toBeFocused();
+    await expect(reload).toBeInViewport();
+
+    await page.getByRole('button', { name: 'Reload page' }).click();
+    await expect(page.getByTestId('outdated-form')).toHaveCount(0);
+    await expect(page.getByLabel('Quantity (optional)')).toHaveValue('12.5');
+    await page.getByLabel('Notes (optional)').fill('Typed after Reload');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    await expect(page).toHaveURL(/\/packages\/\d+$/);
+    await expect(page.getByText('12.5', { exact: true })).toBeVisible();
 });

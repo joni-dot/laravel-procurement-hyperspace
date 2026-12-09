@@ -19,6 +19,7 @@ final class TestSelection
         'tests/Feature/TranslationsTest.php',
         'tests/Unit/DemoDataSourceTest.php',
         'tests/Unit/ModuleBoundariesTest.php',
+        'tests/Unit/NumberInputsTest.php',
         'tests/Unit/UiComponentImportsTest.php',
     ];
 

@@ -3,6 +3,9 @@
 namespace App\Modules\Ppr\Http\Requests\Packages;
 
 use App\Concerns\ShortensLongLists;
+use App\Forms\FormVersion;
+use App\Forms\ReportsOutdatedFormFirst;
+use App\Modules\Ppr\Forms\PackageDatesForm;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Scheduling\Days;
@@ -13,7 +16,7 @@ use Illuminate\Validation\Validator;
 
 class UpdatePackageScheduleRequest extends FormRequest
 {
-    use ShortensLongLists;
+    use ReportsOutdatedFormFirst, ShortensLongLists;
 
     /**
      * The project's milestone ids in order, read once for the whole request.
@@ -40,6 +43,7 @@ class UpdatePackageScheduleRequest extends FormRequest
             'milestones.*.forecast_date' => $dateRules,
             'milestones.*.actual_date' => [...$dateRules, 'before_or_equal:'.Days::latestToday()],
             'milestones.*.lead_days' => ['present', 'nullable', 'integer', 'between:0,3650'],
+            FormVersion::FIELD => FormVersion::RULES,
         ];
     }
 
@@ -61,6 +65,7 @@ class UpdatePackageScheduleRequest extends FormRequest
             'milestones.*.*.before_or_equal' => $dateRange,
             'milestones.*.lead_days.integer' => __('Enter the lead time as whole days.'),
             'milestones.*.lead_days.between' => __('Enter a lead time between 0 and 3650 days.'),
+            ...FormVersion::messages(PackageDatesForm::outdatedMessage()),
         ];
     }
 
@@ -159,5 +164,26 @@ class UpdatePackageScheduleRequest extends FormRequest
     {
         /** @var Package */
         return $this->route('package');
+    }
+
+    /**
+     * The version of the Edit dates form this save comes from (App\Forms\FormVersion).
+     */
+    public function formVersion(): string
+    {
+        return $this->string(FormVersion::FIELD)->value();
+    }
+
+    protected function currentFormValues(): ?array
+    {
+        /** @var Package $package */
+        $package = $this->route('package');
+
+        return PackageDatesForm::values($package);
+    }
+
+    protected function outdatedFormMessage(): string
+    {
+        return PackageDatesForm::outdatedMessage();
     }
 }

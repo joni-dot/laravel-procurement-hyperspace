@@ -96,6 +96,13 @@ test('a person chooses how many days ahead they are reminded', async ({
     const days = page.getByLabel('Remind me this many days before a date');
     await expect(days).toHaveValue('7');
 
+    // Refused as typed, never read as 25 days.
+    await days.fill('2,5');
+    await page.getByRole('button', { name: 'Save reminder period' }).click();
+    await expect(
+        page.getByText('The notification days field must be an integer.'),
+    ).toBeVisible();
+
     await days.fill('14');
     await page.getByRole('button', { name: 'Save reminder period' }).click();
     await expect(page.getByText('Notification settings saved.')).toBeVisible();

@@ -9,6 +9,7 @@ import { trans } from '@/lib/i18n';
 const props = defineProps<
     SupplierFormOptions & {
         supplier: SupplierFormData;
+        formVersion: string;
     }
 >();
 
@@ -40,6 +41,7 @@ setLayoutProps({
             :submit-label="$t('Save changes')"
             :options="props"
             :supplier="supplier"
+            :form-version="formVersion"
         />
     </div>
 </template>

@@ -67,10 +67,9 @@ const currencyCode = ref(props.spend?.currency_code ?? 'EUR');
                     >
                         <Input
                             id="spend-year"
-                            type="number"
+                            type="text"
+                            inputmode="numeric"
                             name="year"
-                            min="2000"
-                            :max="currentYear"
                             required
                             :readonly="Boolean(spend)"
                             :default-value="spend?.year ?? currentYear"
@@ -83,10 +82,9 @@ const currencyCode = ref(props.spend?.currency_code ?? 'EUR');
                     >
                         <Input
                             id="spend-amount"
-                            type="number"
+                            type="text"
+                            inputmode="decimal"
                             name="amount"
-                            min="0"
-                            step="0.01"
                             required
                             :default-value="spend?.amount ?? ''"
                         />

@@ -37,6 +37,7 @@ class TestSelectionTest extends TestCase
         'tests/Unit/ExampleTest.php' => '<?php',
         'tests/Unit/DemoDataSourceTest.php' => '<?php',
         'tests/Unit/ModuleBoundariesTest.php' => '<?php',
+        'tests/Unit/NumberInputsTest.php' => '<?php',
         'tests/Unit/UiComponentImportsTest.php' => '<?php',
         'tests/Unit/TestSelectionTest.php' => '<?php',
     ];

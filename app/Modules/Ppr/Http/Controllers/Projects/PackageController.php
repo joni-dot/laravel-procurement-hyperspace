@@ -2,6 +2,7 @@
 
 namespace App\Modules\Ppr\Http\Controllers\Projects;
 
+use App\Forms\FormVersion;
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Modules\Ppr\Actions\Packages\NotifyNewPackageAssignees;
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Enums\PurchaseType;
+use App\Modules\Ppr\Forms\PackageEditForm;
 use App\Modules\Ppr\Http\Presenters\PackageListRisk;
 use App\Modules\Ppr\Http\Presenters\PackageListSchedule;
 use App\Modules\Ppr\Http\Presenters\PackageRiskOverview;
@@ -177,6 +179,7 @@ class PackageController extends Controller
             'categoryRequired' => $project->number_includes_category && $package->parent_id === null,
             'statuses' => PackageStatus::options(),
             'purchaseTypes' => PurchaseType::options(),
+            'formVersion' => FormVersion::of(PackageEditForm::values($package)),
             'canAssignPeople' => $canAssignPeople,
             // People are listed only for those who may choose them.
             'ownerOptions' => $canAssignPeople ? $this->peopleToChoose($project, ProjectRole::owningPackages(), $package->owner_id) : [],
@@ -186,18 +189,23 @@ class PackageController extends Controller
 
     public function update(UpdatePackageRequest $request, Project $project, Package $package, NotifyNewPackageAssignees $notifyNewAssignees): RedirectResponse
     {
-        $package->fill($request->safe()->except(['owner_id', 'buyer_id']));
+        DB::transaction(function () use ($request, $package): void {
+            $current = Package::query()->whereKey($package->id)->lockForUpdate()->firstOrFail();
+            FormVersion::ensureCurrent($request->formVersion(), PackageEditForm::values($current), PackageEditForm::outdatedMessage());
 
-        // Left out of the validated data for package owners: they may update their package, but not hand it to someone else.
-        if ($request->safe()->has('owner_id')) {
-            $package->owner_id = $request->validated('owner_id');
-        }
+            $package->fill($request->safe()->except(['owner_id', 'buyer_id', FormVersion::FIELD]));
 
-        if ($request->safe()->has('buyer_id')) {
-            $package->buyer_id = $request->validated('buyer_id');
-        }
+            // Left out of the validated data for package owners: they may update their package, but not hand it to someone else.
+            if ($request->safe()->has('owner_id')) {
+                $package->owner_id = $request->validated('owner_id');
+            }
 
-        $package->save();
+            if ($request->safe()->has('buyer_id')) {
+                $package->buyer_id = $request->validated('buyer_id');
+            }
+
+            $package->save();
+        });
         $notifyNewAssignees->handle($package, $request->user());
         CheckProjectRisks::dispatch($project->id, $request->user()->id, savedPackageIds: [$package->id]);
 

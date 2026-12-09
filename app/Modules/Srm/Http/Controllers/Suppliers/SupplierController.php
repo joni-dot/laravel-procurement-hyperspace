@@ -2,6 +2,7 @@
 
 namespace App\Modules\Srm\Http\Controllers\Suppliers;
 
+use App\Forms\FormVersion;
 use App\Http\Controllers\Controller;
 use App\Http\ListFilters;
 use App\Models\User;
@@ -21,10 +22,12 @@ use App\Modules\Srm\Models\RatingCriterion;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Models\SupplierSpend;
 use App\Modules\Srm\Suppliers\SupplierDetails;
+use App\Modules\Srm\Suppliers\SupplierEditForm;
 use App\Pages\PageSections;
 use App\Tables\ColumnSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\Intl\Countries;
@@ -165,22 +168,23 @@ class SupplierController extends Controller
 
     public function edit(Supplier $supplier): Response
     {
+        $values = SupplierEditForm::values($supplier);
+
         return Inertia::render('srm/suppliers/Edit', [
             ...$this->formOptions(),
-            'supplier' => [
-                ...$supplier->only([
-                    'id', 'name', 'supplier_number', 'status', 'responsible_user_id', 'country_code', 'business_id', 'vat_number',
-                    'street_address', 'postal_code', 'city', 'website', 'email', 'phone',
-                    'payment_terms', 'currency_code', 'delivery_term', 'delivery_place', 'notes',
-                ]),
-                'category_ids' => $supplier->categories()->pluck('categories.id'),
-            ],
+            'supplier' => ['id' => $supplier->id, ...$values],
+            'formVersion' => FormVersion::of($values),
         ]);
     }
 
     public function update(SupplierRequest $request, Supplier $supplier, SaveSupplier $saveSupplier): RedirectResponse
     {
-        $saveSupplier->handle($supplier->fill($request->supplierAttributes()), $request->categories());
+        DB::transaction(function () use ($request, $supplier, $saveSupplier): void {
+            $current = Supplier::query()->whereKey($supplier->id)->lockForUpdate()->firstOrFail();
+            FormVersion::ensureCurrent($request->formVersion(), SupplierEditForm::values($current), SupplierEditForm::outdatedMessage());
+
+            $saveSupplier->handle($supplier->fill($request->supplierAttributes()), $request->categories());
+        });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Supplier updated.')]);
 

@@ -10,7 +10,8 @@ defineProps<{
     unitLabel?: string;
 }>();
 
-const days = defineModel<number[]>({ required: true });
+// Strings as typed: the server reads them, so "2,5" is refused instead of becoming 2.
+const days = defineModel<(number | string)[]>({ required: true });
 
 function addReminder(): void {
     days.value = [...days.value, 7];
@@ -29,11 +30,10 @@ function removeReminder(index: number): void {
             class="flex items-center gap-2"
         >
             <Input
-                v-model.number="days[index]"
+                v-model="days[index]"
                 name="reminder_days[]"
-                type="number"
-                min="1"
-                max="365"
+                type="text"
+                inputmode="numeric"
                 required
                 class="w-24"
                 :disabled="disabled"

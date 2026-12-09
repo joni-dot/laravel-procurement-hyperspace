@@ -3,8 +3,11 @@
 namespace App\Modules\Srm\Http\Requests\Suppliers;
 
 use App\Concerns\ShortensLongLists;
+use App\Forms\FormVersion;
+use App\Forms\ReportsOutdatedFormFirst;
 use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\Supplier;
+use App\Modules\Srm\Suppliers\SupplierEditForm;
 use App\Modules\Srm\Suppliers\SupplierFields;
 use App\Modules\Srm\Suppliers\SupplierRecordChecks;
 use App\Rules\ActiveBuyerOrAdmin;
@@ -20,7 +23,7 @@ use Illuminate\Validation\Validator;
  */
 class SupplierRequest extends FormRequest
 {
-    use ShortensLongLists;
+    use ReportsOutdatedFormFirst, ShortensLongLists;
 
     /** @var Collection<int, Category> the chosen categories, read by the check that they exist */
     private Collection $categories;
@@ -34,6 +37,10 @@ class SupplierRequest extends FormRequest
         $supplierId = $supplier instanceof Supplier ? $supplier->id : null;
         $rules = SupplierRecordChecks::rules($supplierId, $this->input('country_code'));
         $rules['responsible_user_id'][] = new ActiveBuyerOrAdmin;
+
+        if ($supplierId !== null) {
+            $rules[FormVersion::FIELD] = FormVersion::RULES;
+        }
 
         return $rules;
     }
@@ -53,7 +60,7 @@ class SupplierRequest extends FormRequest
      */
     public function messages(): array
     {
-        return SupplierFields::messages();
+        return [...SupplierFields::messages(), ...FormVersion::messages(SupplierEditForm::outdatedMessage())];
     }
 
     /**
@@ -75,7 +82,15 @@ class SupplierRequest extends FormRequest
      */
     public function supplierAttributes(): array
     {
-        return $this->safe()->except('category_ids');
+        return $this->safe()->except(['category_ids', FormVersion::FIELD]);
+    }
+
+    /**
+     * The version of the edit form this save comes from (App\Forms\FormVersion).
+     */
+    public function formVersion(): string
+    {
+        return $this->string(FormVersion::FIELD)->value();
     }
 
     /**
@@ -86,5 +101,17 @@ class SupplierRequest extends FormRequest
     public function categories(): Collection
     {
         return $this->categories;
+    }
+
+    protected function currentFormValues(): ?array
+    {
+        $supplier = $this->route('supplier');
+
+        return $supplier instanceof Supplier ? SupplierEditForm::values($supplier) : null;
+    }
+
+    protected function outdatedFormMessage(): string
+    {
+        return SupplierEditForm::outdatedMessage();
     }
 }
