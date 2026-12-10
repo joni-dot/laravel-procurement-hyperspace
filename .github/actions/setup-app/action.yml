@@ -3,6 +3,11 @@ description: >-
   PHP, Node, the app's restricted database user and `composer setup`, as every test job needs them.
   The job checks out the code and starts PostgreSQL and Redis first.
 
+inputs:
+  coverage:
+    description: PHP code coverage driver; only the job that builds the test map needs one.
+    default: none
+
 runs:
   using: composite
   steps:
@@ -12,7 +17,9 @@ runs:
         php-version: '8.5'
         extensions: pdo_pgsql, pgsql, redis, intl
         tools: composer:v2
-        coverage: none
+        coverage: ${{ inputs.coverage }}
+        # As in the Sail container: the test map needs database/ too, not only app/.
+        ini-values: pcov.directory=.
 
     - name: Setup pnpm
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
