@@ -119,7 +119,7 @@ function sentenceOf(category: CategoryRiskCount): string {
                                 :href="linkOf(category, level)!"
                                 class="rounded-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 :aria-label="
-                                    $t(':level packages in :category: :count', {
+                                    $t(':level: :count, in :category', {
                                         level: levelInWords(level),
                                         category: nameOf(category),
                                         count: category[level],

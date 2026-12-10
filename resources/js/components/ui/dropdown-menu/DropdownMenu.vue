@@ -2,7 +2,9 @@
 import type { DropdownMenuRootEmits, DropdownMenuRootProps } from "reka-ui"
 import { DropdownMenuRoot, useForwardPropsEmits } from "reka-ui"
 
-const props = defineProps<DropdownMenuRootProps>()
+// Not modal: a modal menu hides the rest of the page from screen readers with aria-hidden while its links
+// stay focusable (axe "aria-hidden-focus"). The menu still closes on Escape or a click outside.
+const props = withDefaults(defineProps<DropdownMenuRootProps>(), { modal: false })
 const emits = defineEmits<DropdownMenuRootEmits>()
 
 const forwarded = useForwardPropsEmits(props, emits)

@@ -110,10 +110,12 @@
     --secondary: hsl(0 0% 92.1%);
     --secondary-foreground: hsl(0 0% 9%);
     --muted: hsl(0 0% 96.1%);
-    --muted-foreground: hsl(0 0% 45.1%);
+    /* Darker than the shadcn default so small grey text keeps 4.5:1 on light tinted rows (WCAG AA). */
+    --muted-foreground: hsl(0 0% 42%);
     --accent: hsl(0 0% 96.1%);
     --accent-foreground: hsl(0 0% 9%);
-    --destructive: hsl(0 84.2% 60.2%);
+    /* Darker than the shadcn default: white text on it, and it on a 5–10% tint of itself, keep 4.5:1. */
+    --destructive: hsl(0 72% 47%);
     --destructive-foreground: hsl(0 0% 98%);
     --border: hsl(0 0% 92.8%);
     --input: hsl(0 0% 89.8%);

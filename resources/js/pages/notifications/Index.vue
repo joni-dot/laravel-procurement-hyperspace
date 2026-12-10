@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { CheckCheck } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import MarkAllNotificationsReadController from '@/actions/App/Http/Controllers/Notifications/MarkAllNotificationsReadController';
 import NotificationController from '@/actions/App/Http/Controllers/Notifications/NotificationController';
 import Heading from '@/components/Heading.vue';
@@ -30,20 +30,36 @@ defineProps<{
 const page = usePage();
 
 const hasUnread = computed(() => page.props.unreadNotificationCount > 0);
+const list = useTemplateRef<HTMLUListElement>('list');
 
+// A "Mark as read" button is gone once it has done its work, so focus moves to its notification's link,
+// which stays in the same place; otherwise focus would fall to the page.
 function markAsRead(notification: InAppNotification): void {
     router.patch(
         NotificationController.update.url({ notification: notification.id }),
         {},
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () =>
+                document
+                    .getElementById(`notification-${notification.id}`)
+                    ?.focus(),
+        },
     );
 }
 
+// "Mark all as read" is gone once it has done its work, so focus moves to the list it changed, where a
+// screen reader hears what is there now and keyboard users carry on from the top of it.
 function markAllAsRead(): void {
     router.post(
         MarkAllNotificationsReadController.url(),
         {},
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => list.value?.focus(),
+        },
     );
 }
 </script>
@@ -75,7 +91,13 @@ function markAllAsRead(): void {
             {{ $t('You have no notifications.') }}
         </p>
 
-        <ul v-else class="divide-y rounded-xl border">
+        <ul
+            v-else
+            ref="list"
+            tabindex="-1"
+            :aria-label="$t('Notifications')"
+            class="divide-y rounded-xl border"
+        >
             <li
                 v-for="notification in notifications.data"
                 :key="notification.id"
@@ -99,6 +121,7 @@ function markAllAsRead(): void {
                 <div class="min-w-0 flex-1">
                     <!-- Never prefetched: opening a notification marks it as read. -->
                     <Link
+                        :id="`notification-${notification.id}`"
                         :href="
                             NotificationController.show({
                                 notification: notification.id,
@@ -109,10 +132,10 @@ function markAllAsRead(): void {
                             { 'font-medium': !notification.isRead },
                         ]"
                     >
-                        <span v-if="!notification.isRead" class="sr-only">{{
-                            $t('Unread:')
-                        }}</span>
-                        {{ notificationText(notification.message) }}
+                        {{ notificationText(notification.message)
+                        }}<span v-if="!notification.isRead" class="sr-only"
+                            >, {{ $t('unread') }}</span
+                        >
                     </Link>
                     <p class="mt-0.5 text-xs text-muted-foreground">
                         {{ notification.source }} ·
@@ -125,6 +148,11 @@ function markAllAsRead(): void {
                     v-if="!notification.isRead"
                     variant="ghost"
                     size="sm"
+                    :aria-label="
+                        $t('Mark as read: :message', {
+                            message: notificationText(notification.message),
+                        })
+                    "
                     @click="markAsRead(notification)"
                 >
                     {{ $t('Mark as read') }}
