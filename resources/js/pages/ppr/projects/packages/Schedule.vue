@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
 import PackageScheduleController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageScheduleController';
@@ -135,7 +136,10 @@ function save(): void {
                 }}
             </p>
 
-            <div class="overflow-x-auto rounded-xl border">
+            <HorizontalScroll
+                :label="$t('Milestone dates')"
+                class="rounded-xl border"
+            >
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
@@ -293,7 +297,7 @@ function save(): void {
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </HorizontalScroll>
 
             <OutdatedFormAlert :message="form.errors.form_version" />
 

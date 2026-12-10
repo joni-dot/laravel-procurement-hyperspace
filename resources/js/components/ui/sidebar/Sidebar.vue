@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { SidebarProps } from "."
+import { router } from "@inertiajs/vue3"
+import { onUnmounted, watch } from "vue"
+import { isPageNavigation } from "@/composables/useNavigationState"
 import { cn } from "@/lib/utils"
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import SheetDescription from '@/components/ui/sheet/SheetDescription.vue'
@@ -18,6 +21,49 @@ const props = withDefaults(defineProps<SidebarProps>(), {
 })
 
 const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+
+// On a phone the menu covers the page, so choosing a page in it (a menu item, a company or a link in
+// either dropdown) closes it, as phone menus do. Back and Forward close it too.
+let closedForNewPage = false
+watch(openMobile, (open) => {
+  if (open) {
+    closedForNewPage = false
+  }
+})
+
+function closeForNewPage() {
+  if (isMobile.value && openMobile.value) {
+    closedForNewPage = true
+    setOpenMobile(false)
+  }
+}
+
+const stopListening = [
+  router.on("before", (event) => {
+    if (isPageNavigation(event.detail.visit)) {
+      closeForNewPage()
+    }
+  }),
+  router.on("navigate", closeForNewPage),
+]
+onUnmounted(() => stopListening.forEach((stop) => stop()))
+
+// Focus would otherwise return to the menu button. After choosing a page it goes to the page itself, where
+// a keyboard or screen reader user continues; closing the menu without choosing keeps the usual return.
+function moveFocusToPage(event: Event) {
+  if (!closedForNewPage) {
+    return
+  }
+
+  closedForNewPage = false
+  const page = document.querySelector<HTMLElement>("[data-slot=sidebar-inset]")
+
+  if (page) {
+    event.preventDefault()
+    page.setAttribute("tabindex", "-1")
+    page.focus({ preventScroll: true })
+  }
+}
 </script>
 
 <template>
@@ -37,6 +83,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
       data-mobile="true"
       :side="side"
       class="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
+      @close-auto-focus="moveFocusToPage"
       :style="{
         '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
       }"

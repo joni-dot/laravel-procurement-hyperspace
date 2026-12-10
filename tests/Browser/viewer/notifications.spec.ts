@@ -72,6 +72,25 @@ test('a buyer is told a project manager made them buy a package', async ({
     await expect(bell).toHaveAccessibleName('Notifications');
     await expect(bell).toHaveText('');
 
+    // Back shows it read, and the pages before show the bell as it is now, not as the browser remembered them.
+    await page.goBack();
+    await expect(
+        page.getByTestId('read-notification').getByRole('link', {
+            name: message,
+        }),
+    ).toBeVisible();
+    await expect(page.getByTestId('unread-notification')).toHaveCount(0);
+    await expect(bell).toHaveAccessibleName('Notifications');
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${company}/projects/dashboard$`));
+    await expect(bell).toHaveAccessibleName('Notifications');
+    await expect(bell).toHaveText('');
+    await page.goForward();
+    await page.goForward();
+    await expect(
+        page.getByRole('heading', { name: notifiedPackage.title }),
+    ).toBeVisible();
+
     await bell.click();
     await expect(
         page.getByTestId('read-notification').getByRole('link', {

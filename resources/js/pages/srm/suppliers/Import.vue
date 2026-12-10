@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Download, FileUp, Upload } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
@@ -301,53 +302,57 @@ function kindVariant(
 
             <div
                 v-if="preview.problems.length > 0"
-                class="overflow-x-auto rounded-xl border"
+                class="overflow-clip rounded-xl border"
             >
-                <table class="w-full text-sm">
-                    <caption class="px-4 py-3 text-left font-medium">
-                        {{
-                            $t(
-                                'Rows with errors are left out; fix them in the file and check it again if you want them.',
-                            )
-                        }}
-                    </caption>
-                    <thead class="bg-muted/50 text-left text-muted-foreground">
-                        <tr>
-                            <th scope="col" class="px-4 py-2 font-medium">
-                                {{ $t('Row') }}
-                            </th>
-                            <th scope="col" class="px-4 py-2 font-medium">
-                                {{ $t('Column') }}
-                            </th>
-                            <th scope="col" class="px-4 py-2 font-medium">
-                                {{ $t('Problem') }}
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        <tr
-                            v-for="(problem, index) in preview.problems"
-                            :key="index"
-                            :data-test="`problem-${problem.kind}`"
+                <HorizontalScroll :label="$t('Rows with errors')">
+                    <table class="w-full text-sm">
+                        <caption class="px-4 py-3 text-left font-medium">
+                            {{
+                                $t(
+                                    'Rows with errors are left out; fix them in the file and check it again if you want them.',
+                                )
+                            }}
+                        </caption>
+                        <thead
+                            class="bg-muted/50 text-left text-muted-foreground"
                         >
-                            <td class="px-4 py-2 whitespace-nowrap">
-                                {{ problem.row }}
-                            </td>
-                            <td class="px-4 py-2 text-muted-foreground">
-                                {{ problem.column ?? '—' }}
-                            </td>
-                            <td class="px-4 py-2">
-                                <Badge
-                                    :variant="kindVariant(problem.kind)"
-                                    class="mr-2"
-                                >
-                                    {{ kindLabel(problem.kind) }}
-                                </Badge>
-                                {{ problem.message }}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                            <tr>
+                                <th scope="col" class="px-4 py-2 font-medium">
+                                    {{ $t('Row') }}
+                                </th>
+                                <th scope="col" class="px-4 py-2 font-medium">
+                                    {{ $t('Column') }}
+                                </th>
+                                <th scope="col" class="px-4 py-2 font-medium">
+                                    {{ $t('Problem') }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y">
+                            <tr
+                                v-for="(problem, index) in preview.problems"
+                                :key="index"
+                                :data-test="`problem-${problem.kind}`"
+                            >
+                                <td class="px-4 py-2 whitespace-nowrap">
+                                    {{ problem.row }}
+                                </td>
+                                <td class="px-4 py-2 text-muted-foreground">
+                                    {{ problem.column ?? '—' }}
+                                </td>
+                                <td class="px-4 py-2">
+                                    <Badge
+                                        :variant="kindVariant(problem.kind)"
+                                        class="mr-2"
+                                    >
+                                        {{ kindLabel(problem.kind) }}
+                                    </Badge>
+                                    {{ problem.message }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </HorizontalScroll>
                 <p
                     v-if="hiddenProblems > 0"
                     class="border-t px-4 py-3 text-sm text-muted-foreground"
@@ -360,9 +365,10 @@ function kindVariant(
                 </p>
             </div>
 
-            <div
+            <HorizontalScroll
                 v-if="preview.suppliers.length > 0"
-                class="overflow-x-auto rounded-xl border"
+                :label="$t('First suppliers to be added')"
+                class="rounded-xl border"
             >
                 <table class="w-full text-sm">
                     <caption class="px-4 py-3 text-left font-medium">
@@ -393,26 +399,31 @@ function kindVariant(
                             :key="supplier.row"
                         >
                             <td class="px-4 py-2">{{ supplier.row }}</td>
-                            <td class="px-4 py-2 font-medium">
+                            <!-- A word too long for its column breaks, so the other columns stay in view. -->
+                            <td
+                                class="min-w-48 px-4 py-2 font-medium wrap-anywhere"
+                            >
                                 {{ supplier.name }}
                             </td>
                             <td class="px-4 py-2 text-muted-foreground">
                                 {{ supplier.supplier_number }}
                             </td>
-                            <td class="px-4 py-2">
+                            <td class="min-w-32 px-4 py-2 wrap-anywhere">
                                 {{
                                     [supplier.city, supplier.country]
                                         .filter(Boolean)
                                         .join(', ')
                                 }}
                             </td>
-                            <td class="px-4 py-2 text-muted-foreground">
+                            <td
+                                class="min-w-40 px-4 py-2 wrap-anywhere text-muted-foreground"
+                            >
                                 {{ supplier.contact }}
                             </td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </HorizontalScroll>
 
             <div class="flex flex-wrap gap-3">
                 <Button

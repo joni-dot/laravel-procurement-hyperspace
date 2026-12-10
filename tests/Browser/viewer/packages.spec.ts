@@ -29,6 +29,19 @@ test('a viewer can look at packages but not add or edit them', async ({
     );
 });
 
+test('a viewer gets no empty actions column in the package list', async ({
+    page,
+}) => {
+    await page.goto(`${company}/projects/${id}/packages`);
+
+    await expect(
+        page.getByRole('link', { name: seededPackage.title }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('columnheader', { name: 'Actions' }),
+    ).toHaveCount(0);
+});
+
 for (const url of [
     `${company}/projects/${id}/packages/${seededPackage.id}/edit`,
     `${company}/projects/${projects.hidden.id}/packages`,

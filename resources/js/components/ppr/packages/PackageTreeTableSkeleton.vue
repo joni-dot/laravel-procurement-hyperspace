@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { computed } from 'vue';
 import PackageTreeColumns from '@/components/ppr/packages/PackageTreeColumns.vue';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -52,7 +53,7 @@ function barClass(column: DataTableColumn, row: number): string | undefined {
 </script>
 
 <template>
-    <div class="overflow-x-auto rounded-xl border">
+    <HorizontalScroll :label="$t('Packages')" class="rounded-xl border">
         <span class="sr-only" role="status">{{ $t('Loading…') }}</span>
         <table
             class="w-full table-fixed text-sm"
@@ -82,5 +83,5 @@ function barClass(column: DataTableColumn, row: number): string | undefined {
                 </tr>
             </tbody>
         </table>
-    </div>
+    </HorizontalScroll>
 </template>

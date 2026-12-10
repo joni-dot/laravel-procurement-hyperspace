@@ -39,7 +39,8 @@ class PackageManagementTest extends TestCase
         $this->actingAs($this->manager)
             ->post(route('projects.packages.store', $this->project), ['title' => 'Main transformer', 'category_id' => $this->electrical->id])
             ->assertRedirect()
-            ->assertInertiaFlash('toast.message', 'Package P100-ELE-0001 added.');
+            ->assertInertiaFlash('added', 'Package P100-ELE-0001 added.')
+            ->assertInertiaFlashMissing('toast');
 
         $this->assertDatabaseHas('packages', [
             'project_id' => $this->project->id,
@@ -146,7 +147,7 @@ class PackageManagementTest extends TestCase
                 ->component('ppr/projects/packages/Index')
                 ->where('packages', fn ($packages) => $packages->pluck('title')->all() === ['Transformer', 'Cables'])
                 ->missing('categories')
-                ->hasFlash('toast.message', 'Package P100-ELE-0002 added.'));
+                ->hasFlash('added', 'Package P100-ELE-0002 added.'));
     }
 
     public function test_sub_numbers_past_their_digits_still_sort_as_numbers()

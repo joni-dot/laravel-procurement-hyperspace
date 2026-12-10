@@ -34,18 +34,26 @@ test('one notifications page lists project and supplier notifications, and openi
     await expect(supplierRow).toHaveCount(1);
     await expect(supplierRow).toContainText('Suppliers');
 
+    const bell = page.getByTestId('notification-bell');
+    const unreadBefore = Number(await bell.textContent());
+    expect(unreadBefore).toBeGreaterThan(1);
+
     await supplierRow.getByRole('link', { name: supplierMessage }).click();
     await expect(page).toHaveURL(new RegExp(`${seeded.supplierUrl}$`));
     await expect(
         page.getByRole('heading', { name: seeded.supplierName }),
     ).toBeVisible();
+    await expect(bell).toHaveText(String(unreadBefore - 1));
 
-    await page.goto(`${company}/notifications`);
+    // Back shows the list as it is now, not as the browser remembered it.
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${company}/notifications$`));
     await expect(
         page
             .getByTestId('read-notification')
             .getByRole('link', { name: supplierMessage }),
     ).toBeVisible();
+    await expect(bell).toHaveText(String(unreadBefore - 1));
 });
 
 test('a person chooses whether their notifications also come by email', async ({

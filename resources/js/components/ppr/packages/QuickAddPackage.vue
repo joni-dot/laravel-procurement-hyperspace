@@ -66,6 +66,7 @@ const queue = useAddQueue<NewPackage>({
                 preserveScroll: true,
                 preserveState: true,
                 only: props.reloadOnly ?? [],
+                onFlash: visit.onFlash,
                 onSuccess: visit.onSuccess,
                 onError: visit.onError,
                 onFinish: () => done(visit.result()),
@@ -83,7 +84,7 @@ const queue = useAddQueue<NewPackage>({
         return true;
     },
 });
-const { waiting, sending, stopped, refusals } = queue;
+const { waiting, sending, stopped, refusals, added } = queue;
 
 function add(): void {
     // With the category as it is now: it is part of the number, so a later change mustn't reach this title.
@@ -187,6 +188,7 @@ onMounted(() => {
             :id="`${idPrefix}-notices`"
             :refusals="refusals"
             :stopped="stopped"
+            :added="added"
             :waiting-labels="waiting.map((item) => item.title)"
         />
     </form>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { ChevronDown, ChevronRight, Pencil, Plus } from '@lucide/vue';
 import { useWindowVirtualizer } from '@tanstack/vue-virtual';
 import { useResizeObserver } from '@vueuse/core';
@@ -190,7 +191,11 @@ defineExpose({ scrollToStart });
 
 <template>
     <!-- A size container, so the add form below can be as wide as the visible part of the table. -->
-    <div class="@container overflow-x-auto rounded-xl border">
+    <HorizontalScroll
+        :label="$t('Packages')"
+        class="rounded-xl border"
+        scroller-class="@container"
+    >
         <table
             ref="table"
             class="w-full table-fixed text-sm"
@@ -204,7 +209,11 @@ defineExpose({ scrollToStart });
                 :sort="sort"
                 @update:sort="emit('update:sort', $event)"
             />
-            <tbody ref="body" class="divide-y" @click="visitLinkInApp">
+            <tbody
+                ref="body"
+                class="divide-y wrap-break-word"
+                @click="visitLinkInApp"
+            >
                 <tr v-if="spaceAbove > 0" aria-hidden="true">
                     <td
                         :colspan="columnCount"
@@ -251,10 +260,13 @@ defineExpose({ scrollToStart });
                             </div>
                         </td>
                         <td class="px-4 py-2">
+                            <!-- At most two lines, like the next milestone beside it, so a long title can't make
+                                 its row tall; the rest is cut with an ellipsis and the full title is its tooltip. -->
                             <a
                                 :href="item.view.showUrl"
                                 data-in-app
-                                class="font-medium hover:underline"
+                                :title="item.row.title"
+                                class="line-clamp-2 font-medium wrap-break-word hover:underline"
                             >
                                 {{ item.row.title }}
                             </a>
@@ -339,7 +351,10 @@ defineExpose({ scrollToStart });
                         <td v-if="shown.has('buyer')" class="px-4 py-2">
                             {{ item.row.buyerName }}
                         </td>
-                        <td class="px-4 py-2 text-right whitespace-nowrap">
+                        <td
+                            v-if="shown.has('actions')"
+                            class="px-4 py-2 text-right whitespace-nowrap"
+                        >
                             <button
                                 v-if="canCreate"
                                 type="button"
@@ -407,5 +422,5 @@ defineExpose({ scrollToStart });
                 </tr>
             </tbody>
         </table>
-    </div>
+    </HorizontalScroll>
 </template>

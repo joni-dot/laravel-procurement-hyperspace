@@ -44,10 +44,12 @@ class ProjectMilestoneController extends Controller
 
     public function store(StoreProjectMilestoneRequest $request, Project $project, AddProjectMilestone $addMilestone): RedirectResponse
     {
-        $addMilestone->handle($project, $request->validated('name'));
+        $milestone = $addMilestone->handle($project, $request->validated('name'));
         CheckProjectRisks::dispatch($project->id, $request->user()->id);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Milestone added.')]);
+        // Shown next to the add box rather than as a toast, which covered the rows just added. Named, so it
+        // can't be read as being about a refused name left in the box.
+        Inertia::flash('added', __('Milestone ":name" added.', ['name' => $milestone->name]));
 
         return back();
     }

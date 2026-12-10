@@ -102,84 +102,84 @@ function text(row: Row, column: DataTableColumn): string {
 </script>
 
 <template>
-    <div class="overflow-x-auto rounded-xl border">
-        <Table :aria-label="label" :aria-busy="loading || undefined">
-            <TableHeader class="bg-muted/50 text-muted-foreground">
-                <TableRow class="hover:bg-transparent">
-                    <TableHead
-                        v-for="column in shownColumns"
-                        :key="column.key"
-                        scope="col"
-                        :aria-sort="ariaSort(column)"
-                        :class="
-                            cn(
-                                'h-auto px-4 py-3 text-muted-foreground',
-                                column.align === 'right' && 'text-right',
-                            )
-                        "
-                    >
-                        <DataTableSortButton
-                            v-if="column.sortable"
-                            :label="column.label"
-                            :direction="directionOf(column)"
-                            :loading="
-                                sortLoading && sort?.column === column.key
-                            "
-                            @sort="sortBy(column)"
-                        />
-                        <span v-else :class="column.hideLabel && 'sr-only'">
-                            {{ column.label }}
-                        </span>
-                    </TableHead>
-                </TableRow>
-            </TableHeader>
-
-            <TableBody v-if="loading" data-test="table-skeleton">
-                <TableRow
-                    v-for="n in placeholderRowCount"
-                    :key="n"
-                    class="hover:bg-transparent"
+    <Table
+        :aria-label="label"
+        :aria-busy="loading || undefined"
+        container-class="rounded-xl border"
+    >
+        <TableHeader class="bg-muted/50 text-muted-foreground">
+            <TableRow class="hover:bg-transparent">
+                <TableHead
+                    v-for="column in shownColumns"
+                    :key="column.key"
+                    scope="col"
+                    :aria-sort="ariaSort(column)"
+                    :class="
+                        cn(
+                            'h-auto px-4 py-3 text-muted-foreground',
+                            column.align === 'right' && 'text-right',
+                        )
+                    "
                 >
-                    <TableCell
-                        v-for="column in shownColumns"
-                        :key="column.key"
-                        :class="cellClass(column)"
-                    >
-                        <Skeleton class="h-4 w-3/4 max-w-48" />
-                    </TableCell>
-                </TableRow>
-                <TableRow class="sr-only">
-                    <TableCell :colspan="shownColumns.length" role="status">
-                        {{ $t('Loading rows') }}
-                    </TableCell>
-                </TableRow>
-            </TableBody>
+                    <DataTableSortButton
+                        v-if="column.sortable"
+                        :label="column.label"
+                        :direction="directionOf(column)"
+                        :loading="sortLoading && sort?.column === column.key"
+                        @sort="sortBy(column)"
+                    />
+                    <span v-else :class="column.hideLabel && 'sr-only'">
+                        {{ column.label }}
+                    </span>
+                </TableHead>
+            </TableRow>
+        </TableHeader>
 
-            <TableBody v-else>
-                <TableRow
-                    v-for="row in rows"
-                    :key="String(row[rowKey])"
-                    class="hover:bg-muted/30"
+        <TableBody v-if="loading" data-test="table-skeleton">
+            <TableRow
+                v-for="n in placeholderRowCount"
+                :key="n"
+                class="hover:bg-transparent"
+            >
+                <TableCell
+                    v-for="column in shownColumns"
+                    :key="column.key"
+                    :class="cellClass(column)"
                 >
-                    <TableCell
-                        v-for="column in shownColumns"
-                        :key="column.key"
-                        :class="cellClass(column)"
-                    >
-                        <slot :name="`cell-${column.key}`" :row="row">
-                            {{ text(row, column) }}
-                        </slot>
-                    </TableCell>
-                </TableRow>
-                <TableRow v-if="rows.length === 0" class="hover:bg-transparent">
-                    <TableCell
-                        :colspan="shownColumns.length"
-                        class="px-4 py-10 text-center text-muted-foreground"
-                    >
-                        {{ emptyText }}
-                    </TableCell>
-                </TableRow>
-            </TableBody>
-        </Table>
-    </div>
+                    <Skeleton class="h-4 w-3/4 max-w-48" />
+                </TableCell>
+            </TableRow>
+            <TableRow class="sr-only">
+                <TableCell :colspan="shownColumns.length" role="status">
+                    {{ $t('Loading rows') }}
+                </TableCell>
+            </TableRow>
+        </TableBody>
+
+        <TableBody v-else>
+            <TableRow
+                v-for="row in rows"
+                :key="String(row[rowKey])"
+                class="hover:bg-muted/30"
+            >
+                <TableCell
+                    v-for="column in shownColumns"
+                    :key="column.key"
+                    :class="cellClass(column)"
+                >
+                    <slot :name="`cell-${column.key}`" :row="row">
+                        {{ text(row, column) }}
+                    </slot>
+                </TableCell>
+            </TableRow>
+            <TableRow v-if="rows.length === 0" class="hover:bg-transparent">
+                <TableCell
+                    :colspan="shownColumns.length"
+                    class="px-4 py-10 text-center text-muted-foreground"
+                >
+                    {{ emptyText }}
+                </TableCell>
+            </TableRow>
+        </TableBody>
+    </Table>
 </template>

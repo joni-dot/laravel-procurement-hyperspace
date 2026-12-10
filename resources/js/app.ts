@@ -10,6 +10,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { loadLanguage, pageLocale, trans } from '@/lib/i18n';
+import { initializeNotificationsAfterBack } from '@/lib/notificationsAfterBack';
 import { initializePrefetchCache } from '@/lib/prefetchCache';
 import { setUrlDefaults } from '@/wayfinder';
 
@@ -67,3 +68,5 @@ initializeFlashToast();
 initializeNavigationState();
 
 initializePrefetchCache();
+
+initializeNotificationsAfterBack();

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Link } from '@inertiajs/vue3';
 import { Check } from '@lucide/vue';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
@@ -33,7 +34,10 @@ defineProps<{ data: SupplierPackagesSection }>();
             "
         />
 
-        <div class="overflow-x-auto rounded-xl border">
+        <HorizontalScroll
+            :label="$t('Packages of this supplier')"
+            class="rounded-xl border"
+        >
             <table class="w-full text-sm">
                 <thead class="bg-muted/50 text-left text-muted-foreground">
                     <tr>
@@ -53,7 +57,8 @@ defineProps<{ data: SupplierPackagesSection }>();
                 </thead>
                 <tbody class="divide-y">
                     <tr v-for="item in data.packages" :key="item.packageId">
-                        <td class="px-4 py-3">
+                        <!-- Words too long for their column break, so the status columns stay in view. -->
+                        <td class="min-w-40 px-4 py-3 wrap-anywhere">
                             <Link
                                 :href="
                                     ProjectController.show({
@@ -68,7 +73,7 @@ defineProps<{ data: SupplierPackagesSection }>();
                                 {{ item.projectName }}
                             </Link>
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="min-w-48 px-4 py-3 wrap-anywhere">
                             <Link
                                 :href="
                                     PackageController.show({
@@ -101,6 +106,6 @@ defineProps<{ data: SupplierPackagesSection }>();
                     </tr>
                 </tbody>
             </table>
-        </div>
+        </HorizontalScroll>
     </section>
 </template>

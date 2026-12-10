@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { ArrowDown, ArrowUp, Flag, Pencil, Plus, Trash2 } from '@lucide/vue';
 import { computed, ref, useTemplateRef } from 'vue';
@@ -54,6 +55,7 @@ const queue = useAddQueue<string>({
                 preserveScroll: true,
                 // Keeps the box and its focus, and the names still waiting to be saved.
                 preserveState: true,
+                onFlash: visit.onFlash,
                 onSuccess: visit.onSuccess,
                 onError: visit.onError,
                 onFinish: () => done(visit.result()),
@@ -71,7 +73,7 @@ const queue = useAddQueue<string>({
         return true;
     },
 });
-const { waiting, sending, stopped, refusals } = queue;
+const { waiting, sending, stopped, refusals, added } = queue;
 
 function add(): void {
     queue.add(form.name.trim() === '' ? null : form.name);
@@ -145,7 +147,10 @@ function removalDescription(milestone: ManagedMilestone): string {
                 }}
             </p>
 
-            <div class="overflow-x-auto rounded-xl border">
+            <HorizontalScroll
+                :label="$t('Milestones')"
+                class="rounded-xl border"
+            >
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
@@ -268,7 +273,7 @@ function removalDescription(milestone: ManagedMilestone): string {
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </HorizontalScroll>
 
             <form class="grid gap-2" @submit.prevent="add">
                 <div class="flex flex-wrap items-start gap-2">
@@ -307,6 +312,7 @@ function removalDescription(milestone: ManagedMilestone): string {
                     id="new-milestone-notices"
                     :refusals="refusals"
                     :stopped="stopped"
+                    :added="added"
                     :waiting-labels="waiting"
                 />
             </form>

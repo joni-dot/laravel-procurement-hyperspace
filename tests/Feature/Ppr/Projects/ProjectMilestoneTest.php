@@ -139,7 +139,10 @@ class ProjectMilestoneTest extends TestCase
     {
         $this->actingAs($this->manager)
             ->post(route('projects.milestones.store', $this->project), ['name' => '  Factory acceptance test  '])
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasNoErrors()
+            // Said next to the add box: a toast in the corner covered the rows just added.
+            ->assertInertiaFlash('added', 'Milestone "Factory acceptance test" added.')
+            ->assertInertiaFlashMissing('toast');
 
         $added = $this->project->milestones()->get()->last();
         $this->assertSame('Factory acceptance test', $added->name);

@@ -98,8 +98,15 @@ function scopeLabels(client: ApiClientRow): string {
             >
                 <div class="min-w-0 space-y-1">
                     <p class="flex items-center gap-2 font-medium">
-                        {{ client.name }}
-                        <Badge v-if="client.revoked" variant="secondary">
+                        <!-- A name can be one long word; it wraps rather than run under the buttons. -->
+                        <span class="min-w-0 wrap-anywhere">{{
+                            client.name
+                        }}</span>
+                        <Badge
+                            v-if="client.revoked"
+                            variant="secondary"
+                            class="shrink-0"
+                        >
                             {{ $t('Revoked') }}
                         </Badge>
                     </p>

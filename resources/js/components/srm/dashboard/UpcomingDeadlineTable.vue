@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Link } from '@inertiajs/vue3';
 import ContractController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ContractController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
@@ -31,7 +32,10 @@ function deadlineLink(deadline: UpcomingDeadline) {
 </script>
 
 <template>
-    <div class="overflow-x-auto rounded-xl border">
+    <HorizontalScroll
+        :label="$t('Supplier dates in the next 30 days')"
+        class="rounded-xl border"
+    >
         <table class="w-full text-sm">
             <thead class="bg-muted/50 text-left text-muted-foreground">
                 <tr>
@@ -91,5 +95,5 @@ function deadlineLink(deadline: UpcomingDeadline) {
                 </tr>
             </tbody>
         </table>
-    </div>
+    </HorizontalScroll>
 </template>

@@ -85,7 +85,8 @@ class PackageController extends Controller
         // Its first check only stores its level, so later changes have something to compare with.
         CheckProjectRisks::dispatch($project->id, $request->user()->id, savedPackageIds: [$package->id]);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Package :number added.', ['number' => $package->number])]);
+        // Shown next to the quick add box rather than as a toast, which covered the rows just added.
+        Inertia::flash('added', __('Package :number added.', ['number' => $package->number]));
 
         return back();
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Link, router } from '@inertiajs/vue3';
 import type { CancelToken } from '@inertiajs/core';
 import {
@@ -231,7 +232,11 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
             {{ $t('No suppliers have been asked for a quote yet.') }}
         </p>
 
-        <div v-else class="overflow-x-auto rounded-xl border">
+        <HorizontalScroll
+            v-else
+            :label="$t('Quote requests')"
+            class="rounded-xl border"
+        >
             <table class="w-full text-sm">
                 <thead class="bg-muted/50 text-left text-muted-foreground">
                     <tr>
@@ -261,7 +266,8 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                         }"
                         :data-test="`candidate-${candidate.supplier.id}`"
                     >
-                        <td class="px-4 py-3">
+                        <!-- A word too long for its column breaks, so the other columns stay in view. -->
+                        <td class="min-w-48 px-4 py-3 wrap-anywhere">
                             <div class="flex flex-wrap items-center gap-2">
                                 <Link
                                     :href="
@@ -340,7 +346,8 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                 {{ candidate.statusLabel }}
                             </template>
                         </td>
-                        <td class="px-4 py-3">
+                        <!-- Wide enough that ordinary words stay whole; only a word longer than that breaks. -->
+                        <td class="min-w-48 px-4 py-3">
                             <form
                                 v-if="noteBeingEdited?.id === candidate.id"
                                 class="space-y-2"
@@ -372,7 +379,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                     </Button>
                                 </div>
                             </form>
-                            <p v-else class="whitespace-pre-line">
+                            <p v-else class="wrap-anywhere whitespace-pre-line">
                                 {{ candidate.note ?? '–' }}
                             </p>
                         </td>
@@ -408,7 +415,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                     </tr>
                 </tbody>
             </table>
-        </div>
+        </HorizontalScroll>
 
         <div v-if="data.canManage" class="max-w-xl space-y-2">
             <Label for="supplier_search">{{ $t('Add supplier') }}</Label>
@@ -442,7 +449,8 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                     :key="match.id"
                     class="flex items-center justify-between gap-4 px-4 py-2 text-sm"
                 >
-                    <span>
+                    <!-- Wraps a long name, so the Add button stays inside the box. -->
+                    <span class="min-w-0 wrap-break-word">
                         <span class="font-medium">{{ match.name }}</span>
                         <span
                             v-if="match.number"
@@ -454,6 +462,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                     <Button
                         variant="outline"
                         size="sm"
+                        class="shrink-0"
                         :aria-label="$t('Add :name', { name: match.name })"
                         @click="add(match)"
                     >

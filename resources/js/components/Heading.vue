@@ -15,8 +15,15 @@ const props = withDefaults(defineProps<Props>(), {
 </script>
 
 <template>
+    <!-- A long name without spaces (a link, say) wraps instead of running out of its card, also in a flex row. -->
     <header
-        :class="cn(variant === 'small' ? '' : 'mb-8 space-y-0.5', props.class)"
+        :class="
+            cn(
+                'min-w-0 wrap-break-word',
+                variant === 'small' ? '' : 'mb-8 space-y-0.5',
+                props.class,
+            )
+        "
     >
         <h2
             :class="

@@ -59,7 +59,8 @@ const placeholderCount = computed(() =>
             data-test="audit-entry"
         >
             <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-                <p>
+                <!-- A long name (a link, say) wraps inside the card. -->
+                <p class="min-w-0 wrap-break-word">
                     <span class="font-medium">{{ entry.event }}</span>
                     ·
                     {{ entry.subject.type }}
