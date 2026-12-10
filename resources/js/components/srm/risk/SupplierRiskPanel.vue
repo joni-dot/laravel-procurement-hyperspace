@@ -86,7 +86,9 @@ const calculatedLevelSentence = computed(() =>
                 }}</span
                 >{{ calculatedLevelSentence[1] }}
             </p>
-            <p class="whitespace-pre-line">{{ risk.reason }}</p>
+            <p class="wrap-break-word whitespace-pre-line">
+                {{ risk.reason }}
+            </p>
         </div>
         <p v-else class="text-sm text-muted-foreground">
             {{

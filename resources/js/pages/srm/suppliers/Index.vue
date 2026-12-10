@@ -62,10 +62,27 @@ const TABLE_KEY = 'srm.suppliers';
 const DEFAULT_SORT: TableSort = { column: 'name', direction: 'asc' };
 
 const columns = computed<DataTableColumn[]>(() => [
-    { key: 'name', label: trans('Name'), sortable: true, hideable: false },
+    // Long names, places and category lists wrap, and a word too long for its column breaks, so Risk and
+    // Status stay in view on a laptop.
+    {
+        key: 'name',
+        label: trans('Name'),
+        sortable: true,
+        hideable: false,
+        class: 'min-w-48 whitespace-normal wrap-anywhere',
+    },
     { key: 'supplier_number', label: trans('Supplier no.'), sortable: true },
-    { key: 'location', label: trans('Location'), sortable: true },
-    { key: 'categories', label: trans('Categories') },
+    {
+        key: 'location',
+        label: trans('Location'),
+        sortable: true,
+        class: 'min-w-32 whitespace-normal wrap-anywhere',
+    },
+    {
+        key: 'categories',
+        label: trans('Categories'),
+        class: 'min-w-40 whitespace-normal wrap-anywhere',
+    },
     {
         key: 'latest_rating_score',
         label: trans('Rating'),

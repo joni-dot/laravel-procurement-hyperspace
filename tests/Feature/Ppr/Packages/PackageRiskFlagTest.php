@@ -112,8 +112,8 @@ class PackageRiskFlagTest extends TestCase
     {
         $outsider = User::factory()->create();
 
-        $this->actingAs($outsider)->post($this->url('store'), ['reason' => 'Sneaky'])->assertForbidden();
-        $this->actingAs($outsider)->delete($this->url('destroy'))->assertForbidden();
+        $this->actingAs($outsider)->post($this->url('store'), ['reason' => 'Sneaky'])->assertNotFound();
+        $this->actingAs($outsider)->delete($this->url('destroy'))->assertNotFound();
 
         $this->assertNull($this->package->fresh()?->risk_flag_reason);
     }

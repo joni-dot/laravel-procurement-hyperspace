@@ -71,7 +71,8 @@ class ProjectAccessTest extends TestCase
 
         $this->actingAs(User::factory()->create())
             ->call($method, $this->url($route, $project))
-            ->assertForbidden();
+            // Not "no access": that would tell them which projects exist.
+            ->assertNotFound();
     }
 
     #[DataProvider('memberRoutes')]

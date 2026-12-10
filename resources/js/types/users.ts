@@ -36,6 +36,8 @@ export type Invitation = {
     companyName: string;
     role: string;
     invitedBy: string | null;
+    /** Sent by the service's staff, who are never named. */
+    invitedByTheService: boolean;
     sentOn: string;
     isExpired: boolean;
 };

@@ -1,3 +1,4 @@
+import type { SharedPageProps } from '@inertiajs/core';
 import { createInertiaApp, usePage } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import {
@@ -9,6 +10,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { loadLanguage, pageLocale, trans } from '@/lib/i18n';
+import { initializeNotificationsAfterBack } from '@/lib/notificationsAfterBack';
 import { initializePrefetchCache } from '@/lib/prefetchCache';
 import { setUrlDefaults } from '@/wayfinder';
 
@@ -19,10 +21,15 @@ await loadLanguage(pageLocale());
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
-    layout: (name) => {
+    layout: (name, page) => {
         switch (true) {
             case name.startsWith('auth/'):
                 return AuthLayout;
+            // Error pages of guests and server faults come without shared data, so without the app's menu.
+            case name.startsWith('errors/'):
+                return (page.props as Partial<SharedPageProps>).auth?.user
+                    ? AppLayout
+                    : AuthLayout;
             // Modules add to account settings pages as sections (App\Pages\PageSections), not pages of their own.
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
@@ -61,3 +68,5 @@ initializeFlashToast();
 initializeNavigationState();
 
 initializePrefetchCache();
+
+initializeNotificationsAfterBack();

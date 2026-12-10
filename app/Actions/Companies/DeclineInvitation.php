@@ -5,6 +5,7 @@ namespace App\Actions\Companies;
 use App\Audit\AuditActor;
 use App\Audit\AuditLog;
 use App\Models\Membership;
+use App\Monitoring\SecurityEvents;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -39,5 +40,7 @@ class DeclineInvitation
                 fn () => $this->auditLog->record(Membership::auditDefinition(), 'declined', $membership->id),
             ));
         });
+
+        SecurityEvents::invitationDeclined($membership);
     }
 }

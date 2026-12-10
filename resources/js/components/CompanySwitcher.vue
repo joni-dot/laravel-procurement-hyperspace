@@ -68,7 +68,12 @@ function initialOf(name: string): string {
                                 >
                             </div>
                         </template>
-                        <AppLogo v-else />
+                        <template v-else>
+                            <AppLogo />
+                            <span class="sr-only"
+                                >, {{ $t('switch company') }}</span
+                            >
+                        </template>
                         <ChevronsUpDown class="ml-auto size-4" />
                     </SidebarMenuButton>
                 </DropdownMenuTrigger>

@@ -55,7 +55,7 @@ const ratingBeingDeleted = ref<SupplierRating | null>(null);
                 :key="rating.id"
                 class="flex items-start justify-between gap-4 px-4 py-3 text-sm"
             >
-                <div class="space-y-1">
+                <div class="min-w-0 space-y-1">
                     <p>
                         <span class="font-medium">{{
                             $t(':score out of 5', {
@@ -79,7 +79,10 @@ const ratingBeingDeleted = ref<SupplierRating | null>(null);
                                 .join(', ')
                         }}
                     </p>
-                    <p v-if="rating.comment" class="whitespace-pre-line">
+                    <p
+                        v-if="rating.comment"
+                        class="wrap-break-word whitespace-pre-line"
+                    >
                         {{ rating.comment }}
                     </p>
                 </div>

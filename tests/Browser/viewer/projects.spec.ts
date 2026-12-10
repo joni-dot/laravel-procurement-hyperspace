@@ -108,7 +108,6 @@ test('a viewer can look at the project but not change it', async ({ page }) => {
 });
 
 for (const url of [
-    `${company}/projects/${projects.hidden.id}`,
     `${company}/projects/${projects.visible.id}/edit`,
     `${company}/projects/${projects.visible.id}/numbering`,
 ]) {
@@ -118,6 +117,15 @@ for (const url of [
         expect(response.status()).toBe(403);
     });
 }
+
+// A project the viewer isn't in is "not found", as if it didn't exist: "forbidden" would tell them it does.
+test(`a project the viewer isn't in is not found`, async ({ page }) => {
+    const response = await page.request.get(
+        `${company}/projects/${projects.hidden.id}`,
+    );
+
+    expect(response.status()).toBe(404);
+});
 
 test('the project list can be sorted by a column, with a placeholder while the new order loads', async ({
     page,

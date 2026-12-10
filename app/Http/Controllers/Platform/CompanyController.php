@@ -102,7 +102,6 @@ class CompanyController extends Controller
             $request->validated('slug'),
             $request->validated('admin_name'),
             $email,
-            $request->user(),
         );
 
         // The same message whether or not the address already had an account.

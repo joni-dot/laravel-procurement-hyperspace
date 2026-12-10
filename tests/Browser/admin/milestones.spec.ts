@@ -47,7 +47,9 @@ test('an admin edits the milestone list of a project', async ({ page }) => {
     const newName = page.getByLabel('Name of the new milestone');
     await newName.fill('Factory acceptance test');
     await page.getByRole('button', { name: 'Add milestone' }).click();
-    await expect(page.getByText('Milestone added.')).toBeVisible();
+    await expect(
+        page.getByText('Milestone "Factory acceptance test" added.'),
+    ).toBeVisible();
     await expect(names(page).last()).toHaveText('Factory acceptance test');
     await expect(newName).toHaveValue('');
 
@@ -167,6 +169,31 @@ test('names typed while earlier ones are saving are each added, in the order typ
     await expect(names(page)).toContainText(['Factory test', 'Site test']);
     expect(sent).toEqual(['Factory test', 'Site test']);
     await expect(name).toBeFocused();
+
+    // Confirmed next to the box, not by toasts in the corner, which covered the rows just added.
+    // The newest one, named, so it can't be read as being about a name refused in the box above it.
+    await expect(page.getByTestId('add-queue-added')).toHaveText(
+        'Milestone "Site test" added.',
+    );
+    await expect(
+        page
+            .getByRole('region', { name: /Notifications/ })
+            .getByRole('listitem'),
+    ).toHaveCount(0);
+    const remove = page.getByRole('button', { name: 'Remove Site test' });
+    await remove.scrollIntoViewIfNeeded();
+    expect(
+        await remove.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+
+            return button.contains(
+                document.elementFromPoint(
+                    box.x + box.width / 2,
+                    box.y + box.height / 2,
+                ),
+            );
+        }),
+    ).toBe(true);
 
     // A refused name comes back to the box to be corrected, and doesn't hold up the next one.
     await name.fill('Factory test');

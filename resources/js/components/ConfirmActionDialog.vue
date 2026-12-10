@@ -21,6 +21,14 @@ defineProps<{
 }>();
 
 const isOpen = defineModel<boolean>('open', { required: true });
+
+// A refused action (App\Http\Responses\ErrorAnswers: its record was removed or changed meanwhile, or access
+// was lost) comes back with a message and the page as it is now; there is nothing left to confirm.
+function closeIfRefused(errors: Record<string, string>): void {
+    if (errors.refused) {
+        isOpen.value = false;
+    }
+}
 </script>
 
 <template>
@@ -30,6 +38,7 @@ const isOpen = defineModel<boolean>('open', { required: true });
                 v-bind="action"
                 :options="{ preserveScroll: true }"
                 @success="isOpen = false"
+                @error="closeIfRefused"
                 class="space-y-6"
                 v-slot="{ processing }"
             >

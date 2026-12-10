@@ -7,6 +7,7 @@ use App\Modules\Ppr\Access\ProjectRoles;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
+use Illuminate\Auth\Access\Response;
 
 /**
  * Everyone in the project can look at its packages (see ProjectPolicy::view).
@@ -15,6 +16,14 @@ use App\Modules\Ppr\Models\Project;
 class PackagePolicy
 {
     public function __construct(private readonly ProjectRoles $projectRoles) {}
+
+    /**
+     * Someone outside the project gets "not found" for its packages, never "no access" (ProjectPolicy::before).
+     */
+    public function before(User $user, string $ability, mixed ...$arguments): ?Response
+    {
+        return $this->projectRoles->refuseOutsiders($user, $arguments);
+    }
 
     /**
      * Add packages and sub-packages, and choose who owns and buys a package.

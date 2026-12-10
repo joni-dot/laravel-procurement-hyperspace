@@ -50,6 +50,26 @@ class MembershipEventsTest extends TestCase
         $this->assertSame($invitation->id, $this->securityLine('membership.joined')['context']['membership_id']);
     }
 
+    public function test_a_declined_invitation_is_logged_by_id()
+    {
+        $person = User::factory()->withoutCompany()->create(['name' => 'Dana Decliner']);
+        $invitation = Membership::factory()->invited()->create(['company_id' => $this->company->id, 'user_id' => $person->id, 'role' => 'buyer']);
+
+        $this->actingAs($person)
+            ->post(route('invitations.decline', ['invitation' => $invitation->id]))
+            ->assertRedirect(route('invitations.index'));
+
+        $this->assertSame([
+            'event' => 'membership.declined',
+            'user_id' => $person->id,
+            'company_id' => $this->company->id,
+            'membership_id' => $invitation->id,
+            'member_user_id' => $person->id,
+            'role' => 'buyer',
+        ], $this->securityLine('membership.declined')['context']);
+        $this->assertSecurityLogLeaves(['Dana', $person->email]);
+    }
+
     public function test_a_role_change_is_logged_with_the_old_and_the_new_role()
     {
         $membership = User::factory()->create()->memberships()->sole();

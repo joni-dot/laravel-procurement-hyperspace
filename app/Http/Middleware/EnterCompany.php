@@ -2,13 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Companies\CompanySuspended;
 use App\Companies\CurrentCompany;
 use App\Models\Company;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -37,11 +37,9 @@ class EnterCompany
             return $this->forwardToCurrentAddress($request, $slug, $company);
         }
 
-        if ($company->isSuspended()) {
-            return Inertia::render('companies/Suspended', ['companyName' => $company->name])
-                ->toResponse($request)
-                ->setStatusCode(403);
-        }
+        // Drawn by the exception handler with the account's shared data; this middleware runs before
+        // HandleInertiaRequests, and the company is never opened.
+        throw_if($company->isSuspended(), new CompanySuspended($company));
 
         $this->currentCompany->set($company);
         // CurrentCompany already did this. Wayfinder reads this method's code to learn that routes

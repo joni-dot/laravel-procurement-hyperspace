@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     CalendarDays,
@@ -158,7 +159,7 @@ function floatOrDash(days: number | null): string {
         <nav
             v-if="ancestors.length > 0"
             :aria-label="$t('Packages above this one')"
-            class="flex flex-wrap items-center gap-1 text-sm text-muted-foreground"
+            class="flex flex-wrap items-center gap-1 text-sm wrap-break-word text-muted-foreground"
         >
             <template v-for="ancestor in ancestors" :key="ancestor.id">
                 <Link
@@ -168,17 +169,17 @@ function floatOrDash(days: number | null): string {
                             package: ancestor.id,
                         })
                     "
-                    class="hover:text-foreground hover:underline"
+                    class="min-w-0 hover:text-foreground hover:underline"
                 >
                     <span class="font-mono">{{ ancestor.number }}</span>
                     {{ ancestor.title }}
                 </Link>
-                <ChevronRight class="size-4" />
+                <ChevronRight class="size-4 shrink-0" />
             </template>
         </nav>
 
         <div class="flex flex-wrap items-start justify-between gap-4">
-            <div class="space-y-1">
+            <div class="min-w-0 space-y-1">
                 <p class="font-mono text-sm text-muted-foreground">
                     {{ package.number }}
                 </p>
@@ -253,12 +254,14 @@ function floatOrDash(days: number | null): string {
             <dd>{{ package.buyerName ?? '–' }}</dd>
 
             <dt class="text-muted-foreground">{{ $t('Description') }}</dt>
-            <dd class="whitespace-pre-line">
+            <dd class="min-w-0 wrap-break-word whitespace-pre-line">
                 {{ package.description ?? '–' }}
             </dd>
 
             <dt class="text-muted-foreground">{{ $t('Notes') }}</dt>
-            <dd class="whitespace-pre-line">{{ package.notes ?? '–' }}</dd>
+            <dd class="min-w-0 wrap-break-word whitespace-pre-line">
+                {{ package.notes ?? '–' }}
+            </dd>
         </dl>
 
         <section
@@ -414,7 +417,10 @@ function floatOrDash(days: number | null): string {
 
             <PackageTimeline :schedule="schedule" :risk-level="risk.level" />
 
-            <div class="overflow-x-auto rounded-xl border">
+            <HorizontalScroll
+                :label="$t('Milestone dates')"
+                class="rounded-xl border"
+            >
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
@@ -515,7 +521,7 @@ function floatOrDash(days: number | null): string {
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </HorizontalScroll>
         </section>
 
         <PageSections :sections="sections" />
@@ -534,7 +540,10 @@ function floatOrDash(days: number | null): string {
                 }"
             />
 
-            <div class="overflow-x-auto rounded-xl border">
+            <HorizontalScroll
+                :label="$t('Sub-packages')"
+                class="rounded-xl border"
+            >
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
@@ -585,7 +594,7 @@ function floatOrDash(days: number | null): string {
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </HorizontalScroll>
         </section>
     </ProjectLayout>
 </template>

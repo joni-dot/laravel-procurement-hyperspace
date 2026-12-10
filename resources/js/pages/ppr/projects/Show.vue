@@ -40,7 +40,7 @@ defineProps<{
     <ProjectLayout :project="project">
         <p
             v-if="description"
-            class="max-w-3xl text-sm whitespace-pre-line text-muted-foreground"
+            class="max-w-3xl text-sm wrap-break-word whitespace-pre-line text-muted-foreground"
         >
             {{ description }}
         </p>

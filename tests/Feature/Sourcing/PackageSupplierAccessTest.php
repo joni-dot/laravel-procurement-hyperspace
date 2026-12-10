@@ -101,12 +101,14 @@ class PackageSupplierAccessTest extends TestCase
                 ->where('section_sourcing_suppliers.canManage', false)
                 ->where('section_sourcing_suppliers.candidates.0.id', $this->candidate->id));
         } else {
-            $page->assertForbidden();
+            // Not "no access": that would tell them the project exists.
+            $page->assertNotFound();
         }
 
-        $this->post($this->url('store'), ['supplier_id' => $supplier->id, 'status' => 'asked'])->assertForbidden();
-        $this->put($this->url('update', $this->candidate), ['status' => 'chosen', 'note' => 'Sneaky'])->assertForbidden();
-        $this->delete($this->url('destroy', $this->candidate))->assertForbidden();
+        $refused = $seesThePackage ? 403 : 404;
+        $this->post($this->url('store'), ['supplier_id' => $supplier->id, 'status' => 'asked'])->assertStatus($refused);
+        $this->put($this->url('update', $this->candidate), ['status' => 'chosen', 'note' => 'Sneaky'])->assertStatus($refused);
+        $this->delete($this->url('destroy', $this->candidate))->assertStatus($refused);
 
         $this->assertDatabaseCount('package_suppliers', 1);
         $this->assertSame(QuoteStatus::Asked, $this->candidate->fresh()?->status);

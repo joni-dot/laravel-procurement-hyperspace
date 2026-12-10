@@ -132,8 +132,15 @@ const { hiddenColumns, toggle: toggleColumn } = useColumnSettings(
     PACKAGE_TABLE_KEY,
     props.hiddenColumns,
 );
+// Someone who can change nothing here (a project viewer) gets no empty actions column. Before the
+// tree has loaded only adding is known, so a package owner's column comes with the rows.
+const hasRowActions = computed(
+    () => props.can.create || allPackages.value.some((row) => row.canEdit),
+);
 const shownColumns = computed(() =>
-    visibleColumns(columns.value, hiddenColumns.value),
+    visibleColumns(columns.value, hiddenColumns.value).filter(
+        (column) => column.key !== 'actions' || hasRowActions.value,
+    ),
 );
 
 // The heading shows the tree order as "by number, ascending".

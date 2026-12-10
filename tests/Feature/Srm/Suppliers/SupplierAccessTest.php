@@ -91,9 +91,16 @@ class SupplierAccessTest extends TestCase
         $contact = Contact::factory()->for($supplier)->create();
         $certificate = Certificate::factory()->for($supplier)->create();
 
-        $this->actingAs(User::factory()->admin()->create())
-            ->call($method, route($route, ['supplier' => $supplier, 'contact' => $contact, 'certificate' => $certificate]), ['name' => 'X'])
-            ->assertForbidden();
+        $response = $this->actingAs(User::factory()->admin()->create())
+            ->call($method, route($route, ['supplier' => $supplier, 'contact' => $contact, 'certificate' => $certificate]), ['name' => 'X']);
+
+        // The edit form, opened before the supplier was archived, says so instead (OutdatedSupplierFormTest).
+        match ($route) {
+            'suppliers.edit' => $response->assertRedirect(route('suppliers.show', $supplier)),
+            'suppliers.update' => $response->assertSessionHasErrors('form_version'),
+            default => $response->assertForbidden(),
+        };
+        $this->assertNotSame('X', $supplier->fresh()?->name);
     }
 
     public function test_buyers_and_admins_can_open_the_edit_forms()

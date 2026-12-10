@@ -38,7 +38,7 @@ class PackageAccessTest extends TestCase
 
         $this->actingAs(User::factory()->create())
             ->call($method, $this->url($route, $package), $this->validPackage())
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->assertDatabaseCount('packages', 1);
     }
@@ -48,7 +48,7 @@ class PackageAccessTest extends TestCase
         $package = Package::factory()->create();
 
         $this->actingAs(User::factory()->create())->getPackageTree($package->project)
-            ->assertForbidden()
+            ->assertNotFound()
             ->assertDontSee($package->title);
     }
 

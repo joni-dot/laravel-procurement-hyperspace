@@ -224,7 +224,7 @@ class CoreAuditTest extends TestCase
     public function test_the_platform_inviting_a_corrected_first_admin_records_the_withdrawn_invitation()
     {
         $platformAdmin = $this->platformAdmin();
-        $acme = app(CreateCompany::class)->handle('Acme', 'acme', 'Anna Admin', 'ana@exmaple.com', $platformAdmin)->company;
+        $acme = app(CreateCompany::class)->handle('Acme', 'acme', 'Anna Admin', 'ana@exmaple.com')->company;
         $mistyped = $acme->pendingAdminInvitation()->sole();
 
         $this->actingAs($platformAdmin)

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\SessionChecks;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,8 @@ class EnsureUserIsActive
     public function handle(Request $request, Closure $next): Response
     {
         if (! $request->user()?->isDeactivated()) {
+            SessionChecks::markPassed($request);
+
             return $next($request);
         }
 
