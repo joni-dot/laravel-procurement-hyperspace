@@ -29,11 +29,14 @@ defineProps<{
 <template>
     <Head :title="$t('Log in')" />
 
-    <div
-        v-if="status"
-        class="mb-4 text-center text-sm font-medium text-green-600"
-    >
-        {{ status }}
+    <!-- Always in the page, so screen readers announce the message when it appears. -->
+    <div role="status">
+        <p
+            v-if="status"
+            class="mb-4 text-center text-sm font-medium text-green-700 dark:text-green-400"
+        >
+            {{ status }}
+        </p>
     </div>
 
     <PasskeyVerify />
@@ -57,7 +60,7 @@ defineProps<{
                     autocomplete="email"
                     placeholder="email@example.com"
                 />
-                <InputError :message="errors.email" />
+                <InputError :message="errors.email" field="email" />
             </div>
 
             <div class="grid gap-2">
@@ -80,7 +83,7 @@ defineProps<{
                     autocomplete="current-password"
                     :placeholder="$t('Password')"
                 />
-                <InputError :message="errors.password" />
+                <InputError :message="errors.password" field="password" />
             </div>
 
             <div class="flex items-center justify-between">

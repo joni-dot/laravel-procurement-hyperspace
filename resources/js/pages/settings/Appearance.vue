@@ -26,7 +26,7 @@ defineOptions({
         <Heading
             variant="small"
             :title="$t('Appearance settings')"
-            :description="$t('Update the appearance settings for your account')"
+            :description="$t('Choose how the app looks in this browser')"
         />
         <AppearanceTabs />
     </div>

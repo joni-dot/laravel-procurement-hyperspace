@@ -73,7 +73,7 @@ function isInCategory(categoryId: number): boolean {
                         name="name"
                         :default-value="supplier?.name"
                         required
-                        autofocus
+                        v-focus
                     />
                 </FormField>
                 <FormField

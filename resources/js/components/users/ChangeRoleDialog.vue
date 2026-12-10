@@ -51,7 +51,7 @@ const isOpen = defineModel<boolean>('open', { required: true });
                         :roles="roles"
                         :default-value="member.role"
                     />
-                    <InputError :message="errors.role" />
+                    <InputError :message="errors.role" field="change-role" />
                 </div>
 
                 <DialogFooter class="gap-2">

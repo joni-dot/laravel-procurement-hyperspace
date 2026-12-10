@@ -47,7 +47,11 @@ const inputEmail = ref(props.email);
                     class="mt-1 block w-full"
                     readonly
                 />
-                <InputError :message="errors.email" class="mt-2" />
+                <InputError
+                    :message="errors.email"
+                    field="email"
+                    class="mt-2"
+                />
             </div>
 
             <div class="grid gap-2">
@@ -61,7 +65,7 @@ const inputEmail = ref(props.email);
                     :placeholder="$t('Password')"
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password" />
+                <InputError :message="errors.password" field="password" />
             </div>
 
             <div class="grid gap-2">
@@ -76,7 +80,10 @@ const inputEmail = ref(props.email);
                     :placeholder="$t('Confirm password')"
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
+                <InputError
+                    :message="errors.password_confirmation"
+                    field="password_confirmation"
+                />
             </div>
 
             <Button

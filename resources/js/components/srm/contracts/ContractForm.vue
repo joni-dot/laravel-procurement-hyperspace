@@ -75,7 +75,7 @@ function firstReminderError(
                         name="title"
                         :default-value="contract?.title"
                         required
-                        autofocus
+                        v-focus
                     />
                 </FormField>
                 <FormField

@@ -25,11 +25,14 @@ defineProps<{
 <template>
     <Head :title="$t('Forgot password')" />
 
-    <div
-        v-if="status"
-        class="mb-4 text-center text-sm font-medium text-green-600"
-    >
-        {{ status }}
+    <!-- Always in the page, so screen readers announce the message when it appears. -->
+    <div role="status">
+        <p
+            v-if="status"
+            class="mb-4 text-center text-sm font-medium text-green-700 dark:text-green-400"
+        >
+            {{ status }}
+        </p>
     </div>
 
     <div class="space-y-6">
@@ -44,7 +47,7 @@ defineProps<{
                     v-focus
                     placeholder="email@example.com"
                 />
-                <InputError :message="errors.email" />
+                <InputError :message="errors.email" field="email" />
             </div>
 
             <div class="my-6 flex items-center justify-start">

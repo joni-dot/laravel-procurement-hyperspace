@@ -10,7 +10,14 @@ import {
     Trash2,
     TriangleAlert,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    ref,
+    useTemplateRef,
+    watch,
+} from 'vue';
 import { toast } from 'vue-sonner';
 import PackageSupplierController from '@/actions/App/Modules/Sourcing/Http/Controllers/PackageSupplierController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
@@ -189,13 +196,23 @@ function editNote(candidate: PackageCandidate): void {
     noteBeingEdited.value = { id: candidate.id, note: candidate.note ?? '' };
 }
 
+// The note opens in its own column, before the edit button in the Tab order, so closing it takes focus back
+// to that button; otherwise focus would fall to the page.
+async function stopEditingNote(candidate: PackageCandidate): Promise<void> {
+    noteBeingEdited.value = null;
+    await nextTick();
+    document
+        .querySelector<HTMLElement>(`[data-edit-note="${candidate.id}"]`)
+        ?.focus();
+}
+
 function saveNote(candidate: PackageCandidate): void {
     const note = noteBeingEdited.value?.note.trim() ?? '';
 
     save(
         candidate,
         { status: candidate.status, note: note === '' ? null : note },
-        () => (noteBeingEdited.value = null),
+        () => stopEditingNote(candidate),
     );
 }
 
@@ -354,7 +371,9 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                 @submit.prevent="saveNote(candidate)"
                             >
                                 <Textarea
+                                    :id="`package-supplier-${candidate.id}-note`"
                                     v-model="noteBeingEdited.note"
+                                    v-focus
                                     :aria-label="
                                         $t('Note about :name', {
                                             name: candidate.supplier.name,
@@ -363,8 +382,12 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                     :maxlength="MAX_NOTE_LENGTH"
                                     rows="2"
                                     class="min-w-56"
+                                    @keydown.esc="stopEditingNote(candidate)"
                                 />
-                                <InputError :message="noteError ?? undefined" />
+                                <InputError
+                                    :message="noteError ?? undefined"
+                                    :field="`package-supplier-${candidate.id}-note`"
+                                />
                                 <div class="flex gap-2">
                                     <Button type="submit" size="sm">
                                         {{ $t('Save note') }}
@@ -373,7 +396,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                         type="button"
                                         size="sm"
                                         variant="ghost"
-                                        @click="noteBeingEdited = null"
+                                        @click="stopEditingNote(candidate)"
                                     >
                                         {{ $t('Cancel') }}
                                     </Button>
@@ -395,6 +418,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                         name: candidate.supplier.name,
                                     })
                                 "
+                                :data-edit-note="candidate.id"
                                 @click="editNote(candidate)"
                             >
                                 <Pencil />

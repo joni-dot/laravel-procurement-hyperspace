@@ -59,7 +59,7 @@ const changesEmail = computed(
                     autocomplete="name"
                     :placeholder="$t('Full name')"
                 />
-                <InputError class="mt-2" :message="errors.name" />
+                <InputError class="mt-2" :message="errors.name" field="name" />
             </div>
 
             <div class="grid gap-2">
@@ -74,7 +74,11 @@ const changesEmail = computed(
                     autocomplete="username"
                     :placeholder="$t('Email address')"
                 />
-                <InputError class="mt-2" :message="errors.email" />
+                <InputError
+                    class="mt-2"
+                    :message="errors.email"
+                    field="email"
+                />
             </div>
 
             <div v-if="changesEmail" class="grid gap-2">
@@ -96,7 +100,11 @@ const changesEmail = computed(
                 >
                     {{ $t('Changing your email address needs your password.') }}
                 </p>
-                <InputError class="mt-2" :message="errors.current_password" />
+                <InputError
+                    class="mt-2"
+                    :message="errors.current_password"
+                    field="current_password"
+                />
             </div>
 
             <div class="flex items-center gap-4">

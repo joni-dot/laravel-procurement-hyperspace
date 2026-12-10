@@ -223,10 +223,17 @@ watch(
                                         type="text"
                                         readonly
                                         :value="manualSetupKey"
+                                        :aria-label="$t('Setup key')"
                                         class="h-full w-full bg-background p-3 text-foreground"
                                     />
                                     <button
+                                        type="button"
                                         @click="copy(manualSetupKey || '')"
+                                        :aria-label="
+                                            copied
+                                                ? $t('Setup key copied')
+                                                : $t('Copy setup key')
+                                        "
                                         class="relative block h-auto border-l border-border px-3 hover:bg-muted"
                                     >
                                         <Check
@@ -255,15 +262,17 @@ watch(
                             ref="pinInputContainerRef"
                             class="relative w-full space-y-3"
                         >
+                            <!-- On the box around the code: the code component has no single element of its own. -->
                             <div
                                 class="flex w-full flex-col items-center justify-center space-y-3 py-2"
+                                v-focus
                             >
                                 <InputOTP
                                     id="otp"
                                     v-model="code"
                                     :maxlength="6"
                                     :disabled="processing"
-                                    autofocus
+                                    :aria-label="$t('Authentication code')"
                                 >
                                     <InputOTPGroup>
                                         <InputOTPSlot
@@ -273,7 +282,10 @@ watch(
                                         />
                                     </InputOTPGroup>
                                 </InputOTP>
-                                <InputError :message="errors?.code" />
+                                <InputError
+                                    :message="errors?.code"
+                                    field="otp"
+                                />
                             </div>
 
                             <div class="flex w-full items-center space-x-5">
