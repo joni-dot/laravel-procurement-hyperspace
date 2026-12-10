@@ -193,7 +193,11 @@ Readable code is a security control: a reviewer can only find what they can read
 - **Long lists draw only the rows on screen.** A list that can hold thousands of rows is virtualised, like `PackageTreeTable.vue`.
 - **Avoid CSS that re-checks on every change** (`:has()` and Tailwind's `has-*` on wrapping elements).
 - **Every text goes through `$t()`/`trans()`** and is in `lang/en.json`. No text in code.
-- **Accessible by default:** every form field has a label, every icon button has a name, dialogs trap focus, and the page works from the keyboard. The browser tests use roles and labels to find things, which keeps this honest.
+- **Accessible by default (WCAG 2.1 AA):** every form field has a label, every icon button has a name, dialogs trap focus, and the page works from the keyboard. The browser tests use roles and labels to find things, which keeps this honest, and `tests/Browser/support/accessibility.ts` runs the accessibility checker (axe-core) on a page.
+    - Text keeps a contrast of at least 4.5:1. Use the theme's colours (`text-destructive`, `text-muted-foreground`), which are set to keep it on white and on light tints of themselves; a new colour pair is checked with axe.
+    - A field's error and hint are tied to the field: `FormField` does it, and a field outside one passes its id to `InputError` (`field`), which marks the field `aria-invalid` and describes it by the message (`useFieldDescription`). After a refused save, focus goes to the first invalid field when it was lost (`lib/focusInvalidField.ts`); a message that appears on its own (sign-in status) sits in a `role="status"` region.
+    - Focus goes back where it came from, also when that element is gone: a dialog opened from a menu item focuses the menu's button (`admin/users/Index.vue`), and a closed editor or a used button focuses what replaced it (`ManageTwoFactor.vue`, `CommentItem.vue`). reka-ui's dialogs return focus in a timer of their own, so do it in a later one.
+    - A link's or button's spoken name starts with the text it shows, so voice control can use it.
 
 ### Tests
 
