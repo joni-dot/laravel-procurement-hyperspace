@@ -87,7 +87,10 @@ defineOptions({
                     autocomplete="current-password"
                     :placeholder="$t('Current password')"
                 />
-                <InputError :message="errors.current_password" />
+                <InputError
+                    :message="errors.current_password"
+                    field="current_password"
+                />
             </div>
 
             <div class="grid gap-2">
@@ -100,7 +103,7 @@ defineOptions({
                     :placeholder="$t('New password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password" />
+                <InputError :message="errors.password" field="password" />
             </div>
 
             <div class="grid gap-2">
@@ -115,7 +118,10 @@ defineOptions({
                     :placeholder="$t('Confirm password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
+                <InputError
+                    :message="errors.password_confirmation"
+                    field="password_confirmation"
+                />
             </div>
 
             <div class="flex items-center gap-4">

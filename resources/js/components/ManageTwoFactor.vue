@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
 import { ShieldCheck } from '@lucide/vue';
-import { onUnmounted, ref } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import TwoFactorRecoveryCodes from '@/components/TwoFactorRecoveryCodes.vue';
 import TwoFactorSetupModal from '@/components/TwoFactorSetupModal.vue';
@@ -27,6 +27,19 @@ withDefaults(defineProps<Props>(), {
 const { hasSetupData, clearTwoFactorAuthData } = useTwoFactorAuth();
 const showSetupModal = ref<boolean>(false);
 
+// The button that opened the setup dialog is replaced while it is open ("Enable 2FA" becomes "Continue
+// setup", or "Disable 2FA" once it is on), so the dialog can't give focus back by itself. After its own
+// focus return (a timer in reka-ui's FocusScope), focus the section's button as it is now.
+watch(showSetupModal, (open) => {
+    if (!open) {
+        window.setTimeout(() =>
+            document
+                .querySelector<HTMLElement>('[data-two-factor-action]')
+                ?.focus(),
+        );
+    }
+});
+
 onUnmounted(() => clearTwoFactorAuthData());
 </script>
 
@@ -51,7 +64,11 @@ onUnmounted(() => clearTwoFactorAuthData());
             </p>
 
             <div>
-                <Button v-if="hasSetupData" @click="showSetupModal = true">
+                <Button
+                    v-if="hasSetupData"
+                    data-two-factor-action
+                    @click="showSetupModal = true"
+                >
                     <ShieldCheck />{{ $t('Continue setup') }}
                 </Button>
                 <Form
@@ -60,7 +77,11 @@ onUnmounted(() => clearTwoFactorAuthData());
                     @success="showSetupModal = true"
                     #default="{ processing }"
                 >
-                    <Button type="submit" :disabled="processing">
+                    <Button
+                        type="submit"
+                        :disabled="processing"
+                        data-two-factor-action
+                    >
                         {{ $t('Enable 2FA') }}
                     </Button>
                 </Form>
@@ -82,6 +103,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                         variant="destructive"
                         type="submit"
                         :disabled="processing"
+                        data-two-factor-action
                     >
                         {{ $t('Disable 2FA') }}
                     </Button>

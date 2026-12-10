@@ -186,6 +186,7 @@ function save(): void {
                                     v-model="
                                         form.milestones[index].planned_date
                                     "
+                                    :id="`milestone-${milestone.id}-planned_date`"
                                     type="date"
                                     min="2000-01-01"
                                     max="2100-12-31"
@@ -201,14 +202,10 @@ function save(): void {
                                             milestone: milestone.name,
                                         })
                                     "
-                                    :aria-invalid="
-                                        errorFor(index, 'planned_date')
-                                            ? true
-                                            : undefined
-                                    "
                                 />
                                 <InputError
                                     :message="errorFor(index, 'planned_date')"
+                                    :field="`milestone-${milestone.id}-planned_date`"
                                 />
                             </td>
                             <td class="space-y-1 px-4 py-2">
@@ -216,6 +213,7 @@ function save(): void {
                                     v-model="
                                         form.milestones[index].forecast_date
                                     "
+                                    :id="`milestone-${milestone.id}-forecast_date`"
                                     type="date"
                                     min="2000-01-01"
                                     max="2100-12-31"
@@ -225,19 +223,16 @@ function save(): void {
                                             milestone: milestone.name,
                                         })
                                     "
-                                    :aria-invalid="
-                                        errorFor(index, 'forecast_date')
-                                            ? true
-                                            : undefined
-                                    "
                                 />
                                 <InputError
                                     :message="errorFor(index, 'forecast_date')"
+                                    :field="`milestone-${milestone.id}-forecast_date`"
                                 />
                             </td>
                             <td class="space-y-1 px-4 py-2">
                                 <Input
                                     v-model="form.milestones[index].actual_date"
+                                    :id="`milestone-${milestone.id}-actual_date`"
                                     type="date"
                                     min="2000-01-01"
                                     :max="today"
@@ -247,14 +242,10 @@ function save(): void {
                                             milestone: milestone.name,
                                         })
                                     "
-                                    :aria-invalid="
-                                        errorFor(index, 'actual_date')
-                                            ? true
-                                            : undefined
-                                    "
                                 />
                                 <InputError
                                     :message="errorFor(index, 'actual_date')"
+                                    :field="`milestone-${milestone.id}-actual_date`"
                                 />
                             </td>
                             <td class="space-y-1 px-4 py-2">
@@ -264,6 +255,7 @@ function save(): void {
                                         v-model="
                                             form.milestones[index].lead_days
                                         "
+                                        :id="`milestone-${milestone.id}-lead_days`"
                                         type="text"
                                         inputmode="numeric"
                                         class="w-24"
@@ -275,14 +267,10 @@ function save(): void {
                                                 },
                                             )
                                         "
-                                        :aria-invalid="
-                                            errorFor(index, 'lead_days')
-                                                ? true
-                                                : undefined
-                                        "
                                     />
                                     <InputError
                                         :message="errorFor(index, 'lead_days')"
+                                        :field="`milestone-${milestone.id}-lead_days`"
                                     />
                                 </template>
                             </td>

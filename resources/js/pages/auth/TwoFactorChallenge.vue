@@ -70,13 +70,17 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 <div
                     class="flex flex-col items-center justify-center space-y-3 text-center"
                 >
-                    <div class="flex w-full items-center justify-center">
+                    <!-- On the box around the code: the code component has no single element of its own. -->
+                    <div
+                        class="flex w-full items-center justify-center"
+                        v-focus
+                    >
                         <InputOTP
                             id="otp"
                             v-model="code"
                             :maxlength="6"
                             :disabled="processing"
-                            autofocus
+                            :aria-label="$t('Authentication code')"
                         >
                             <InputOTPGroup>
                                 <InputOTPSlot
@@ -87,7 +91,7 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                             </InputOTPGroup>
                         </InputOTP>
                     </div>
-                    <InputError :message="errors.code" />
+                    <InputError :message="errors.code" field="otp" />
                 </div>
                 <Button type="submit" class="w-full" :disabled="processing">{{
                     $t('Continue')
@@ -113,13 +117,18 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 #default="{ errors, processing, clearErrors }"
             >
                 <Input
+                    id="recovery_code"
                     name="recovery_code"
                     type="text"
+                    :aria-label="$t('Recovery code')"
                     :placeholder="$t('Enter recovery code')"
                     v-focus
                     required
                 />
-                <InputError :message="errors.recovery_code" />
+                <InputError
+                    :message="errors.recovery_code"
+                    field="recovery_code"
+                />
                 <Button type="submit" class="w-full" :disabled="processing">{{
                     $t('Continue')
                 }}</Button>

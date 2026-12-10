@@ -53,7 +53,7 @@ defineOptions({
                     autofocus
                 />
 
-                <InputError :message="errors.password" />
+                <InputError :message="errors.password" field="password" />
             </div>
 
             <div class="flex items-center">

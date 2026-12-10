@@ -10,6 +10,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { loadLanguage, pageLocale, trans } from '@/lib/i18n';
+import { initializeFocusInvalidField } from '@/lib/focusInvalidField';
 import { initializeNotificationsAfterBack } from '@/lib/notificationsAfterBack';
 import { initializePrefetchCache } from '@/lib/prefetchCache';
 import { setUrlDefaults } from '@/wayfinder';
@@ -39,11 +40,18 @@ void createInertiaApp({
     },
     withApp: (app) => {
         app.config.globalProperties.$t = trans;
+        // Focuses the element, or the first field inside it when it wraps one (the two-factor code box).
+        // The autofocus attribute is not enough: Safari's engine ignores it on fields added after load.
         app.directive('focus', {
             mounted: (el: HTMLElement, shouldFocus) => {
-                if (shouldFocus.value !== false) {
-                    el.focus();
+                if (shouldFocus.value === false) {
+                    return;
                 }
+
+                const field = el.matches('input, select, textarea, button')
+                    ? el
+                    : el.querySelector<HTMLElement>('input, select, textarea');
+                (field ?? el).focus();
             },
         });
     },
@@ -70,3 +78,5 @@ initializeNavigationState();
 initializePrefetchCache();
 
 initializeNotificationsAfterBack();
+
+initializeFocusInvalidField();

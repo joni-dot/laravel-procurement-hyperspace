@@ -1,5 +1,6 @@
-import { company, password, users } from './support/test-data';
+import { company, password, platformAdmin, users } from './support/test-data';
 import { expect, test } from './support/test';
+import { expectNoAccessibilityProblems } from './support/accessibility';
 
 test('signed-out visitors are sent to the login page', async ({ page }) => {
     await page.goto(`${company}/suppliers`);
@@ -60,4 +61,79 @@ test('after signing out, Back does not show the previous pages', async ({
     await expect(
         page.getByRole('heading', { name: 'Needs attention' }),
     ).toHaveCount(0);
+});
+
+test('the answer to a password reset request keeps WCAG AA contrast', async ({
+    page,
+}) => {
+    await page.goto('/forgot-password');
+    await page.getByLabel('Email address').fill('nobody@browser-test.example');
+    await page
+        .getByRole('button', { name: 'Email password reset link' })
+        .click();
+    // Announced too: the message appears in a status region.
+    await expect(
+        page
+            .getByRole('status')
+            .filter({ hasText: 'If an account uses this email address' }),
+    ).toBeVisible();
+
+    await expectNoAccessibilityProblems(page);
+});
+
+test('the two-factor code box is named, has focus, and keeps its spoken name in the recovery view', async ({
+    page,
+}) => {
+    await page.goto('/login');
+    await page.getByLabel('Email address').fill(platformAdmin.email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByTestId('login-button').click();
+    await expect(page).toHaveURL(/\/two-factor-challenge$/);
+
+    const code = page.getByRole('textbox', { name: 'Authentication code' });
+    await expect(code).toBeFocused();
+    await expectNoAccessibilityProblems(page);
+
+    await page.getByRole('button', { name: /recovery code/ }).click();
+    await expect(
+        page.getByRole('textbox', { name: 'Recovery code' }),
+    ).toBeFocused();
+    await expectNoAccessibilityProblems(page);
+
+    await page.getByRole('button', { name: /authentication code/ }).click();
+    await expect(code).toBeFocused();
+});
+
+test('after a refused sign-in from the keyboard, focus is on the field to fix', async ({
+    page,
+}) => {
+    await page.goto('/login');
+    await page.getByLabel('Email address').fill(users.viewer);
+    await page.getByLabel('Password', { exact: true }).fill('not-the-password');
+    await page.getByTestId('login-button').focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByLabel('Email address')).toHaveAttribute(
+        'aria-invalid',
+        'true',
+    );
+    await expect(page.getByLabel('Email address')).toBeFocused();
+});
+
+test('after a wrong two-factor code, focus is back in the code box', async ({
+    page,
+}) => {
+    await page.goto('/login');
+    await page.getByLabel('Email address').fill(platformAdmin.email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByTestId('login-button').click();
+    await expect(page).toHaveURL(/\/two-factor-challenge$/);
+
+    const code = page.getByRole('textbox', { name: 'Authentication code' });
+    await expect(code).toBeFocused();
+    await page.keyboard.type('000000');
+    await page.keyboard.press('Enter');
+
+    await expect(code).toHaveAttribute('aria-invalid', 'true');
+    await expect(code).toBeFocused();
 });

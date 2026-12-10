@@ -62,7 +62,7 @@ const isOpen = ref(false);
                         required
                         autocomplete="off"
                     />
-                    <InputError :message="errors.name" />
+                    <InputError :message="errors.name" field="invite-name" />
                 </div>
 
                 <div class="grid gap-2">
@@ -74,7 +74,7 @@ const isOpen = ref(false);
                         required
                         autocomplete="off"
                     />
-                    <InputError :message="errors.email" />
+                    <InputError :message="errors.email" field="invite-email" />
                 </div>
 
                 <div class="grid gap-2">
@@ -91,7 +91,7 @@ const isOpen = ref(false);
                             )
                         }}
                     </p>
-                    <InputError :message="errors.role" />
+                    <InputError :message="errors.role" field="invite-role" />
                 </div>
 
                 <DialogFooter class="gap-2">

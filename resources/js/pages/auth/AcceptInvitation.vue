@@ -58,7 +58,7 @@ defineProps<{
                     :default-value="name"
                     required
                 />
-                <InputError :message="errors.name" />
+                <InputError :message="errors.name" field="name" />
             </div>
 
             <div class="grid gap-2">
@@ -70,7 +70,7 @@ defineProps<{
                     autofocus
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password" />
+                <InputError :message="errors.password" field="password" />
             </div>
 
             <div class="grid gap-2">
@@ -83,7 +83,10 @@ defineProps<{
                     autocomplete="new-password"
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
+                <InputError
+                    :message="errors.password_confirmation"
+                    field="password_confirmation"
+                />
             </div>
 
             <Button type="submit" class="mt-4 w-full" :disabled="processing">
