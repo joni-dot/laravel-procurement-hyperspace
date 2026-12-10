@@ -88,8 +88,8 @@ class ProjectHistoryPagesTest extends TestCase
     public function test_people_outside_the_project_get_neither_history_whatever_their_company_role()
     {
         foreach ([User::factory()->buyer()->create(), User::factory()->create()] as $outsider) {
-            $this->actingAs($outsider)->get(route('projects.history', $this->project))->assertForbidden();
-            $this->actingAs($outsider)->get(route('projects.packages.history', [$this->project, $this->package]))->assertForbidden();
+            $this->actingAs($outsider)->get(route('projects.history', $this->project))->assertNotFound();
+            $this->actingAs($outsider)->get(route('projects.packages.history', [$this->project, $this->package]))->assertNotFound();
         }
     }
 

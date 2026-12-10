@@ -80,7 +80,7 @@ class ProjectMilestoneTest extends TestCase
     {
         $this->actingAs(User::factory()->create())
             ->call($method, $this->url($route), ['name' => 'Sneaky', 'direction' => 'up'])
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     public function test_admins_can_change_milestones_in_any_project()

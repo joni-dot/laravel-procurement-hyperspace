@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Ppr\Access\ProjectRoles;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Models\Project;
+use Illuminate\Auth\Access\Response;
 
 /**
  * Admins can do everything in every project. Everyone else gets their rights
@@ -14,6 +15,14 @@ use App\Modules\Ppr\Models\Project;
 class ProjectPolicy
 {
     public function __construct(private readonly ProjectRoles $projectRoles) {}
+
+    /**
+     * Someone outside the project gets "not found" for every ability, never "no access".
+     */
+    public function before(User $user, string $ability, mixed ...$arguments): ?Response
+    {
+        return $this->projectRoles->refuseOutsiders($user, $arguments);
+    }
 
     /**
      * Everyone may open the project list; it only shows the projects they can see.
@@ -25,7 +34,7 @@ class ProjectPolicy
 
     public function view(User $user, Project $project): bool
     {
-        return $user->isAdmin() || $this->projectRoles->of($user, $project) !== null;
+        return $this->projectRoles->canSee($user, $project);
     }
 
     public function create(User $user): bool

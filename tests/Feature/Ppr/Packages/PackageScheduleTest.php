@@ -44,9 +44,10 @@ class PackageScheduleTest extends TestCase
         $package = $this->addPackage('Transformer');
         $payload = ['milestones' => [$this->row('Order placed', forecast: '2027-01-10')]];
 
-        foreach ([$this->member(ProjectRole::Viewer), User::factory()->create()] as $user) {
-            $this->actingAs($user)->get($this->editUrl($package))->assertForbidden();
-            $this->actingAs($user)->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), ...$this->packageDatesFormVersion($package), ...$payload])->assertForbidden();
+        // A viewer knows the project; someone outside it isn't told it exists.
+        foreach ([[$this->member(ProjectRole::Viewer), 403], [User::factory()->create(), 404]] as [$user, $status]) {
+            $this->actingAs($user)->get($this->editUrl($package))->assertStatus($status);
+            $this->actingAs($user)->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), ...$payload])->assertStatus($status);
         }
 
         $this->assertDatabaseCount('package_milestones', 0);

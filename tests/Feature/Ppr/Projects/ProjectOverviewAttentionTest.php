@@ -82,7 +82,7 @@ class ProjectOverviewAttentionTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->withHeaders($this->onlyTheNumbers())
             ->get(route('projects.show', $this->project))
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     public function test_the_numbers_have_status_labels_and_category_names_from_this_project_only()

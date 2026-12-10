@@ -42,13 +42,23 @@ test('a viewer gets no empty actions column in the package list', async ({
     ).toHaveCount(0);
 });
 
-for (const url of [
-    `${company}/projects/${id}/packages/${seededPackage.id}/edit`,
-    `${company}/projects/${projects.hidden.id}/packages`,
-]) {
-    test(`${url} is forbidden for this member`, async ({ page }) => {
-        const response = await page.request.get(url);
+test(`a package's edit page is forbidden for a viewer of its project`, async ({
+    page,
+}) => {
+    const response = await page.request.get(
+        `${company}/projects/${id}/packages/${seededPackage.id}/edit`,
+    );
 
-        expect(response.status()).toBe(403);
-    });
-}
+    expect(response.status()).toBe(403);
+});
+
+// A project the viewer isn't in is "not found", as if it didn't exist: "forbidden" would tell them it does.
+test(`the packages of a project the viewer isn't in are not found`, async ({
+    page,
+}) => {
+    const response = await page.request.get(
+        `${company}/projects/${projects.hidden.id}/packages`,
+    );
+
+    expect(response.status()).toBe(404);
+});
