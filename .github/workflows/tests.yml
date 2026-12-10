@@ -128,6 +128,66 @@ jobs:
       - name: Run CI Checks
         run: composer ci:check
 
+  # On every push to main: which code each PHP test runs, the test map bin/test-changed downloads, so no
+  # branch builds one of its own. Not part of `ci`, so a pull request never waits for it.
+  test-map:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    services:
+      pgsql:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_DB: testing
+          POSTGRES_USER: hyperspace
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hyperspace -d testing"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: testing
+      REDIS_HOST: 127.0.0.1
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the app
+        uses: ./.github/actions/setup-app
+        with:
+          coverage: pcov
+
+      # Only a run that passed is kept: a failing test stops early and records less of the code it needs.
+      - name: Build the Test Map
+        run: |
+          php artisan test --parallel --coverage-php="$RUNNER_TEMP/coverage.php" --coverage-filter=database
+          php tests/Impact/impact.php build "$RUNNER_TEMP/coverage.php" .phpunit.cache/test-map.json "$GITHUB_SHA" < /dev/null
+
+      - name: Keep the Test Map
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-map
+          path: .phpunit.cache/test-map.json
+          include-hidden-files: true
+          retention-days: 30
+
   browser:
     name: browser (${{ matrix.shard }}/3)
     needs: changes
@@ -184,15 +244,29 @@ jobs:
           curl --silent --fail --retry 30 --retry-delay 2 --retry-all-errors --output /dev/null http://localhost:8001/login
 
       # The image version must match @playwright/test in package.json and compose.yaml.
+      # On main, each test also writes down the pages it opens: the page map bin/browser-test --changed uses.
       - name: Run Browser Tests
         env:
           SHARD: ${{ matrix.shard }}
+          PAGE_MAP_FILE: ${{ github.event_name == 'push' && format('tests/Browser/.page-map/main-{0}.jsonl', matrix.shard) || '' }}
         run: >-
+          mkdir -p tests/Browser/.page-map &&
           docker run --rm --network host
-          --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true
+          --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true --env PAGE_MAP_FILE
           --volume "$PWD":/app --workdir /app
           mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
           node_modules/.bin/playwright test --shard="$SHARD/3"
+
+      # Only a part that passed is kept: a failing test stops early and records fewer of the pages it opens.
+      - name: Keep the Page Map
+        if: success() && github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-map-${{ matrix.shard }}
+          path: tests/Browser/.page-map/main-${{ matrix.shard }}.jsonl
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Keep Browser Test Results
         if: failure()

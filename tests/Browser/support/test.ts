@@ -1,12 +1,77 @@
+import { appendFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { expect, test as base } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { company } from './test-data';
+
+/**
+ * With PAGE_MAP_FILE set, every test writes down the Inertia pages it opened,
+ * in every browser window it used, so `bin/browser-test --changed` can pick the
+ * tests that open a changed page. A spec that needs its own `page` fixture
+ * extends this one, never Playwright's own `test`.
+ */
+export const pageRecordingTest = base.extend<{ recordPages: void }>({
+    recordPages: [
+        async ({ browser, context }, use, testInfo) => {
+            const file = process.env.PAGE_MAP_FILE;
+
+            if (!file) {
+                await use();
+
+                return;
+            }
+
+            const pages = new Set<string>();
+            const watch = async (watched: BrowserContext) => {
+                await watched.exposeBinding(
+                    '__recordInertiaPage',
+                    (_source, name: string) => pages.add(name),
+                );
+                // Inertia announces every page it shows, the first one too.
+                await watched.addInitScript(() => {
+                    document.addEventListener('inertia:navigate', (event) => {
+                        const name = (
+                            event as CustomEvent<{
+                                page: { component: string };
+                            }>
+                        ).detail.page.component;
+                        (
+                            window as unknown as {
+                                __recordInertiaPage: (name: string) => void;
+                            }
+                        ).__recordInertiaPage(name);
+                    });
+                });
+            };
+
+            await watch(context);
+            const newContext = browser.newContext.bind(browser);
+            browser.newContext = async (options) => {
+                const opened = await newContext(options);
+                await watch(opened);
+
+                return opened;
+            };
+
+            try {
+                await use();
+            } finally {
+                browser.newContext = newContext;
+                appendFileSync(
+                    file,
+                    `${JSON.stringify({ spec: relative(process.cwd(), testInfo.file), pages: [...pages].sort() })}\n`,
+                );
+            }
+        },
+        { auto: true },
+    ],
+});
 
 /**
  * Every test also fails on a JavaScript error or a Content Security Policy
  * violation, because the browser reports both as errors.
  */
-export const test = base.extend({
+export const test = pageRecordingTest.extend({
     page: async ({ page }, use) => {
         const browserErrors: string[] = [];
 

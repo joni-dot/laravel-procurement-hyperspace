@@ -535,9 +535,13 @@ Tip: add `alias sail='./vendor/bin/sail'` to your shell config to type less.
 The tests in `tests/Browser` use a real Chrome browser to sign in as each role, click through the main features of both modules and check that viewers never receive contract or spend data and never see projects they don't belong to. Every test also fails on a JavaScript error or a blocked script.
 
 ```bash
-tests/Browser/run.sh                 # run all of them (about 5 minutes)
-tests/Browser/run.sh viewer          # run only the files matching "viewer"
+bin/browser-test                     # run all of them (about 5 minutes)
+bin/browser-test viewer              # run only the files matching "viewer"
+bin/browser-test --changed --list    # which ones your changes can affect, and why
+bin/browser-test --changed           # run only those
 ```
+
+`--changed` knows which pages each test opens from a page map: the tests write it down as they run (on every push to `main` on GitHub, and on every full run here). A changed component runs the tests of the pages that show it, a changed text the tests of the pages that show that text, and a change to something every page uses (the layout, CSS, routes, middleware, test setup) runs them all. GitHub runs every browser test on every pull request anyway.
 
 They run on a separate copy of the app that erases and refills the `testing` database, so your development data, files and emails are not touched. Don't run them at the same time as `sail artisan test`, which uses the same database. Stop `pnpm run dev` first.
 

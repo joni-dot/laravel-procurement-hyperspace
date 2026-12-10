@@ -24,4 +24,5 @@ flock --unlock 8
 
 trap 'compose rm --force --stop browser-app' EXIT
 compose up --detach --wait --force-recreate browser-app
-compose run --rm --no-deps playwright node_modules/.bin/playwright test "$@"
+# With PAGE_MAP_FILE set (bin/browser-test does for a full run), each test writes down the pages it opens.
+compose run --rm --no-deps ${PAGE_MAP_FILE:+--env PAGE_MAP_FILE} playwright node_modules/.bin/playwright test "$@"

@@ -36,14 +36,16 @@ You only need Docker and git. Every PHP and Node command runs through [Laravel S
 
 ```bash
 ./vendor/bin/sail up -d                  # start everything
-./vendor/bin/sail composer ci:check      # all checks; must pass before a pull request
+bin/check-changed                        # before a pull request: quick checks + the tests your changes can affect
+./vendor/bin/sail composer ci:check      # every check and every PHP test
 bin/test-changed                         # only the PHP tests your changes can affect, run from the host
+bin/browser-test --changed               # only the browser tests your changes can affect
 ./vendor/bin/sail composer lint          # fix PHP style
 ./vendor/bin/sail pnpm run check:fix     # fix frontend style and lint
-tests/Browser/run.sh                     # real-browser tests, run from the host
+bin/browser-test                         # every real-browser test, run from the host
 ```
 
-`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests, the PHP tests in several processes at once (each with a test database and storage folder of its own). `bin/test-changed` is for quick feedback while you work: it picks tests from a map of which code each test runs (built on first use, rebuilt with `--build-map` after pulling `main`), so run `ci:check` before a pull request. The README explains setup and the browser tests.
+`ci:check` runs the frontend checks, TypeScript, Pint, PHPStan and all tests, the PHP tests in several processes at once (each with a test database and storage folder of its own). Before a pull request, run `bin/check-changed`: every quick check (frontend, TypeScript, Pint, PHPStan) and only the PHP and browser tests your changes can affect. It picks them from maps GitHub builds on every push to `main` (which code each PHP test runs, which pages each browser test opens; downloaded with the `gh` command, or built locally without it). GitHub then runs every test on your pull request, and only a passing run can be merged. The README explains setup and the browser tests.
 
 ## What we expect in a change
 

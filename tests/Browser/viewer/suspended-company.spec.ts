@@ -1,4 +1,5 @@
-import { expect, test as base } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { pageRecordingTest as base } from '../support/test';
 import { password, suspendedCompany } from '../support/test-data';
 
 /**

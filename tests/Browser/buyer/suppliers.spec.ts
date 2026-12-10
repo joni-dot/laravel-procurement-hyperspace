@@ -1,7 +1,11 @@
 import { archivedSuppliers, company } from '../support/test-data';
-import { test as testAllowingBrowserErrors } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { createSupplier, expect, test } from '../support/test';
+import {
+    createSupplier,
+    expect,
+    pageRecordingTest as testAllowingBrowserErrors,
+    test,
+} from '../support/test';
 
 /** The answer to the quiet save of the column choice. */
 function waitForColumnSave(page: Page): Promise<unknown> {

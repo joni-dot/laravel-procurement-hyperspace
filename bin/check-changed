@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The local checks before a pull request: every quick check (frontend style and lint, TypeScript, Pint,
+# PHPStan) and the tests this branch's changes can affect, PHP and browser. GitHub runs every test on the
+# pull request, and only a passing run can be merged. Run from the host.
+#
+#   bin/check-changed [--agent <name>]   --agent runs the PHP tests on that agent's own databases
+#
+# Every check runs even when one fails, so one run shows everything to fix.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+agent=()
+if [ "${1:-}" = --agent ]; then
+    [ $# -ge 2 ] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+    agent=(--agent "$2")
+fi
+
+failed=()
+check() {
+    local name="$1"
+    shift
+    echo "==> ${name}" >&2
+    "$@" || failed+=("$name")
+}
+
+# Docker Desktop sometimes misses a quick edit, and the checks would read an old copy of the file.
+bin/sync-check --fix >/dev/null || echo 'Some files still differ inside the container; see bin/sync-check.' >&2
+
+check 'quick checks' ./vendor/bin/sail composer check:static
+check 'PHP tests' bin/test-changed "${agent[@]}"
+check 'browser tests' bin/browser-test --changed
+
+if [ ${#failed[@]} -gt 0 ]; then
+    echo "Failed: $(IFS=,; echo "${failed[*]}" | sed 's/,/, /g')" >&2
+    exit 1
+fi
+
+echo 'Every check passed. GitHub runs every test on the pull request.' >&2

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, test as base } from '@playwright/test';
-import { createSupplier } from '../support/test';
+import { expect } from '@playwright/test';
+import { createSupplier, pageRecordingTest as base } from '../support/test';
 import { company } from '../support/test-data';
 
 /**

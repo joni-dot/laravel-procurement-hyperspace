@@ -22,7 +22,7 @@
 
 **Checks**
 
-<!-- composer ci:check: N tests passed, PHPStan 0. Browser tests: N/N. -->
+<!-- bin/check-changed: quick checks pass; PHP tests N/N of the affected; browser tests N/N of the affected. GitHub's ci runs every test. -->
 
 **Definition of done** (short form; the full list is in docs/standards.md)
 
