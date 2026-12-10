@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
 import { Pencil, Trash2 } from '@lucide/vue';
-import { ref } from 'vue';
+import { nextTick, ref, useTemplateRef } from 'vue';
 import CommentController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/CommentController';
 import InputError from '@/components/InputError.vue';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
@@ -20,10 +20,24 @@ defineEmits<{ delete: [] }>();
 
 const isEditing = ref(false);
 const draft = ref(props.comment.body);
+const editButton = useTemplateRef<InstanceType<typeof Button>>('editButton');
+const draftBox = useTemplateRef<InstanceType<typeof Textarea>>('draftBox');
 
 function startEditing(): void {
     draft.value = props.comment.body;
     isEditing.value = true;
+}
+
+// The edit button is drawn again when editing ends, so focus goes to the new one and never falls to the page.
+async function stopEditing(): Promise<void> {
+    isEditing.value = false;
+    await nextTick();
+    (editButton.value?.$el as HTMLElement | undefined)?.focus();
+}
+
+// The Save button is disabled while saving, which drops focus; a refused save puts it back on the text to fix.
+function focusDraft(): void {
+    (draftBox.value?.$el as HTMLElement | undefined)?.focus();
 }
 </script>
 
@@ -51,6 +65,7 @@ function startEditing(): void {
             <div v-if="!isEditing" class="flex gap-1">
                 <Button
                     v-if="comment.can.update"
+                    ref="editButton"
                     variant="ghost"
                     size="icon-sm"
                     :aria-label="$t('Edit comment')"
@@ -80,18 +95,26 @@ function startEditing(): void {
             "
             :options="{ preserveScroll: true }"
             class="w-full max-w-[80%] space-y-2"
-            @success="isEditing = false"
+            @success="stopEditing"
+            @error="focusDraft"
             v-slot="{ errors, processing }"
         >
             <Textarea
+                :id="`comment-${comment.id}-body`"
+                ref="draftBox"
                 v-model="draft"
+                v-focus
                 name="body"
                 :aria-label="$t('Comment')"
                 rows="3"
                 maxlength="5000"
                 required
+                @keydown.esc="stopEditing"
             />
-            <InputError :message="errors.body" />
+            <InputError
+                :message="errors.body"
+                :field="`comment-${comment.id}-body`"
+            />
             <div class="flex gap-2" :class="{ 'justify-end': comment.is_mine }">
                 <Button type="submit" size="sm" :disabled="processing">
                     <Spinner v-if="processing" />
@@ -101,7 +124,7 @@ function startEditing(): void {
                     type="button"
                     size="sm"
                     variant="secondary"
-                    @click="isEditing = false"
+                    @click="stopEditing"
                 >
                     {{ $t('Cancel') }}
                 </Button>

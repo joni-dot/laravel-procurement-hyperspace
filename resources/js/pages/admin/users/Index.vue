@@ -80,6 +80,33 @@ const { hiddenColumns, toggle: toggleColumn } = useColumnSettings(
 const memberChangingRole = ref<Member | null>(null);
 const memberBeingDeactivated = ref<Member | null>(null);
 
+// These dialogs open from a row's action menu, which is gone by then, so a dialog can't give focus back
+// by itself. Closing one focuses that row's menu button, so keyboard users keep their place in the list;
+// when a save moved the row off this page, the search box instead, so focus never falls to the page.
+// The dialog hands focus back in a timer of its own once it is gone (reka-ui's FocusScope); a later
+// timer runs after it.
+function focusActionsOf(member: Member | null): void {
+    if (member) {
+        window.setTimeout(() =>
+            (
+                document.querySelector<HTMLElement>(
+                    `[data-member-actions="${member.id}"]`,
+                ) ?? document.getElementById('members-search')
+            )?.focus(),
+        );
+    }
+}
+
+function closeChangeRole(): void {
+    focusActionsOf(memberChangingRole.value);
+    memberChangingRole.value = null;
+}
+
+function closeDeactivate(): void {
+    focusActionsOf(memberBeingDeactivated.value);
+    memberBeingDeactivated.value = null;
+}
+
 const search = ref(props.filters.search);
 
 function loadList(callbacks: ReloadCallbacks): void {
@@ -152,6 +179,7 @@ function resendInvitation(member: Member): void {
                     class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                 />
                 <Input
+                    id="members-search"
                     v-model="search"
                     type="search"
                     :placeholder="$t('Search by name or email')"
@@ -213,6 +241,7 @@ function resendInvitation(member: Member): void {
                             :aria-label="
                                 $t('Actions for :name', { name: member.name })
                             "
+                            :data-member-actions="member.id"
                         >
                             <MoreHorizontal />
                         </Button>
@@ -256,7 +285,7 @@ function resendInvitation(member: Member): void {
         :member="memberChangingRole"
         :roles="roles"
         :open="true"
-        @update:open="memberChangingRole = null"
+        @update:open="closeChangeRole"
     />
 
     <ConfirmActionDialog
@@ -274,6 +303,6 @@ function resendInvitation(member: Member): void {
         "
         :confirm-label="$t('Deactivate')"
         :open="true"
-        @update:open="memberBeingDeactivated = null"
+        @update:open="closeDeactivate"
     />
 </template>

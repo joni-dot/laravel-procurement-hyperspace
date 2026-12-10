@@ -9,12 +9,14 @@ defineProps<{
 }>();
 </script>
 
+<!-- Not disabled while the people load: a dialog puts focus in its first field it can reach, and a disabled one
+     would send it to the next. Until they load, the only choice is the placeholder, so nothing can be sent. -->
 <template>
     <NativeSelect
         :id="id"
         :name="name"
         required
-        :disabled="people === undefined"
+        :aria-busy="people === undefined"
     >
         <option value="" disabled selected>
             {{ people === undefined ? $t('Loading…') : $t('Choose a person') }}
