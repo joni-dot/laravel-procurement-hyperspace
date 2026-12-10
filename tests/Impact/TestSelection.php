@@ -24,7 +24,7 @@ final class TestSelection
     ];
 
     /** The tests of this selection itself. */
-    public const array OWN_TESTS = ['tests/Unit/CoverageMapTest.php', 'tests/Unit/SelectedTestsConfigTest.php', 'tests/Unit/TestSelectionTest.php'];
+    public const array OWN_TESTS = ['tests/Unit/BrowserTestSelectionTest.php', 'tests/Unit/CoverageMapTest.php', 'tests/Unit/SelectedTestsConfigTest.php', 'tests/Unit/TestSelectionTest.php'];
 
     /**
      * Files outside the code that one PHP test runs or reads, with that test. The API description is read

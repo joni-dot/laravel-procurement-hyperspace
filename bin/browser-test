@@ -1,20 +1,189 @@
 #!/usr/bin/env bash
 # tests/Browser/run.sh behind a lock, so only one browser test run happens at a time even when
-# several agents work in this folder. Takes the same arguments, for example: bin/browser-test viewer
+# several agents work in this folder. Run from the host.
+#
+#   bin/browser-test                       every browser test; also writes down the pages each test opens
+#   bin/browser-test --changed [--list]    only the specs this branch's changes can affect (--list: which, and why)
+#   bin/browser-test <Playwright options>  as tests/Browser/run.sh, for example: bin/browser-test viewer
+#
+# --changed compares the branch with the main it started from. Which pages each spec opens comes from the
+# page map GitHub writes on every push to main, or from the last full run here; without either, every test
+# runs (and writes the map). Every browser test still runs on GitHub before a merge.
 #
 # The browser tests use the `testing` database. `sail composer ci:check` runs its PHP tests on databases of
-# their own (`testing_1` and so on), but both are heavy, so don't run
-# both at once.
+# their own (`testing_1` and so on), but both are heavy, so don't run both at once.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+. bin/lib/main-maps.sh
 
-lock="$(git rev-parse --git-common-dir)/browser-test.lock"
-exec 9>"$lock"
+maps=tests/Browser/.page-map
+local_map="$maps/local.jsonl"
 
-if ! flock --nonblock 9; then
-    echo 'Another browser test run is going on; waiting for it to finish...' >&2
-    flock 9
+usage() {
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+in_app() {
+    docker compose exec -T -u sail laravel.test "$@"
+}
+
+# Brings GitHub's page maps of its newest run on main in this branch's history into $maps/main.
+fetch_main_page_maps() {
+    local run commit folder
+    read -r run commit < <(newest_main_artifact page-map-1) || return 0
+    [ "$(cat "$maps/main/commit" 2>/dev/null)" != "$commit" ] || return 0
+
+    folder="$(mktemp -d)"
+    if gh run download "$run" --pattern 'page-map-*' --dir "$folder" >/dev/null 2>&1; then
+        rm -rf "$maps/main"
+        mkdir -p "$maps/main"
+        find "$folder" -name '*.jsonl' -exec mv {} "$maps/main/" \;
+        echo "$commit" > "$maps/main/commit"
+    fi
+    rm -rf "$folder"
+}
+
+# Prints the commit of the page map to use, then its files: GitHub's or the last full run's here, whichever
+# is closer to this branch. A map from a commit outside this branch's history is never used.
+choose_page_maps() {
+    local best='' best_behind=999999 commit_file behind
+    for commit_file in "$maps/main/commit" "$maps/local.commit"; do
+        [ -s "$commit_file" ] || continue
+        behind="$(commits_behind "$(cat "$commit_file")")"
+        if [ "$behind" -lt "$best_behind" ]; then
+            best="$commit_file"
+            best_behind="$behind"
+        fi
+    done
+
+    case "$best" in
+        "$maps/main/commit") cat "$best"; find "$maps/main" -name '*.jsonl' | sort ;;
+        "$maps/local.commit") cat "$best"; echo "$local_map" ;;
+    esac
+}
+
+# The changed paths since the branch left main, and each changed text of the language files. Names go into
+# the output as data only, never into a sed program: a file name is not trusted.
+changed_since() {
+    local file
+    { git diff --name-only --no-renames "$1"; git ls-files --others --exclude-standard; } | sort -u
+
+    while IFS= read -r file; do
+        texts_in "$file" < <(git diff "$1" -- "$file")
+    done < <(git diff --name-only "$1" -- 'lang/*.json')
+
+    while IFS= read -r file; do
+        texts_in "$file" < <(git diff --no-index /dev/null "$file" || true)
+    done < <(git ls-files --others --exclude-standard -- 'lang/*.json')
+}
+
+# Reads a diff of a language file; prints "<file>#<key>" for each added or removed text.
+texts_in() {
+    local key
+    { grep -E '^[+-][[:space:]]*"' || true; } \
+        | sed -E 's/^[+-][[:space:]]*"((\\.|[^"\\])*)"[[:space:]]*:.*/\1/' \
+        | while IFS= read -r key; do printf '%s#%s\n' "$1" "$key"; done
+}
+
+run_locked() {
+    exec 9>"$(git rev-parse --git-common-dir)/browser-test.lock"
+
+    if ! flock --nonblock 9; then
+        echo 'Another browser test run is going on; waiting for it to finish...' >&2
+        flock 9
+    fi
+
+    tests/Browser/run.sh "$@"
+}
+
+# A full run that passes writes down the pages each test opened, for later runs with --changed. A run
+# narrowed by options, or one that failed, would leave specs or pages out, so it keeps the old map.
+run_everything() {
+    local recording="$maps/run-$$.jsonl" commit status=0
+    if [ $# -gt 0 ]; then
+        run_locked "$@"
+        return
+    fi
+
+    mkdir -p "$maps"
+    rm -f "$recording"
+    commit="$(git rev-parse HEAD)"
+    PAGE_MAP_FILE="$recording" run_locked || status=$?
+
+    if [ "$status" -eq 0 ] && [ -s "$recording" ]; then
+        mv "$recording" "$local_map"
+        echo "$commit" > "$maps/local.commit"
+    fi
+    rm -f "$recording"
+
+    return "$status"
+}
+
+case "${1:-}" in
+    -h | --help) usage ;;
+    '') run_everything; exit ;;
+    --changed) shift ;;
+    *) run_locked "$@"; exit ;;
+esac
+
+list=false
+if [ "${1:-}" = --list ]; then
+    list=true
+    shift
 fi
 
-tests/Browser/run.sh "$@"
+./vendor/bin/sail up -d >/dev/null 2>&1
+fetch_main_page_maps
+mapfile -t chosen < <(choose_page_maps)
+
+if [ ${#chosen[@]} -lt 2 ]; then
+    echo 'There is no page map for this branch yet, so every browser test runs (and a full run that passes writes one).' >&2
+    [ "$list" = true ] && exit 0
+    run_everything "$@"
+    exit
+fi
+
+map_commit="${chosen[0]}"
+page_maps=("${chosen[@]:1}")
+start="$(main_base)"
+
+{
+    changed_since "$start"
+    # Specs changed on main after the page map was written may open pages it doesn't list for them.
+    if [ "$map_commit" != "$start" ] && git merge-base --is-ancestor "$map_commit" "$start"; then
+        git diff --name-only --no-renames "$map_commit" "$start" -- 'tests/Browser/*.spec.ts'
+    fi
+} > "$maps/changed-$$"
+selection="$(in_app php tests/Impact/impact.php browser .phpunit.cache/test-map.json "${page_maps[@]}" < "$maps/changed-$$")"
+rm -f "$maps/changed-$$"
+kind="$(head -n 1 <<<"$selection")"
+mapfile -t specs < <(tail -n +2 <<<"$selection")
+
+case "$kind" in
+    none)
+        echo 'No browser test can notice these changes.' >&2
+        exit 0
+        ;;
+    everything)
+        echo 'Every browser test runs.' >&2
+        [ "$list" = true ] && exit 0
+        run_everything "$@"
+        exit
+        ;;
+    some)
+        echo "${#specs[@]} spec files run." >&2
+        ;;
+    *)
+        echo "Unexpected answer from the browser test selection: $kind" >&2
+        exit 1
+        ;;
+esac
+
+if [ "$list" = true ]; then
+    printf '%s\n' "${specs[@]}"
+    exit 0
+fi
+
+run_locked "${specs[@]}" "$@"
