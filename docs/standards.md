@@ -60,7 +60,7 @@ A change is done when every line below is true, or the pull request says which o
 - [ ] A new package is needed, maintained, has a licence AGPL allows, and is pinned in the lock file; copied code is in `THIRD-PARTY-NOTICES.md`. A new GitHub action is pinned to a commit digest.
 - [ ] `composer audit` and `pnpm audit --prod` are clean.
 - [ ] README, CLAUDE.md and `docs/` describe the change where a person or agent would look for it. A new environment variable is in `.env.example` with a comment, and blanked for services that don't need it.
-- [ ] `composer ci:check` and the browser tests pass, run in that order.
+- [ ] `bin/check-changed` passes (every quick check, and the PHP and browser tests the change can affect), and so does the `ci` check on GitHub, which runs every test.
 
 ## Security standard
 

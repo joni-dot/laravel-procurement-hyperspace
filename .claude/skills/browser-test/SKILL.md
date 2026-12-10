@@ -8,11 +8,12 @@ description: Run the real-browser tests in tests/Browser and explain any failure
 Run from the project root on the host, not inside Sail:
 
 ```bash
-tests/Browser/run.sh                   # everything
-tests/Browser/run.sh <text>            # only files matching <text>, for example: viewer
+bin/browser-test --changed             # only the specs this branch's changes can affect (--list: which, and why)
+bin/browser-test                       # everything; also refreshes the local page map
+bin/browser-test <text>                # only files matching <text>, for example: viewer
 ```
 
-Pass the user's arguments through if they gave any. Docker must be running. Use a timeout of at least 5 minutes.
+Use `--changed` to confirm a change, unless the user asks for everything. Pass the user's arguments through if they gave any. Docker must be running. Use a timeout of at least 10 minutes. `bin/browser-test` waits while another run is going on.
 
 The tests use the `testing` database, so don't run them while `sail artisan test` is running. If the script says to stop the Vite dev server, tell the user rather than stopping it yourself.
 
@@ -24,7 +25,7 @@ The tests use the `testing` database, so don't run them while `sail artisan test
 
 ## Writing tests
 
-- Import `test` and `expect` from `tests/Browser/support/test.ts`, because that version also fails on browser errors.
+- Import `test` and `expect` from `tests/Browser/support/test.ts`, because that version also fails on browser errors and writes down the pages each test opens (the page map `--changed` uses).
 - Put the file in the folder of the role it signs in as: `admin/`, `buyer/` or `viewer/`.
 - Create new records in the test with `createSupplier`. Treat the seeded data in `support/test-data.ts` as read-only.
 - Find elements the way a user does: by role and label.
