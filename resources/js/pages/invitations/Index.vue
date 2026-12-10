@@ -24,14 +24,54 @@ defineProps<{
 
 const page = usePage();
 
-// Without any company, this page is where people land, so it explains how to get in.
-const emptyMessage = computed(() =>
-    page.props.company === null
-        ? trans(
-              "You're not in any company yet. When a company invites you, you'll get an email, and the invitation shows up here.",
-          )
-        : trans('You have no invitations.'),
+const suspendedCompanies = computed(() =>
+    page.props.companies.filter((company) => company.suspended),
 );
+
+// Without any company to open, this page is where people land, so it explains how to get in.
+const emptyMessage = computed(() => {
+    if (page.props.company !== null) {
+        return trans('You have no invitations.');
+    }
+
+    const suspended = suspendedCompanies.value.map((company) => company.name);
+
+    if (suspended.length === 1) {
+        return trans(
+            ":company is suspended, so it can't be opened now. Its data is kept. Contact the service if you think this is a mistake.",
+            { company: suspended[0] },
+        );
+    }
+
+    if (suspended.length > 1) {
+        return trans(
+            "Your companies are suspended, so they can't be opened now: :companies. Their data is kept. Contact the service if you think this is a mistake.",
+            { companies: suspended.join(', ') },
+        );
+    }
+
+    return trans(
+        "You're not in any company yet. When a company invites you, you'll get an email, and the invitation shows up here.",
+    );
+});
+
+function invitedLine(invitation: Invitation): string {
+    const date = formatDate(invitation.sentOn);
+
+    if (invitation.invitedByTheService) {
+        return trans('Invited by the :app support team on :date', {
+            app: page.props.name,
+            date,
+        });
+    }
+
+    return invitation.invitedBy
+        ? trans('Invited by :name on :date', {
+              name: invitation.invitedBy,
+              date,
+          })
+        : trans('Invited on :date', { date });
+}
 </script>
 
 <template>
@@ -65,16 +105,7 @@ const emptyMessage = computed(() =>
                         }}</span>
                     </p>
                     <p class="text-sm text-muted-foreground">
-                        {{
-                            invitation.invitedBy
-                                ? $t('Invited by :name on :date', {
-                                      name: invitation.invitedBy,
-                                      date: formatDate(invitation.sentOn),
-                                  })
-                                : $t('Invited on :date', {
-                                      date: formatDate(invitation.sentOn),
-                                  })
-                        }}
+                        {{ invitedLine(invitation) }}
                     </p>
                 </div>
 

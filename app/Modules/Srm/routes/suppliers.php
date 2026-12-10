@@ -63,11 +63,11 @@ Route::middleware('auth')->group(function () {
         ->name('suppliers.history');
 
     Route::get('suppliers/{supplier}/edit', [SupplierController::class, 'edit'])
-        ->can('update', 'supplier')
+        ->can('useEditForm', 'supplier')
         ->name('suppliers.edit');
 
     Route::put('suppliers/{supplier}', [SupplierController::class, 'update'])
-        ->can('update', 'supplier')
+        ->can('useEditForm', 'supplier')
         ->name('suppliers.update');
 
     Route::post('suppliers/{supplier}/archive', ArchiveSupplierController::class)

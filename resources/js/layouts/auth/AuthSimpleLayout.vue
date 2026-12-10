@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import { Toaster } from '@/components/ui/sonner';
 import { home } from '@/routes';
 
 defineProps<{
@@ -49,5 +50,7 @@ const page = usePage();
         >
             {{ $t('Source code') }}
         </a>
+        <!-- Messages for a sign-in form sent from a page that expired meanwhile, for example. -->
+        <Toaster />
     </div>
 </template>

@@ -41,7 +41,8 @@ class InviteFirstAdmin
                 throw new LogicException('The company has members; one of them becomes its admin.');
             }
 
-            $invitation = $this->inviteMember->handle($company, $name, $email, Role::Admin, $invitedBy);
+            // Sent by the service, like CreateCompany's: no person is recorded as the inviter.
+            $invitation = $this->inviteMember->handle($company, $name, $email, Role::Admin);
 
             $this->withdrawAdminInvitations->handle($company, except: $invitation);
 

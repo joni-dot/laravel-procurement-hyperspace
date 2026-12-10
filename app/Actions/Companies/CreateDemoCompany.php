@@ -4,7 +4,6 @@ namespace App\Actions\Companies;
 
 use App\Companies\DemoData;
 use App\Models\Membership;
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,10 +21,10 @@ class CreateDemoCompany
     /**
      * Returns the first admin's invitation; its company is the new demo company.
      */
-    public function handle(string $name, string $slug, string $adminName, string $adminEmail, ?User $createdBy = null): Membership
+    public function handle(string $name, string $slug, string $adminName, string $adminEmail): Membership
     {
-        return DB::transaction(function () use ($name, $slug, $adminName, $adminEmail, $createdBy): Membership {
-            $invitation = $this->createCompany->handle($name, $slug, $adminName, $adminEmail, $createdBy);
+        return DB::transaction(function () use ($name, $slug, $adminName, $adminEmail): Membership {
+            $invitation = $this->createCompany->handle($name, $slug, $adminName, $adminEmail);
             $invitation->company->forceFill(['is_demo' => true])->save();
 
             $this->demoData->fill($invitation->company, $invitation->user);

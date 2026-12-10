@@ -16,6 +16,7 @@ use App\Http\Middleware\LimitPasswordResetAttempts;
 use App\Http\Middleware\RefuseInvalidText;
 use App\Http\Middleware\RefuseVisitorsWithTooManyFailedSignIns;
 use App\Http\Middleware\RequireSecondFactorForSignInChanges;
+use App\Http\Responses\ErrorAnswers;
 use App\Monitoring\SecurityEvents;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -74,6 +75,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnterCompany::class);
         // Outsiders are turned away from the platform pages before any company is looked up.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsurePlatformAdmin::class);
+        // A session to be signed out (deactivated account, new ways to sign in) is signed out before any company
+        // or record is looked up, so its "not found" never shows the account (ErrorAnswers). In this order:
+        // EnsureUserIsActive marks the request as checked (SessionChecks).
+        $middleware->prependToPriorityList(before: EnterCompany::class, prepend: EndOutdatedSessions::class);
+        $middleware->prependToPriorityList(before: EnterCompany::class, prepend: EnsureUserIsActive::class);
 
         $middleware->web(append: [
             // Signs out every other session once the password changes.
@@ -116,15 +122,7 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // A redirect after a PUT, PATCH or DELETE must be 303, or the browser repeats the same
-        // method. HandleInertiaRequests does this for normal responses, but an exception thrown
-        // by middleware that runs before it (AuthenticateSession) would get a plain 302.
-        $exceptions->respond(function (Response $response, Throwable $e, Request $request): Response {
-            if ($request->header('X-Inertia') && $response->getStatusCode() === 302
-                && in_array($request->method(), ['PUT', 'PATCH', 'DELETE'], true)) {
-                $response->setStatusCode(303);
-            }
-
-            return $response;
-        });
+        // The only respond callback (there can be one): 303 after a change, and the app's own answer instead of
+        // Laravel's bare error page.
+        $exceptions->respond(fn (Response $response, Throwable $e, Request $request): Response => app(ErrorAnswers::class)($response, $e, $request));
     })->create();

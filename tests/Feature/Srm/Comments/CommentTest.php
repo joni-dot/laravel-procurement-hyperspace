@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Srm\Comments;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use App\Modules\Srm\Comments\CommentFeed;
 use App\Modules\Srm\Models\Comment;
 use App\Modules\Srm\Models\Contract;
 use App\Modules\Srm\Models\Supplier;
 use Illuminate\Support\Facades\DB;
+use Inertia\Support\SessionKey;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
 
@@ -199,6 +201,25 @@ class CommentTest extends TestCase
                 ->where('comments.items.0.can.update', false)
                 ->where('comments.items.0.can.delete', false)
             );
+    }
+
+    public function test_a_page_opened_before_the_supplier_was_archived_or_the_comment_deleted_is_sent_back_with_a_message()
+    {
+        $supplier = Supplier::factory()->create();
+        $comment = Comment::factory()->for($supplier)->create();
+        $page = route('suppliers.show', $supplier);
+        $fromApp = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), 'Referer' => $page];
+        $this->actingAs($comment->author);
+        $comment->delete();
+
+        $this->delete(route('suppliers.comments.destroy', [$supplier, $comment]), [], $fromApp)->assertStatus(303)->assertRedirect($page);
+        $this->assertSame('error', session(SessionKey::FLASH_DATA)['toast']['type']);
+
+        $supplier->forceFill(['archived_at' => now()])->save();
+
+        $this->post(route('suppliers.comments.store', $supplier), ['body' => 'New'], $fromApp)->assertStatus(303)->assertRedirect($page);
+        $this->assertSame('error', session(SessionKey::FLASH_DATA)['toast']['type']);
+        $this->assertSame(0, $supplier->comments()->count());
     }
 
     public function test_a_comment_cannot_be_changed_through_another_supplier()

@@ -58,7 +58,8 @@ class CreateDemoCompanyTest extends TestCase
         $this->assertSame($admin->id, $invitation->user_id);
         $this->assertSame(Role::Admin, $invitation->role);
         $this->assertNull($invitation->joined_at);
-        $this->assertSame($this->platformAdmin->id, $invitation->invited_by_user_id);
+        // Sent by the service: the platform admin is never recorded, so never named to the company.
+        $this->assertNull($invitation->invited_by_user_id);
         $this->assertSame('Demo company created. anna@example.com was invited to be its admin.', session(SessionKey::FLASH_DATA)['toast']['message']);
 
         // Only the first admin's account is new: demo data names nobody else.

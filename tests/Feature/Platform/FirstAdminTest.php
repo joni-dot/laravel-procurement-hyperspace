@@ -37,7 +37,7 @@ class FirstAdminTest extends TestCase
         Notification::fake();
         $this->platformAdmin = User::factory()->platformAdmin()->withTwoFactor()->create();
         $this->withSession(['auth.password_confirmed_at' => time(), StrongSignIn::SESSION_KEY => $this->platformAdmin->id]);
-        $this->acme = app(CreateCompany::class)->handle('Acme', 'acme', 'Anna Admin', 'ana@exmaple.com', $this->platformAdmin)->company;
+        $this->acme = app(CreateCompany::class)->handle('Acme', 'acme', 'Anna Admin', 'ana@exmaple.com')->company;
     }
 
     public function test_the_list_offers_it_only_for_companies_without_an_admin()

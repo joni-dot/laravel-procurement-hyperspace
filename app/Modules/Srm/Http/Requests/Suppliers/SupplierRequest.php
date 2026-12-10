@@ -29,6 +29,23 @@ class SupplierRequest extends FormRequest
     private Collection $categories;
 
     /**
+     * The route lets people who may edit suppliers through (SupplierPolicy::useEditForm), so a form of a supplier
+     * archived after it was opened is told so before any field error, like any outdated form.
+     */
+    public function authorize(): bool
+    {
+        $supplier = $this->route('supplier');
+
+        if (! $supplier instanceof Supplier) {
+            return true;
+        }
+
+        SupplierEditForm::ensureNotArchived($supplier);
+
+        return $this->user()?->can('update', $supplier) === true;
+    }
+
+    /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array

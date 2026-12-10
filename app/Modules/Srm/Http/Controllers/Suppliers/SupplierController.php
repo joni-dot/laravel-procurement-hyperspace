@@ -28,6 +28,7 @@ use App\Tables\ColumnSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ViewErrorBag;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\Intl\Countries;
@@ -166,8 +167,16 @@ class SupplierController extends Controller
         return to_route('suppliers.show', $supplier);
     }
 
-    public function edit(Supplier $supplier): Response
+    public function edit(Request $request, Supplier $supplier): Response|RedirectResponse
     {
+        // The form's Reload after the supplier was archived meanwhile: its page says so and offers Restore. The
+        // refused save itself comes back here first and stays on the form, so what was typed isn't lost.
+        if ($supplier->isArchived() && ! $this->showsRefusedSave($request)) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => __('This supplier is archived. Restore it to make changes.')]);
+
+            return to_route('suppliers.show', $supplier);
+        }
+
         $values = SupplierEditForm::values($supplier);
 
         return Inertia::render('srm/suppliers/Edit', [
@@ -181,6 +190,7 @@ class SupplierController extends Controller
     {
         DB::transaction(function () use ($request, $supplier, $saveSupplier): void {
             $current = Supplier::query()->whereKey($supplier->id)->lockForUpdate()->firstOrFail();
+            SupplierEditForm::ensureNotArchived($current);
             FormVersion::ensureCurrent($request->formVersion(), SupplierEditForm::values($current), SupplierEditForm::outdatedMessage());
 
             $saveSupplier->handle($supplier->fill($request->supplierAttributes()), $request->categories());
@@ -189,6 +199,14 @@ class SupplierController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Supplier updated.')]);
 
         return to_route('suppliers.show', $supplier);
+    }
+
+    /** A save refused because the form is outdated (SupplierEditForm), whose message the form shows once. */
+    private function showsRefusedSave(Request $request): bool
+    {
+        $errors = $request->session()->get('errors');
+
+        return $errors instanceof ViewErrorBag && $errors->getBag('default')->has(FormVersion::FIELD);
     }
 
     /**

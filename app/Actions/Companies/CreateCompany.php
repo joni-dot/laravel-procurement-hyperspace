@@ -5,7 +5,6 @@ namespace App\Actions\Companies;
 use App\Enums\Role;
 use App\Models\Company;
 use App\Models\Membership;
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,12 +18,14 @@ class CreateCompany
     /**
      * Returns the first admin's invitation; its company is the new company.
      */
-    public function handle(string $name, string $slug, string $adminName, string $adminEmail, ?User $createdBy = null): Membership
+    public function handle(string $name, string $slug, string $adminName, string $adminEmail): Membership
     {
-        return DB::transaction(function () use ($name, $slug, $adminName, $adminEmail, $createdBy): Membership {
+        return DB::transaction(function () use ($name, $slug, $adminName, $adminEmail): Membership {
             $company = Company::query()->create(['name' => $name, 'slug' => $slug]);
 
-            return $this->inviteMember->handle($company, $adminName, $adminEmail, Role::Admin, $createdBy);
+            // The service invites the first admin: no person is recorded as the inviter, so the platform admin is
+            // never named to the company (InvitationController).
+            return $this->inviteMember->handle($company, $adminName, $adminEmail, Role::Admin);
         });
     }
 }

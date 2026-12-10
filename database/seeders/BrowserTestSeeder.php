@@ -79,6 +79,18 @@ class BrowserTestSeeder extends Seeder
         $this->addSupplierNotification($admin, $supplier);
         $this->addOnboardingCompanies();
         $this->addCompanyWithoutAdmin();
+        $this->addSuspendedCompany();
+    }
+
+    /**
+     * A suspended company with a member who belongs to no other company, for the suspended page test
+     * (suspendedCompany in test-data.ts). Its own, so the other tests see no change.
+     */
+    private function addSuspendedCompany(): void
+    {
+        $company = Company::factory()->suspended()->create(['name' => 'Browser Paused Company', 'slug' => 'browser-paused']);
+        $member = User::factory()->withoutCompany()->create(['name' => 'Browser Paused Member', 'email' => 'paused-member@browser-test.example']);
+        Membership::factory()->create(['company_id' => $company->id, 'user_id' => $member->id, 'role' => Role::Buyer]);
     }
 
     /**

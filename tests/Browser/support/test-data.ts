@@ -60,6 +60,14 @@ export const companyWithoutAdmin = {
     memberEmail: 'rescue-member@browser-test.example',
 } as const;
 
+// A suspended company whose only member belongs to no other company, for the suspended page test.
+// The member has no saved sign-in; the test signs in itself.
+export const suspendedCompany = {
+    name: 'Browser Paused Company',
+    url: '/browser-paused',
+    member: 'paused-member@browser-test.example',
+} as const;
+
 export const seeded = {
     supplierUrl: `${company}/suppliers/1`,
     supplierName: 'Browser Test Supplier',

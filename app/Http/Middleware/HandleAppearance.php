@@ -18,10 +18,18 @@ class HandleAppearance
      */
     public function handle(Request $request, Closure $next): Response
     {
+        self::share($request);
+
+        return $next($request);
+    }
+
+    /**
+     * Also called for error pages, which may be drawn before this middleware ran (ErrorAnswers).
+     */
+    public static function share(Request $request): void
+    {
         $appearance = $request->cookie('appearance');
 
         View::share('appearance', in_array($appearance, self::ALLOWED_APPEARANCES, true) ? $appearance : 'system');
-
-        return $next($request);
     }
 }

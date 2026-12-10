@@ -203,6 +203,12 @@ final class SecurityEvents
         }
     }
 
+    /** Called by DeclineInvitation: the invitation is deleted, so no model event says what happened. */
+    public static function invitationDeclined(Membership $membership): void
+    {
+        self::record('membership.declined', self::membershipFields($membership));
+    }
+
     public function companyCreated(Company $company): void
     {
         self::record('platform.company_created', ['company_id' => $company->id]);

@@ -22,14 +22,18 @@ class InvitationController extends Controller
 
         $invitations = $user->memberships()
             ->pendingInvitation()
-            ->with(['company:id,name', 'invitedBy:id,name'])
+            ->with(['company:id,name', 'invitedBy:id,name,is_platform_admin'])
             ->latest('invitation_sent_at')
             ->get(['id', 'company_id', 'user_id', 'role', 'invited_by_user_id', 'invitation_token', 'invitation_sent_at', 'joined_at', 'deactivated_at'])
             ->map(fn (Membership $membership): array => [
                 'id' => $membership->id,
                 'companyName' => $membership->company->name,
                 'role' => $membership->role->label(),
-                'invitedBy' => $membership->invitedBy?->name,
+                // The service's staff are never named to customers (like "Platform" in the audit log). Invitations
+                // from the platform record no inviter (CreateCompany, InviteFirstAdmin); ones sent before that
+                // name a platform admin, whose name is left out of the page altogether.
+                'invitedBy' => $membership->invitedBy?->is_platform_admin ? null : $membership->invitedBy?->name,
+                'invitedByTheService' => $membership->invitedBy === null || $membership->invitedBy->is_platform_admin,
                 'sentOn' => $membership->invitation_sent_at?->toDateString(),
                 'isExpired' => ! $membership->isOpenInvitation(),
             ]);

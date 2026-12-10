@@ -2,12 +2,16 @@
 
 namespace Tests\Feature\Companies;
 
+use App\Actions\Companies\CreateCompany;
+use App\Actions\Companies\InviteFirstAdmin;
 use App\Companies\CurrentCompany;
 use App\Enums\Role;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Company;
 use App\Models\Membership;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Inertia\Support\SessionKey;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
@@ -53,6 +57,7 @@ class InvitationsTest extends TestCase
                 ->where('invitations.0.companyName', 'Acme')
                 ->where('invitations.0.role', 'Buyer')
                 ->where('invitations.0.invitedBy', 'Ada Inviter')
+                ->where('invitations.0.invitedByTheService', false)
                 ->where('invitations.0.sentOn', now()->subDay()->toDateString())
                 ->where('invitations.0.isExpired', false)
                 ->where('invitations.1.companyName', 'Globex')
@@ -60,6 +65,32 @@ class InvitationsTest extends TestCase
                 ->missing('invitations.0.invitation_token')
                 ->where('invitationCount', 1)
             );
+    }
+
+    public function test_an_invitation_from_the_platform_names_the_support_team_not_the_platform_admin()
+    {
+        $platformAdmin = User::factory()->platformAdmin()->create(['name' => 'Pat Platform', 'email' => 'pat@service.example']);
+        $this->inviteTo(Company::factory()->create(['name' => 'New Company']), Role::Admin, ['invited_by_user_id' => $platformAdmin->id]);
+
+        $response = $this->actingAs($this->person)->get(route('invitations.index'));
+
+        $response->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('invitations.0.invitedBy', null)
+            ->where('invitations.0.invitedByTheService', true));
+        $this->assertStringNotContainsString('Pat Platform', (string) $response->getContent());
+        $this->assertStringNotContainsString('pat@service.example', (string) $response->getContent());
+    }
+
+    public function test_an_invitation_sent_from_the_platform_records_no_person_as_inviter()
+    {
+        // Recorded at sending, so the platform admin is never named later, even if they stop being one.
+        $platformAdmin = User::factory()->platformAdmin()->create();
+
+        $created = app(CreateCompany::class)->handle('New Company', 'new-company', 'Ann Admin', 'ann@new.example');
+        $reinvited = app(InviteFirstAdmin::class)->handle($created->company, 'Bo Admin', 'bo@new.example', $platformAdmin);
+
+        $this->assertNull($created->refresh()->invited_by_user_id);
+        $this->assertNull($reinvited->invited_by_user_id);
     }
 
     public function test_accepting_joins_the_company_and_opens_it()
@@ -109,6 +140,23 @@ class InvitationsTest extends TestCase
         $this->assertNull($expired->refresh()->joined_at);
         $this->assertNotNull($withdrawn->fresh());
         $this->assertNotNull($joined->fresh());
+    }
+
+    public function test_answering_an_invitation_already_answered_in_another_tab_goes_back_with_a_message()
+    {
+        $invitation = $this->inviteTo(Company::factory()->create());
+        $fromApp = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), 'Referer' => route('invitations.index')];
+        $this->actingAs($this->person)->post(route('invitations.accept', ['invitation' => $invitation->id]), [], $fromApp);
+
+        foreach (['invitations.accept', 'invitations.decline'] as $route) {
+            $this->post(route($route, ['invitation' => $invitation->id]), [], $fromApp)
+                ->assertStatus(303)
+                ->assertRedirect(route('invitations.index'));
+
+            $this->assertSame('error', session(SessionKey::FLASH_DATA)['toast']['type']);
+        }
+
+        $this->assertNotNull($invitation->fresh()?->joined_at);
     }
 
     public function test_an_id_too_big_for_the_database_is_not_found()

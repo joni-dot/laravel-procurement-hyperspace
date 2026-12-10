@@ -100,6 +100,56 @@ class OutdatedSupplierFormTest extends TestCase
         $this->assertSame(['form_version'], array_keys(session('errors')->getBag('default')->getMessages()));
     }
 
+    public function test_a_form_of_a_supplier_archived_meanwhile_is_told_so_and_saves_nothing()
+    {
+        $form = $this->openForm($this->buyer);
+        $this->supplier->forceFill(['archived_at' => now()])->save();
+
+        $this->actingAs($this->buyer)
+            ->put(route('suppliers.update', $this->supplier), [...$form, 'phone' => '+49 2', 'email' => 'not an address'])
+            ->assertSessionHasErrors(['form_version' => __('This supplier was archived after this form was opened, so the changes were not saved. Reload the page to see it.')]);
+
+        $this->assertSame(['form_version'], array_keys(session('errors')->getBag('default')->getMessages()));
+        $this->assertDatabaseHas('suppliers', ['id' => $this->supplier->id, 'phone' => '+49 1']);
+    }
+
+    public function test_the_refused_save_of_a_supplier_archived_meanwhile_stays_on_the_form()
+    {
+        // The form keeps what was typed only if the refused save comes back to the same page (README "Forms").
+        $form = $this->openForm($this->buyer);
+        $this->supplier->forceFill(['archived_at' => now()])->save();
+
+        $this->actingAs($this->buyer)
+            ->from(route('suppliers.edit', $this->supplier))
+            ->followingRedirects()
+            ->put(route('suppliers.update', $this->supplier), [...$form, 'phone' => '+49 2'])
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('srm/suppliers/Edit')
+                ->where('errors.form_version', __('This supplier was archived after this form was opened, so the changes were not saved. Reload the page to see it.')));
+    }
+
+    public function test_reloading_the_form_of_an_archived_supplier_leads_to_its_page()
+    {
+        $this->supplier->forceFill(['archived_at' => now()])->save();
+
+        $this->actingAs($this->buyer)
+            ->get(route('suppliers.edit', $this->supplier))
+            ->assertRedirect(route('suppliers.show', $this->supplier))
+            ->assertInertiaFlash('toast.message', __('This supplier is archived. Restore it to make changes.'));
+    }
+
+    public function test_people_who_may_not_edit_suppliers_are_still_refused_for_an_archived_one()
+    {
+        $form = $this->openForm($this->buyer);
+        $this->supplier->forceFill(['archived_at' => now()])->save();
+        $viewer = User::factory()->create();
+
+        $this->actingAs($viewer)->get(route('suppliers.edit', $this->supplier))->assertForbidden();
+        $this->actingAs($viewer)->put(route('suppliers.update', $this->supplier), [...$form, 'phone' => '+49 2'])->assertForbidden();
+
+        $this->assertDatabaseHas('suppliers', ['id' => $this->supplier->id, 'phone' => '+49 1']);
+    }
+
     public function test_a_save_without_the_form_version_is_refused()
     {
         $form = $this->openForm($this->buyer);
