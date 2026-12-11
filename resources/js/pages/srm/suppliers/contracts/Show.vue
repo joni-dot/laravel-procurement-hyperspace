@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { History, Pencil, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ContractController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ContractController';
 import ShowContractHistoryController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ShowContractHistoryController';
-import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
 import UploadContractDocumentController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/UploadContractDocumentController';
 import CommentSection from '@/components/srm/comments/CommentSection.vue';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
@@ -16,6 +15,21 @@ import { Button } from '@/components/ui/button';
 import { formatDate, formatMoney } from '@/lib/format';
 import type { CommentFeed, ContractDetails } from '@/types/srm';
 import { trans } from '@/lib/i18n';
+import { supplierBreadcrumbs } from '@/lib/srm/supplierBreadcrumbs';
+
+defineOptions({
+    layout: (props: {
+        supplier: { id: number; name: string };
+        contract: { id: number; title: string };
+    }) =>
+        supplierBreadcrumbs(props.supplier, {
+            title: props.contract.title,
+            href: ContractController.show({
+                supplier: props.supplier.id,
+                contract: props.contract.id,
+            }),
+        }),
+});
 
 const props = defineProps<{
     supplier: { id: number; name: string };
@@ -25,17 +39,6 @@ const props = defineProps<{
 }>();
 
 const route = { supplier: props.supplier.id, contract: props.contract.id };
-
-setLayoutProps({
-    breadcrumbs: [
-        { title: trans('Suppliers'), href: SupplierController.index() },
-        {
-            title: props.supplier.name,
-            href: SupplierController.show({ supplier: props.supplier.id }),
-        },
-        { title: props.contract.title, href: ContractController.show(route) },
-    ],
-});
 
 const isConfirmingDelete = ref(false);
 

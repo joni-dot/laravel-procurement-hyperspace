@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { Head, setLayoutProps } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
 import Heading from '@/components/Heading.vue';
 import SupplierForm from '@/components/srm/suppliers/SupplierForm.vue';
 import type { SupplierFormData, SupplierFormOptions } from '@/types/srm';
 import { trans } from '@/lib/i18n';
+import { supplierBreadcrumbs } from '@/lib/srm/supplierBreadcrumbs';
+
+defineOptions({
+    layout: (props: { supplier: { id: number; name: string } }) =>
+        supplierBreadcrumbs(props.supplier, {
+            title: trans('Edit'),
+            href: SupplierController.edit({ supplier: props.supplier.id }),
+        }),
+});
 
 const props = defineProps<
     SupplierFormOptions & {
@@ -12,20 +21,6 @@ const props = defineProps<
         formVersion: string;
     }
 >();
-
-setLayoutProps({
-    breadcrumbs: [
-        { title: trans('Suppliers'), href: SupplierController.index() },
-        {
-            title: props.supplier.name,
-            href: SupplierController.show({ supplier: props.supplier.id }),
-        },
-        {
-            title: trans('Edit'),
-            href: SupplierController.edit({ supplier: props.supplier.id }),
-        },
-    ],
-});
 </script>
 
 <template>
