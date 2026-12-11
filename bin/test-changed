@@ -26,7 +26,8 @@ map=.phpunit.cache/test-map.json
 # two runs at once don't overwrite each other's.
 selected_config=".phpunit.cache/test-changed-$$.xml"
 trap 'rm -f "$selected_config"' EXIT
-lock="$(git rev-parse --git-common-dir)/test-map.lock"
+# The map lives in this checkout, so each workspace (bin/workspace) builds its own under its own lock.
+lock="$(git rev-parse --git-dir)/test-map.lock"
 
 agent=''
 list=false
