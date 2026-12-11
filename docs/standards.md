@@ -90,7 +90,7 @@ A change is done when every line below is true, or the pull request says which o
 - **Output is escaped by default.** Vue `{{ }}` and Blade `{{ }}` only. `v-html` and `{!! !!}` need a review comment explaining why the content can't contain user text, and a test.
 - **The Content Security Policy stays strict.** No inline scripts or styles, no scripts from other sites, no new `unsafe-*` source. `ContentSecurityPolicyTest` and `SecurityHeadersTest` keep the headers; a change there needs a reason in the pull request.
 - **User text never builds a path, a shell command, a header or SQL.** File names go through `UploadedFileName`; SQL fragments take bindings only; redirects go to named routes, never to a URL from the request.
-- **Files are what they claim to be.** Uploads check the content type and the extension (`mimes` and `extensions` rules), size and count, use `App\Files\Uploads`, keep their own name, and are served with headers that stop the browser from running them. Imports (CSV, Excel) parse with a library that has limits and never evaluate formulas.
+- **Files are what they claim to be.** Uploads check the content type and the extension (`mimes` and `extensions` rules), size and count, use `App\Files\Uploads`, keep their own name, and are served with headers that stop the browser from running them. Word and Excel uploads also go through `App\Rules\NoOfficeMacros`, which looks inside the file. Imports (CSV, Excel) parse with a library that has limits and never evaluate formulas; an export of text people typed escapes formulas.
 
 ### Authentication and sessions
 
