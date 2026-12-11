@@ -121,3 +121,49 @@ test('the contract table can be sorted by a column and its columns chosen, and t
         })
         .toBe(1);
 });
+
+test('a contract saved in another tab stops the older form here, and Reload brings the latest', async ({
+    page,
+    context,
+}) => {
+    const name = await createSupplier(page, 'Two Tab Contract Supplier');
+    const title = `${name} agreement`;
+    await addContract(page, page.url(), title, 200);
+    const editUrl = `${page.url()}/edit`;
+    const otherTab = await context.newPage();
+    await otherTab.goto(editUrl);
+    await page.goto(editUrl);
+
+    await otherTab.getByLabel('Notes').fill('Agreed in another tab');
+    await otherTab.getByRole('button', { name: 'Save changes' }).click();
+    await expect(otherTab.getByRole('heading', { name: title })).toBeVisible();
+    await otherTab.close();
+
+    // This form was opened before that save; saving it would empty the notes again.
+    await page.getByLabel('Amount').fill('5000');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('outdated-form')).toContainText(
+        'This contract has changed since this form was opened.',
+    );
+    await expect(
+        page.getByRole('button', { name: 'Reload page' }),
+    ).toBeFocused();
+
+    // Saving again from the keyboard is refused too, with the same message, and focus goes back to Reload.
+    await page.getByRole('button', { name: 'Save changes' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+        page.getByRole('button', { name: 'Reload page' }),
+    ).toBeFocused();
+    await expect(page.getByLabel('Notes')).toHaveValue('');
+
+    await page.getByRole('button', { name: 'Reload page' }).click();
+    await expect(page.getByTestId('outdated-form')).toHaveCount(0);
+    await expect(page.getByLabel('Notes')).toHaveValue('Agreed in another tab');
+    await page.getByLabel('Amount').fill('5000');
+    await page.getByLabel('Currency').selectOption('EUR');
+    await page.getByLabel('Period').selectOption({ index: 1 });
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page.getByText('Agreed in another tab')).toBeVisible();
+});
