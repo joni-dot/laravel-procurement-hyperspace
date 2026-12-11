@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// The heading follows this page's own state (code or recovery code), and the store is reset when it closes.
+// oxlint-disable-next-line no-restricted-imports
 import { Form, Head, resetLayoutProps, setLayoutProps } from '@inertiajs/vue3';
 import { computed, onUnmounted, ref, watchEffect } from 'vue';
 import InputError from '@/components/InputError.vue';
