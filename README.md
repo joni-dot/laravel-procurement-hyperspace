@@ -531,6 +531,22 @@ The app has a **Core** (sign-in, companies, users, settings, API clients and the
 
 Tip: add `alias sail='./vendor/bin/sail'` to your shell config to type less.
 
+## Working on several changes at once
+
+A folder can hold only one branch at a time. To work on a second change while the first is still going on (yourself, or another Claude session or agent), give it a **workspace**: a second checkout of the repository (a git worktree) on a branch of its own, in `../procurement-hyperspace-workspaces/<name>`, with its own containers, database, Redis, Mailpit and ports. Everything in this README works inside a workspace as in the main folder, and nothing done there reaches the main folder or another workspace.
+
+```bash
+bin/workspace new export feat/csv-export       # a new branch from origin/main (or an existing branch)
+bin/workspace new export feat/csv-export --demo-data   # also the large demo data, a few minutes more
+bin/workspace list                             # every workspace, its branch, address and whether it runs
+bin/workspace stop export                      # stop its containers to free memory; start brings them back
+bin/workspace remove export                    # remove it after the merge (the branch stays)
+```
+
+`new` copies `vendor/` and `node_modules/` from the main folder, starts the containers, makes the workspace its own app key and database (with the Demo Company from `db:seed`), builds the frontend, and prints the folder and the app's address. Each workspace's ports are the main folder's plus 10 per workspace, and its app answers at `http://<name>.localhost:<port>`, so its sign-in stays apart from the main app's in the same browser. Open the folder in its own editor window and run every command there. `remove` refuses while there are uncommitted changes or commits that aren't on GitHub.
+
+Docker Desktop's memory (Settings > Resources) decides how many can work at once: a running workspace takes about 400 MB, and one running tests 1 to 2 GB. Browser test runs take turns across all workspaces (`bin/browser-test` waits for a run elsewhere to finish), because each needs a lot of memory.
+
 ## Browser tests
 
 The tests in `tests/Browser` use a real Chrome browser to sign in as each role, click through the main features of both modules and check that viewers never receive contract or spend data and never see projects they don't belong to. Every test also fails on a JavaScript error or a blocked script.
