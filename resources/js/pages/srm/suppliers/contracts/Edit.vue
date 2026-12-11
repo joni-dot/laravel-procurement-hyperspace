@@ -11,6 +11,7 @@ const props = defineProps<
     ContractFormOptions & {
         supplier: { id: number; name: string };
         contract: ContractFormData;
+        formVersion: string;
     }
 >();
 
@@ -43,6 +44,7 @@ setLayoutProps({
             :submit-label="$t('Save changes')"
             :options="props"
             :contract="contract"
+            :form-version="formVersion"
         />
     </div>
 </template>

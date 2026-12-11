@@ -9,11 +9,12 @@ use App\Modules\Srm\Models\Contract;
 use App\Modules\Srm\Models\ContractType;
 use App\Modules\Srm\Models\Supplier;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 class ContractFormTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private Supplier $supplier;
 
@@ -134,6 +135,7 @@ class ContractFormTest extends TestCase
 
         $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), [
             ...$this->validInput(),
+            ...$this->contractFormVersion($contract),
             'supplier_id' => Supplier::factory()->create()->id,
         ])->assertSessionHasNoErrors();
 
