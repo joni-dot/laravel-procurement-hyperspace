@@ -28,7 +28,6 @@ use App\Tables\ColumnSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\ViewErrorBag;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\Intl\Countries;
@@ -171,7 +170,7 @@ class SupplierController extends Controller
     {
         // The form's Reload after the supplier was archived meanwhile: its page says so and offers Restore. The
         // refused save itself comes back here first and stays on the form, so what was typed isn't lost.
-        if ($supplier->isArchived() && ! $this->showsRefusedSave($request)) {
+        if ($supplier->isArchived() && ! FormVersion::refusedSaveShownOn($request)) {
             Inertia::flash('toast', ['type' => 'info', 'message' => __('This supplier is archived. Restore it to make changes.')]);
 
             return to_route('suppliers.show', $supplier);
@@ -199,14 +198,6 @@ class SupplierController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Supplier updated.')]);
 
         return to_route('suppliers.show', $supplier);
-    }
-
-    /** A save refused because the form is outdated (SupplierEditForm), whose message the form shows once. */
-    private function showsRefusedSave(Request $request): bool
-    {
-        $errors = $request->session()->get('errors');
-
-        return $errors instanceof ViewErrorBag && $errors->getBag('default')->has(FormVersion::FIELD);
     }
 
     /**

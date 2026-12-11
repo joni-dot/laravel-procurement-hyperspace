@@ -11,6 +11,7 @@ use App\Modules\Srm\Models\Supplier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\RefreshDatabase;
+use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
 
 /**
@@ -20,7 +21,7 @@ use Tests\TestCase;
 class ContractAuditTest extends TestCase
 {
     use ReadsAuditEntries;
-    use RefreshDatabase;
+    use RefreshDatabase, SendsFormVersions;
 
     private Supplier $supplier;
 
@@ -62,13 +63,13 @@ class ContractAuditTest extends TestCase
         $this->post(route('suppliers.contracts.store', $this->supplier), $this->validInput())->assertSessionHasNoErrors();
         $contract = Contract::sole();
 
-        $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), $this->validInput())->assertSessionHasNoErrors();
+        $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), [...$this->validInput(), ...$this->contractFormVersion($contract)])->assertSessionHasNoErrors();
         $this->assertCount(1, $this->entriesOf('srm.contract'));
 
-        $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), [...$this->validInput(), 'reminder_days' => [60]])->assertSessionHasNoErrors();
+        $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), [...$this->validInput(), ...$this->contractFormVersion($contract), 'reminder_days' => [60]])->assertSessionHasNoErrors();
         $this->assertSame(['reminders' => [['14', '60'], ['60']]], $this->entriesOf('srm.contract')->last()?->changes);
 
-        $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), [...$this->validInput(), 'reminder_days' => [60], 'ends_on' => ''])->assertSessionHasNoErrors();
+        $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), [...$this->validInput(), ...$this->contractFormVersion($contract), 'reminder_days' => [60], 'ends_on' => ''])->assertSessionHasNoErrors();
         $this->assertSame(['ends_on' => [today()->addDays(200)->toDateString(), null], 'reminders' => [['60'], null]], $this->entriesOf('srm.contract')->last()?->changes);
     }
 
