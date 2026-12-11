@@ -48,6 +48,8 @@ class SuspendedCompanyPageTest extends TestCase
                 'companies' => [['name' => 'Paused Company', 'slug' => $this->suspended->slug, 'suspended' => true, 'is_demo' => false]],
                 'sourceCodeUrl' => config('app.source_code_url'),
             ]);
+            // Back must not show the company's pages the browser kept from before it was suspended.
+            $this->assertClearsHistory($response);
         }
 
         $this->assertNull(app(CurrentCompany::class)->get());

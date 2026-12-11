@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Inertia\ExceptionResponse;
 use Inertia\Inertia;
+use Inertia\Support\SessionKey;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -35,6 +36,9 @@ final class ErrorAnswers
 
     /** Answers drawn as the app's error page. 405: an address that only takes form posts, typed in or bookmarked. */
     private const array PAGES = [403, 404, 405, 419, 429, 500, 503];
+
+    /** Answers that refuse the person, who may just have lost access: the browser forgets the pages it kept. */
+    private const array REFUSALS = [403, 404];
 
     public function __construct(private readonly Router $router, private readonly Kernel $kernel) {}
 
@@ -67,6 +71,10 @@ final class ErrorAnswers
         } catch (Throwable $failure) {
             // Drawing the page failed as well: the plain answer is better than none.
             report($failure);
+            // No page took it, so the next, unrelated page would clear the history.
+            if ($request->hasSession()) {
+                $request->session()->forget(SessionKey::CLEAR_HISTORY);
+            }
 
             return $response;
         }
@@ -81,6 +89,9 @@ final class ErrorAnswers
      */
     public function page(Throwable $exception, Request $request, int $status, string $component, array $props = []): Response
     {
+        // Read by the page when it is made, so this comes first.
+        $this->forgetKeptPagesIfRefused($request, $status);
+
         $page = (new ExceptionResponse($exception, $request, new Response('', $status), $this->router, $this->kernel))
             // The AGPL needs the link to the source code on every page, including those without shared data.
             ->render($component, [...$props, 'sourceCodeUrl' => config('app.source_code_url')]);
@@ -140,11 +151,24 @@ final class ErrorAnswers
         };
 
         Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+        $this->forgetKeptPagesIfRefused($request, $status);
 
         // Also an error (under a key no form shows), so the page treats it as refused, not saved: forms keep what
         // was typed, dialogs stay open and the add queue gives the name back with the reason.
         return redirect()->to($this->pageTheChangeCameFrom($request), Response::HTTP_SEE_OTHER)
             ->withErrors(['refused' => $message]);
+    }
+
+    /**
+     * Someone just refused a company, project or record may have lost access to it, and Back would show the pages
+     * of it the browser kept, without asking the server. Inertia drops the key those pages are encrypted with, so
+     * Back asks the server for each of them again. A guest has no account whose pages could have been kept.
+     */
+    private function forgetKeptPagesIfRefused(Request $request, int $status): void
+    {
+        if (in_array($status, self::REFUSALS, true) && $request->hasSession() && $request->user() !== null) {
+            Inertia::clearHistory();
+        }
     }
 
     /** Only a page of this site: the Referer header is the browser's word, never a reason to send someone elsewhere. */
