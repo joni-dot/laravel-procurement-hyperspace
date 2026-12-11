@@ -24,7 +24,7 @@ test('a rating sets the overall score and spend can be added', async ({
     await spendDialog.getByRole('button', { name: 'Save' }).click();
     await expect(
         spendDialog.getByText(
-            'Type the number with at most 2 decimals after a comma or dot, and no separators between thousands, e.g. 1234,56.',
+            'Type the number without separators between thousands, e.g. 1234,56.',
         ),
     ).toBeVisible();
 
@@ -58,4 +58,26 @@ test('a risk level can be overridden with a reason and switched back', async ({
         .click();
 
     await expect(page.getByText(reason)).toHaveCount(0);
+});
+
+test('a dialog with a long comment stays within the window and scrolls', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await createSupplier(page, 'Long Comment Supplier');
+
+    await page.getByRole('button', { name: 'Add rating' }).click();
+    const ratingDialog = page.getByRole('dialog');
+    await ratingDialog
+        .getByLabel('Comment')
+        .fill(
+            Array.from({ length: 60 }, (_, line) => `Line ${line}`).join('\n'),
+        );
+
+    const box = await ratingDialog.boundingBox();
+    expect(box?.y).toBeGreaterThanOrEqual(0);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(720);
+    const save = ratingDialog.getByRole('button', { name: 'Save' });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport();
 });

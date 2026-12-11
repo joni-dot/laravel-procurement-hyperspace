@@ -42,7 +42,8 @@ class AcceptInvitationController extends Controller
                 'token' => $token,
                 'email' => $invitedUser->email,
                 // What this invitation's inviter typed: the account may carry another company's text.
-                'name' => $membership->known_name ?? $invitedUser->name,
+                // Not "name": that shared value names the product in the layout.
+                'invitedName' => $membership->known_name ?? $invitedUser->name,
                 'passwordRules' => PasswordRule::defaults()->toPasswordRulesString(),
             ]);
         }

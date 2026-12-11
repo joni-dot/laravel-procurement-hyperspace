@@ -23,7 +23,7 @@ const authConfigContent = computed<TwoFactorConfigContent>(() => {
             description: trans(
                 'Please confirm access to your account by entering one of your emergency recovery codes.',
             ),
-            buttonText: trans('login using an authentication code'),
+            buttonText: trans('log in using an authentication code'),
         };
     }
 
@@ -32,7 +32,7 @@ const authConfigContent = computed<TwoFactorConfigContent>(() => {
         description: trans(
             'Enter the authentication code provided by your authenticator application.',
         ),
-        buttonText: trans('login using a recovery code'),
+        buttonText: trans('log in using a recovery code'),
     };
 });
 
@@ -97,7 +97,8 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                     $t('Continue')
                 }}</Button>
                 <div class="text-center text-sm text-muted-foreground">
-                    <span>{{ $t('or you can') }} </span>
+                    <!-- Plain text, not a span: Vue drops the space at the end of an element, which ran the words together. -->
+                    {{ $t('or you can') }}
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
@@ -134,7 +135,8 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 }}</Button>
 
                 <div class="text-center text-sm text-muted-foreground">
-                    <span>{{ $t('or you can') }} </span>
+                    <!-- Plain text, not a span: Vue drops the space at the end of an element, which ran the words together. -->
+                    {{ $t('or you can') }}
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"

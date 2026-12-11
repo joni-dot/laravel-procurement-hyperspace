@@ -12,10 +12,11 @@ import { initializeFlashToast } from '@/lib/flashToast';
 import { loadLanguage, pageLocale, trans } from '@/lib/i18n';
 import { initializeFocusInvalidField } from '@/lib/focusInvalidField';
 import { initializeNotificationsAfterBack } from '@/lib/notificationsAfterBack';
+import { builtInAppName } from '@/lib/appName';
 import { initializePrefetchCache } from '@/lib/prefetchCache';
 import { setUrlDefaults } from '@/wayfinder';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = builtInAppName;
 
 // Loaded before the first render so the page never flashes untranslated text.
 await loadLanguage(pageLocale());
