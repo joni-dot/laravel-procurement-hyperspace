@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { useDebounceFn } from '@vueuse/core';
 import { Search } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
@@ -77,11 +77,32 @@ watch(
     useDebounceFn(() => list.reload(), 300),
 );
 
-const emptyText = computed(() =>
-    props.filters.search
-        ? trans('No projects found.')
-        : trans('You are not a member of any project yet.'),
+// Admins see every project of the company (Project::visibleTo()), everyone else only their own.
+const page = usePage();
+const seesEveryProject = computed(() => page.props.auth.user.role === 'admin');
+
+const description = computed(() =>
+    seesEveryProject.value
+        ? trans(
+              "Every project in this company, including those you aren't a member of",
+          )
+        : trans('The projects you are a member of'),
 );
+
+const emptyText = computed(() => {
+    // Only an address past the last page (an old bookmark, say) has rows to count but none to show.
+    if (props.projects.total > 0) {
+        return trans('No projects on this page.');
+    }
+
+    if (props.filters.search) {
+        return trans('No projects found.');
+    }
+
+    return seesEveryProject.value
+        ? trans('This company has no projects yet.')
+        : trans('You are not a member of any project yet.');
+});
 </script>
 
 <template>
@@ -91,7 +112,7 @@ const emptyText = computed(() =>
         <div class="flex flex-wrap items-start justify-between gap-4">
             <Heading
                 :title="$t('Projects')"
-                :description="$t('The projects you are a member of')"
+                :description="description"
                 class="mb-0"
             />
             <CreateProjectDialog

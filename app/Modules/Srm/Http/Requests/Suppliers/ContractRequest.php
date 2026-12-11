@@ -3,8 +3,10 @@
 namespace App\Modules\Srm\Http\Requests\Suppliers;
 
 use App\Concerns\AcceptsDecimalComma;
+use App\Concerns\AcceptsWholeNumbers;
 use App\Concerns\DateValidationRules;
 use App\Concerns\ShortensLongLists;
+use App\Modules\Srm\Concerns\ReminderDayMessages;
 use App\Modules\Srm\Enums\ContractStatus;
 use App\Modules\Srm\Enums\ContractValuePeriod;
 use App\Modules\Srm\Enums\Currency;
@@ -18,7 +20,9 @@ use Illuminate\Validation\Rule;
 class ContractRequest extends FormRequest
 {
     use AcceptsDecimalComma;
+    use AcceptsWholeNumbers;
     use DateValidationRules;
+    use ReminderDayMessages;
     use ShortensLongLists;
 
     public const int MAX_REMINDERS = 5;
@@ -59,15 +63,16 @@ class ContractRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'contract_type_id' => __('contract type'),
+            'contract_type_id' => __('type'),
             'owner_user_id' => __('contract owner'),
             'starts_on' => __('start date'),
             'ends_on' => __('end date'),
-            'renewal_term_months' => __('renewal term'),
-            'notice_period_days' => __('notice period'),
+            'renewal_term_months' => __('renews for (months)'),
+            'notice_period_days' => __('notice period (days)'),
+            'value' => __('amount'),
             'currency_code' => __('currency'),
-            'value_period' => __('value period'),
-            'reminder_days.*' => __('reminder'),
+            'value_period' => __('period'),
+            ...$this->reminderDayAttributes(),
         ];
     }
 
@@ -76,7 +81,15 @@ class ContractRequest extends FormRequest
      */
     public function messages(): array
     {
-        return $this->decimalCommaMessages(2, 'value');
+        return [
+            'ends_on.required_if_accepted' => __('A contract that renews automatically needs an end date.'),
+            'renewal_term_months.required_if_accepted' => __('Type how many months the contract renews for.'),
+            ...$this->wholeNumberMessages('renewal_term_months', __('Renews for (months)'), 1, 120),
+            ...$this->wholeNumberMessages('notice_period_days', __('Notice period (days)'), 0, 730),
+            'owner_user_id.active_buyer_or_admin' => __('Choose a contract owner from the list.'),
+            ...$this->reminderDayMessages(self::MAX_REMINDERS),
+            ...$this->decimalCommaMessages(2, 'value'),
+        ];
     }
 
     protected function prepareForValidation(): void
@@ -84,6 +97,7 @@ class ContractRequest extends FormRequest
         $this->shortenLongLists(['reminder_days' => self::MAX_REMINDERS]);
         $this->keepDatesText('starts_on', 'ends_on');
         $this->acceptDecimalComma('value');
+        $this->acceptWholeNumbers('renewal_term_months', 'notice_period_days', 'reminder_days.*');
 
         $autoRenews = $this->boolean('auto_renews');
 

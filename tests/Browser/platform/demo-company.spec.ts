@@ -33,4 +33,18 @@ test('a platform admin creates a demo company, which the list marks as a demo', 
     await expect(row.getByText('Demo', { exact: true })).toBeVisible();
     await expect(row.getByText('/browser-demo-company')).toBeVisible();
     await expect(row.getByText('0 members, 1 invited')).toBeVisible();
+
+    // A demo company's data names its first admin, so the dialog offers only them again.
+    await row
+        .getByRole('button', { name: `Invite the first admin of ${name}` })
+        .click();
+    const invite = page.getByRole('dialog');
+    await expect(
+        invite.getByText('only they can be invited again', { exact: false }),
+    ).toBeVisible();
+    await expect(invite.getByLabel("Admin's email")).toHaveValue(
+        'demo-admin@browser-test.example',
+    );
+    await expect(invite.getByLabel("Admin's email")).not.toBeEditable();
+    await invite.getByRole('button', { name: 'Cancel' }).click();
 });

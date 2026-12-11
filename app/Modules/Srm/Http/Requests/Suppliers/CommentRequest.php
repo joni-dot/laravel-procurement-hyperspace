@@ -18,4 +18,14 @@ class CommentRequest extends FormRequest
             'body' => ['required', 'string', 'max:'.self::MAX_LENGTH],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'body' => __('comment'),
+        ];
+    }
 }

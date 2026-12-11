@@ -135,6 +135,13 @@ function roleLabel(member: Member): string {
     return props.roles.find((role) => role.value === member.role)?.label ?? '';
 }
 
+// Before someone joins, deactivating withdraws their invitation, and the list says so.
+function isInvitation(member: Member): boolean {
+    return (
+        member.status === 'invited' || member.status === 'invitation_expired'
+    );
+}
+
 function hasActions(member: Member): boolean {
     return Object.values(member.can).some(Boolean);
 }
@@ -270,7 +277,11 @@ function resendInvitation(member: Member): void {
                             variant="destructive"
                             @select="memberBeingDeactivated = member"
                         >
-                            {{ $t('Deactivate') }}
+                            {{
+                                isInvitation(member)
+                                    ? $t('Withdraw invitation')
+                                    : $t('Deactivate')
+                            }}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
@@ -289,7 +300,28 @@ function resendInvitation(member: Member): void {
     />
 
     <ConfirmActionDialog
-        v-if="memberBeingDeactivated"
+        v-if="memberBeingDeactivated && isInvitation(memberBeingDeactivated)"
+        :action="
+            DeactivateMembershipController.form({
+                membership: memberBeingDeactivated.id,
+            })
+        "
+        :title="
+            $t('Withdraw the invitation to :name?', {
+                name: memberBeingDeactivated.name,
+            })
+        "
+        :description="
+            $t(
+                'The invitation link stops working and the invitation leaves this list. You can invite them again later.',
+            )
+        "
+        :confirm-label="$t('Withdraw invitation')"
+        :open="true"
+        @update:open="closeDeactivate"
+    />
+    <ConfirmActionDialog
+        v-else-if="memberBeingDeactivated"
         :action="
             DeactivateMembershipController.form({
                 membership: memberBeingDeactivated.id,
@@ -298,7 +330,7 @@ function resendInvitation(member: Member): void {
         :title="$t('Deactivate :name?', { name: memberBeingDeactivated.name })"
         :description="
             $t(
-                'They can\'t open this company until an admin reactivates them, and an invitation link stops working. Their account, their other companies and everything they did here stay.',
+                'They can\'t open this company until an admin reactivates them. Their account, their other companies and everything they did here stay.',
             )
         "
         :confirm-label="$t('Deactivate')"

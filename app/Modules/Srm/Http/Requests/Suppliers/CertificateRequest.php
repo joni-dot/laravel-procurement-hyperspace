@@ -2,8 +2,10 @@
 
 namespace App\Modules\Srm\Http\Requests\Suppliers;
 
+use App\Concerns\AcceptsWholeNumbers;
 use App\Concerns\DateValidationRules;
 use App\Concerns\ShortensLongLists;
+use App\Modules\Srm\Concerns\ReminderDayMessages;
 use App\Modules\Srm\Models\CertificateType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,7 +14,9 @@ use Illuminate\Validation\Rule;
 
 class CertificateRequest extends FormRequest
 {
+    use AcceptsWholeNumbers;
     use DateValidationRules;
+    use ReminderDayMessages;
     use ShortensLongLists;
 
     public const int MAX_FILE_SIZE_KB = 10 * 1024;
@@ -42,17 +46,27 @@ class CertificateRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'certificate_type_id' => __('certificate type'),
+            'certificate_type_id' => __('type'),
+            'reference' => __('certificate number'),
             'issued_on' => __('issue date'),
             'expires_on' => __('expiry date'),
-            'reminder_days.*' => __('reminder'),
+            ...$this->reminderDayAttributes(),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->reminderDayMessages(self::MAX_REMINDERS);
     }
 
     protected function prepareForValidation(): void
     {
         $this->shortenLongLists(['reminder_days' => self::MAX_REMINDERS]);
         $this->keepDatesText('issued_on', 'expires_on');
+        $this->acceptWholeNumbers('reminder_days.*');
     }
 
     /**

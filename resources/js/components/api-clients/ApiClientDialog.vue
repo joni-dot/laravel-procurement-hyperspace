@@ -114,13 +114,13 @@ function recordsError(
 <template>
     <Dialog v-model:open="isOpen">
         <!-- Picking records makes the form taller than a small screen, so it scrolls inside the dialog. -->
-        <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogContent>
             <Form
                 v-bind="action"
                 :options="{ preserveScroll: true }"
                 @success="isOpen = false"
                 class="space-y-6"
-                v-slot="{ errors, processing }"
+                v-slot="{ errors, processing, clearErrors }"
             >
                 <DialogHeader>
                     <DialogTitle>
@@ -133,7 +133,7 @@ function recordsError(
                     <DialogDescription>
                         {{
                             $t(
-                                'A system that reads company data on its own, such as an ERP or reporting tool.',
+                                'A system that reads company data on its own, such as an ERP or reporting tool. Tick what it may read, and whether it may add and change suppliers.',
                             )
                         }}
                     </DialogDescription>
@@ -170,7 +170,8 @@ function recordsError(
                                 name="scopes[]"
                                 :value="scope.value"
                                 @update:model-value="
-                                    setTicked(scope.value, $event === true)
+                                    setTicked(scope.value, $event === true);
+                                    clearErrors('scopes');
                                 "
                             />
                             {{ scope.label }}

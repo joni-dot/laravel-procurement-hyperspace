@@ -93,12 +93,23 @@ test('the two-factor code box is named, has focus, and keeps its spoken name in 
     const code = page.getByRole('textbox', { name: 'Authentication code' });
     await expect(code).toBeFocused();
     await expectNoAccessibilityProblems(page);
+    // The sign-in pages name the product, not only the framework's logo.
+    await expect(
+        page.getByRole('link', { name: 'Procurement Hyperspace' }),
+    ).toBeVisible();
+    // A real space before the link, and "log in" as the verb.
+    await expect(
+        page.getByText('or you can log in using a recovery code'),
+    ).toBeVisible();
 
     await page.getByRole('button', { name: /recovery code/ }).click();
     await expect(
         page.getByRole('textbox', { name: 'Recovery code' }),
     ).toBeFocused();
     await expectNoAccessibilityProblems(page);
+    await expect(
+        page.getByText('or you can log in using an authentication code'),
+    ).toBeVisible();
 
     await page.getByRole('button', { name: /authentication code/ }).click();
     await expect(code).toBeFocused();

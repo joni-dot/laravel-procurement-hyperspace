@@ -60,7 +60,10 @@ class CompanyController extends Controller
                 // Who could be made the admin of a company without one; the platform admin never is.
                 'memberships as members_to_promote_count' => fn (Builder $memberships) => ActiveMembers::only($memberships, apartFrom: $platformAdmin),
             ])
-            ->with('pendingAdminInvitation:id,memberships.company_id,known_name,known_email')
+            ->with([
+                'pendingAdminInvitation:id,memberships.company_id,known_name,known_email',
+                'firstAdminMembership:id,memberships.company_id,known_name,known_email,joined_at',
+            ])
             ->when($search !== '', fn ($query) => $query->whereAny(['name', 'slug'], 'ilike', Like::containing($search)))
             ->tap(fn (Builder $query) => $sort->applyTo($query, 'companies.id'))
             ->paginate(self::COMPANIES_PER_PAGE)
@@ -77,7 +80,7 @@ class CompanyController extends Controller
                 // Only for a company nobody can run yet: whom the waiting admin invitation went to,
                 // as the platform (or the company) typed it.
                 'first_admin_invitation' => $company->getAttribute('active_admins_count') === 0
-                    ? ['name' => $company->pendingAdminInvitation?->known_name, 'email' => $company->pendingAdminInvitation?->known_email]
+                    ? $this->firstAdminInvitation($company)
                     : null,
                 // The members themselves are searched only when the platform admin chooses one
                 // (SearchMembersToPromoteController).
@@ -91,6 +94,22 @@ class CompanyController extends Controller
             'filters' => ['search' => $search, 'sort' => $sort->toArray()],
             'hiddenColumns' => $columnSettings->hiddenColumns($platformAdmin, self::TABLE_KEY),
         ]);
+    }
+
+    /**
+     * The name and address the first admin dialog starts with. A demo company may invite only its first
+     * admin again, so when their invitation was declined (which withdraws it) the dialog still offers
+     * them: what the platform typed, as long as they never joined.
+     *
+     * @return array{name: string|null, email: string|null}
+     */
+    private function firstAdminInvitation(Company $company): array
+    {
+        $firstAdmin = $company->firstAdminMembership;
+        $invitation = $company->pendingAdminInvitation
+            ?? ($company->is_demo && $firstAdmin?->joined_at === null ? $firstAdmin : null);
+
+        return ['name' => $invitation?->known_name, 'email' => $invitation?->known_email];
     }
 
     public function store(StoreCompanyRequest $request, CreateCompany $createCompany): RedirectResponse

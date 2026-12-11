@@ -104,6 +104,44 @@ class SupplierImportFileTest extends TestCase
         $this->assertSame('1001', $supplier->supplier_number);
     }
 
+    public function test_csv_cells_starting_with_an_equals_sign_are_read_as_typed()
+    {
+        $this->import($this->csvFile([
+            ['Name', 'Country', 'Notes'],
+            ['=Equal Oy', 'FI', '=1+1'],
+            ['=HYPERLINK("http://evil.example","click")', 'FI', ''],
+        ]))->assertSessionHasNoErrors();
+
+        $suppliers = Supplier::query()->orderBy('id')->get();
+        $this->assertSame(['=Equal Oy', '=HYPERLINK("http://evil.example","click")'], $suppliers->pluck('name')->all());
+        $this->assertSame('=1+1', $suppliers[0]->notes);
+    }
+
+    public function test_excel_formulas_read_as_the_result_excel_stored_and_never_as_their_own_text()
+    {
+        $path = tempnam(sys_get_temp_dir(), 'import-test').'.xlsx';
+        $writer = new Writer;
+        $writer->openToFile($path);
+        $writer->addRow(Row::fromValues(['Name', 'Country', 'City']));
+        $writer->addRow(Row::fromValues(['=CONCAT("Nordic"," Steel Oy")', 'FI', '=VLOOKUP(C2,Sheet2!A:B,2,FALSE)']));
+        // A formula Excel never worked out (a file written by a script).
+        $writer->addRow(Row::fromValues(['=Equal Oy', 'FI', '']));
+        $writer->close();
+        $file = new UploadedFile($path, 'suppliers.xlsx', null, null, true);
+        // Excel stores each formula's last result next to it, an error such as #N/A too; OpenSpout's writer doesn't.
+        $this->rewriteSheet($path, fn (string $xml) => (string) preg_replace(
+            ['/<c r="A2"([^>]*)><f>([^<]*)<\/f><\/c>/', '/<c r="C2"([^>]*)><f>([^<]*)<\/f><\/c>/'],
+            ['<c r="A2"$1 t="str"><f>$2</f><v>Nordic Steel Oy</v></c>', '<c r="C2"$1 t="e"><f>$2</f><v>#N/A</v></c>'],
+            $xml,
+        ));
+
+        $this->import($file);
+
+        $suppliers = Supplier::query()->get();
+        $this->assertSame(['Nordic Steel Oy'], $suppliers->pluck('name')->all());
+        $this->assertNull($suppliers[0]->city);
+    }
+
     public function test_headers_match_whatever_their_case_and_spaces_and_unknown_columns_are_listed()
     {
         $preview = $this->preview($this->csvFile([

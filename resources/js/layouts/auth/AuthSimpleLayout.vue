@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { Toaster } from '@/components/ui/sonner';
+import { builtInAppName } from '@/lib/appName';
 import { home } from '@/routes';
 
 defineProps<{
@@ -10,6 +12,8 @@ defineProps<{
 }>();
 
 const page = usePage();
+// Error pages for guests and server faults carry no shared data, so the name the app was built with stands in.
+const productName = computed(() => page.props.name || builtInAppName);
 </script>
 
 <template>
@@ -30,7 +34,9 @@ const page = usePage();
                                 class="size-9 fill-current text-[var(--foreground)] dark:text-white"
                             />
                         </div>
-                        <span class="sr-only">{{ title }}</span>
+                        <span class="text-sm font-semibold">{{
+                            productName
+                        }}</span>
                     </Link>
                     <div class="space-y-2 text-center">
                         <h1 class="text-xl font-medium">{{ title }}</h1>

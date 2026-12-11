@@ -40,9 +40,10 @@ trait CompanyValidationRules
     protected function companyAttributes(): array
     {
         return [
-            'slug' => 'address',
-            'admin_name' => "admin's name",
-            'admin_email' => "admin's email",
+            'name' => __('company name'),
+            'slug' => __('address'),
+            'admin_name' => __("admin's name"),
+            'admin_email' => __("admin's email"),
         ];
     }
 }

@@ -111,8 +111,8 @@ class ApiClientManagementTest extends TestCase
         $viewer = User::factory()->create();
 
         $this->asConfirmedAdmin()->post(route('admin.api-clients.store'), $this->validInput(['name' => '']))->assertSessionHasErrors('name');
-        $this->post(route('admin.api-clients.store'), $this->validInput(['scopes' => []]))->assertSessionHasErrors('scopes');
-        $this->post(route('admin.api-clients.store'), $this->validInput(['scopes' => ['*']]))->assertSessionHasErrors('scopes.0');
+        $this->post(route('admin.api-clients.store'), $this->validInput(['scopes' => []]))->assertSessionHasErrors(['scopes' => 'Tick at least one kind of access.']);
+        $this->post(route('admin.api-clients.store'), $this->validInput(['scopes' => ['*']]))->assertSessionHasErrors(['scopes.0' => 'Choose from the kinds of access listed.']);
         $this->post(route('admin.api-clients.store'), $this->validInput(['responsible_user_id' => $deactivated->id]))->assertSessionHasErrors('responsible_user_id');
         $this->post(route('admin.api-clients.store'), $this->validInput(['responsible_user_id' => $viewer->id]))->assertSessionHasErrors('responsible_user_id');
 

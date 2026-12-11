@@ -25,4 +25,24 @@ trait ProjectValidationRules
             'description' => ['nullable', 'string', 'max:2000'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function projectDetailAttributes(): array
+    {
+        return [
+            'code' => __('project code'),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function projectDetailMessages(): array
+    {
+        return [
+            'code.regex' => __('Use only the letters A–Z and digits in the project code.'),
+        ];
+    }
 }

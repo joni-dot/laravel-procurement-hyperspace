@@ -2,6 +2,7 @@
 
 namespace App\Modules\Ppr\Http\Requests\Packages;
 
+use App\Concerns\AcceptsWholeNumbers;
 use App\Concerns\ShortensLongLists;
 use App\Forms\FormVersion;
 use App\Forms\ReportsOutdatedFormFirst;
@@ -16,7 +17,7 @@ use Illuminate\Validation\Validator;
 
 class UpdatePackageScheduleRequest extends FormRequest
 {
-    use ReportsOutdatedFormFirst, ShortensLongLists;
+    use AcceptsWholeNumbers, ReportsOutdatedFormFirst, ShortensLongLists;
 
     /**
      * The project's milestone ids in order, read once for the whole request.
@@ -81,6 +82,8 @@ class UpdatePackageScheduleRequest extends FormRequest
                 ? array_map(fn (mixed $value) => is_int($value) || is_float($value) ? (string) $value : $value, $milestone)
                 : $milestone, $milestones)]);
         }
+
+        $this->acceptWholeNumbers('milestones.*.lead_days');
     }
 
     /**

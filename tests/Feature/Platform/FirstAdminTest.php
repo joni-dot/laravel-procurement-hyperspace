@@ -251,7 +251,10 @@ class FirstAdminTest extends TestCase
         $this->actingAs($this->platformAdmin)
             ->from(route('platform.companies.index'))
             ->post(route('platform.companies.promote-member', $this->acme), ['membership_id' => 'anyone'])
-            ->assertSessionHasErrors('membership_id');
+            ->assertSessionHasErrors(['membership_id' => 'Choose a member.']);
+
+        $this->post(route('platform.companies.promote-member', $this->acme), [])
+            ->assertSessionHasErrors(['membership_id' => 'Choose a member.']);
     }
 
     public function test_only_platform_admins_can_use_it()
