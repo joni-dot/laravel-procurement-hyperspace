@@ -35,6 +35,16 @@ class ProfileUpdateRequest extends FormRequest
         return $rules;
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'email' => __('email address'),
+        ];
+    }
+
     public function changesEmail(): bool
     {
         return $this->input('email') !== mb_strtolower($this->user()->email);

@@ -73,8 +73,9 @@ const props = defineProps<{
     can: { create: boolean };
 }>();
 
-// Adding a package reloads the tree with it, instead of dropping the tree and loading it again.
-const RELOAD_AFTER_ADDING = ['packages', 'today'];
+// Adding a package reloads the tree with it, instead of dropping the tree and loading it again. The categories
+// come too, so a category removed in another tab leaves quick add's list once a save is refused for it.
+const RELOAD_AFTER_ADDING = ['packages', 'today', 'categories'];
 
 // Searching waits for a short pause in typing, so the list isn't filtered again for every letter.
 const SEARCH_DELAY_MS = 150;

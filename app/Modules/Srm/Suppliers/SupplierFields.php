@@ -102,6 +102,8 @@ final class SupplierFields
             'country_code' => __('country'),
             'currency_code' => __('currency'),
             'responsible_user_id' => __('responsible buyer'),
+            'category_ids' => __('categories'),
+            'category_ids.*' => __('category'),
         ];
     }
 

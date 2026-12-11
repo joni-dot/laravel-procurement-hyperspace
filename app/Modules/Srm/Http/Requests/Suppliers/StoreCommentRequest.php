@@ -33,4 +33,16 @@ class StoreCommentRequest extends CommentRequest
             ],
         ];
     }
+
+    /**
+     * The form sends the contract it is on, so a refused one was deleted after the page was opened.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'contract_id' => __('This contract is no longer there. Reload the page.'),
+        ];
+    }
 }

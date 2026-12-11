@@ -56,10 +56,23 @@ class UpdatePackageRequest extends FormRequest
     {
         return [
             'category_id.required' => __('Choose a category. It is part of the package number.'),
+            'category_id.exists' => __('This category was removed. Choose another one.'),
             'owner_id.exists' => __('Choose a project member who may own packages.'),
             'buyer_id.exists' => __('Choose a project member who is a buyer or project manager.'),
             ...$this->decimalCommaMessages(3, 'quantity'),
             ...FormVersion::messages(PackageEditForm::outdatedMessage()),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'category_id' => __('category'),
+            'owner_id' => __('package owner'),
+            'buyer_id' => __('responsible buyer'),
         ];
     }
 

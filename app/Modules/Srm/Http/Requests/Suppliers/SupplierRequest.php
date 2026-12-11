@@ -77,7 +77,11 @@ class SupplierRequest extends FormRequest
      */
     public function messages(): array
     {
-        return [...SupplierFields::messages(), ...FormVersion::messages(SupplierEditForm::outdatedMessage())];
+        return [
+            ...SupplierFields::messages(),
+            'responsible_user_id.active_buyer_or_admin' => __('Choose a responsible buyer from the list.'),
+            ...FormVersion::messages(SupplierEditForm::outdatedMessage()),
+        ];
     }
 
     /**

@@ -28,4 +28,14 @@ class ProjectCategoryRequest extends FormRequest
             'name' => ['required', 'string', 'max:100'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'code.regex' => __('Use only the letters A–Z and digits in the code.'),
+        ];
+    }
 }

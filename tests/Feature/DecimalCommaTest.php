@@ -24,7 +24,11 @@ class DecimalCommaTest extends TestCase
 
     private const string AMBIGUOUS_MESSAGE = 'Is this a thousand or a number with three decimals? Type thousands without a separator, e.g. 1000.';
 
-    private const string NUMBER_MESSAGE = 'Type the number with at most :decimals decimals after a comma or dot, and no separators between thousands, e.g. 1234,56.';
+    private const string THOUSANDS_MESSAGE = 'Type the number without separators between thousands, e.g. 1234,56.';
+
+    private const string DECIMALS_MESSAGE = 'Use at most :decimals decimals.';
+
+    private const string NOT_A_NUMBER_MESSAGE = 'Type a number, e.g. 1234,56.';
 
     public function test_spend_takes_a_decimal_comma_or_dot_and_refuses_thousands_separators()
     {
@@ -35,10 +39,23 @@ class DecimalCommaTest extends TestCase
         $this->post($store, ['year' => 2025, 'amount' => '1234,56', 'currency_code' => 'EUR'])->assertSessionHasNoErrors();
         $this->post($store, ['year' => 2024, 'amount' => '99.5', 'currency_code' => 'EUR'])->assertSessionHasNoErrors();
 
-        // Any number typed wrongly gets the same message, which says what a number here may look like.
-        foreach (['1 234,56', '1.234,56', '1,234.56', '1,000', '12.3456', '0,001', 'abc', '€100', '12,'] as $typed) {
-            $this->post($store, ['year' => 2023, 'amount' => $typed, 'currency_code' => 'EUR'])
-                ->assertSessionHasErrors(['amount' => __(self::NUMBER_MESSAGE, ['decimals' => 2])]);
+        // The message says what is wrong with the number as typed.
+        $wrongNumbers = [
+            '1 234,56' => __(self::THOUSANDS_MESSAGE),
+            '1.234,56' => __(self::THOUSANDS_MESSAGE),
+            '1,234.56' => __(self::THOUSANDS_MESSAGE),
+            '1,000' => __(self::THOUSANDS_MESSAGE),
+            '12.3456' => __(self::DECIMALS_MESSAGE, ['decimals' => 2]),
+            '0,001' => __(self::DECIMALS_MESSAGE, ['decimals' => 2]),
+            'abc' => __(self::NOT_A_NUMBER_MESSAGE),
+            '€100' => __(self::NOT_A_NUMBER_MESSAGE),
+            '1e5' => __(self::NOT_A_NUMBER_MESSAGE),
+            '12,' => __(self::NOT_A_NUMBER_MESSAGE),
+        ];
+
+        foreach ($wrongNumbers as $typed => $message) {
+            $this->post($store, ['year' => 2023, 'amount' => (string) $typed, 'currency_code' => 'EUR'])
+                ->assertSessionHasErrors(['amount' => $message]);
         }
 
         $this->assertDatabaseHas('supplier_spends', ['supplier_id' => $supplier->id, 'year' => 2025, 'amount' => '1234.56']);
@@ -61,7 +78,7 @@ class DecimalCommaTest extends TestCase
 
         $this->post(route('suppliers.contracts.store', $supplier), [...$contract, 'value' => '25000,5'])->assertSessionHasNoErrors();
         $this->post(route('suppliers.contracts.store', $supplier), [...$contract, 'title' => 'Other', 'value' => '25.000,50'])
-            ->assertSessionHasErrors(['value' => __(self::NUMBER_MESSAGE, ['decimals' => 2])]);
+            ->assertSessionHasErrors(['value' => __(self::THOUSANDS_MESSAGE)]);
 
         $this->assertDatabaseHas('contracts', ['supplier_id' => $supplier->id, 'title' => 'Steel supply', 'value' => '25000.50']);
     }
@@ -84,10 +101,18 @@ class DecimalCommaTest extends TestCase
 
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'quantity' => '12.500']);
 
-        foreach (['0.1234', 'abc', '12.5kg'] as $typed) {
+        $wrongNumbers = [
+            '0.1234' => __(self::DECIMALS_MESSAGE, ['decimals' => 3]),
+            'abc' => __(self::NOT_A_NUMBER_MESSAGE),
+            '1e3' => __(self::NOT_A_NUMBER_MESSAGE),
+            '12.5kg' => __(self::NOT_A_NUMBER_MESSAGE),
+            '1 234,5' => __(self::THOUSANDS_MESSAGE),
+        ];
+
+        foreach ($wrongNumbers as $typed => $message) {
             $this->put(route('projects.packages.update', [$project, $package]), [
-                ...$this->packageFormVersion($package), 'title' => 'Cable', 'category_id' => $category->id, 'status' => 'draft', 'quantity' => $typed,
-            ])->assertSessionHasErrors(['quantity' => __(self::NUMBER_MESSAGE, ['decimals' => 3])]);
+                ...$this->packageFormVersion($package), 'title' => 'Cable', 'category_id' => $category->id, 'status' => 'draft', 'quantity' => (string) $typed,
+            ])->assertSessionHasErrors(['quantity' => $message]);
         }
     }
 

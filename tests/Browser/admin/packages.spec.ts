@@ -440,3 +440,46 @@ test('a decimal comma is saved, and a form brought back with Back after its save
     await expect(page).toHaveURL(/\/packages\/\d+$/);
     await expect(page.getByText('12.5', { exact: true })).toBeVisible();
 });
+
+test('a category removed in another tab is named as removed and leaves quick add', async ({
+    page,
+    context,
+}) => {
+    // Unique per run, so a retry doesn't meet the category of an earlier try.
+    const code = `T${Date.now().toString(36).toUpperCase()}`.slice(0, 10);
+    const name = `Temporary ${code}`;
+    const numbering = await context.newPage();
+    await numbering.goto(`${company}/projects/${id}/numbering`);
+    await numbering.getByRole('button', { name: 'Add category' }).click();
+    const dialog = numbering.getByRole('dialog');
+    await dialog.getByLabel('Code').fill(code);
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await page.goto(`${company}/projects/${id}/packages`);
+    const category = page.getByRole('combobox', { name: 'Category' }).first();
+    await category.selectOption({ label: `${code} – ${name}` });
+
+    await numbering.getByRole('button', { name: `Remove ${name}` }).click();
+    await numbering
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Remove', exact: true })
+        .click();
+    await expect(numbering.getByText('Category removed.')).toBeVisible();
+
+    const title = page.getByLabel('Title of the new package');
+    await title.fill('Temporary lamp');
+    await title.press('Enter');
+
+    await expect(
+        page
+            .getByText(/This category was removed\. Choose another one\./)
+            .first(),
+    ).toBeVisible();
+    await expect(title).toHaveValue('Temporary lamp');
+    await expect(
+        category.getByRole('option', { name: `${code} – ${name}` }),
+    ).toHaveCount(0);
+    await expect(category).not.toHaveValue(/\d/);
+});

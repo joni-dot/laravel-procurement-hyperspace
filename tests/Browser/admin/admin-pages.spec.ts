@@ -192,4 +192,9 @@ test('a rating weight the save would refuse is not counted in the shares', async
         await weight.fill(typed);
         await expect(row).toContainText('Does not count');
     }
+
+    // A leading zero is saved without it, so 060 counts like 60.
+    await weight.fill('060');
+    await expect(row).not.toContainText('Does not count');
+    await expect(row).toContainText('% of the score');
 });

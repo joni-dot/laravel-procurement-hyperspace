@@ -17,4 +17,17 @@ class SettingsRequest extends FormRequest
     {
         return $this->riskWarningRules();
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->riskWarningMessages();
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->acceptRiskWarningDays();
+    }
 }
