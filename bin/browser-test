@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# tests/Browser/run.sh behind a lock, so only one browser test run happens at a time even when
-# several agents work in this folder. Run from the host.
+# tests/Browser/run.sh behind a lock, so only one browser test run happens at a time on this computer,
+# even when several agents or workspaces (bin/workspace) are working. Run from the host.
 #
 #   bin/browser-test                       every browser test; also writes down the pages each test opens
 #   bin/browser-test --changed [--list]    only the specs this branch's changes can affect (--list: which, and why)
@@ -88,6 +88,8 @@ texts_in() {
 }
 
 run_locked() {
+    # Shared by every workspace of this repository: each workspace has its own containers and database,
+    # but a run takes much of the memory Docker has, and two at once can make tests fail for no reason.
     exec 9>"$(git rev-parse --git-common-dir)/browser-test.lock"
 
     if ! flock --nonblock 9; then
