@@ -15,8 +15,9 @@ compose() {
 }
 
 ./vendor/bin/sail up -d
-# One build at a time, also with bin/qa-app, which builds too.
-exec 8>"$(git rev-parse --git-common-dir)/frontend-build.lock"
+# One build at a time in this folder, also with bin/qa-app and bin/workspace, which build too. Each
+# workspace (bin/workspace) has a git folder and a build of its own, so the lock is per checkout.
+exec 8>"$(git rev-parse --git-dir)/frontend-build.lock"
 flock 8
 # Old files stay, so a QA copy (bin/qa-app) serving the previous build keeps working.
 ./vendor/bin/sail pnpm run build --emptyOutDir=false
