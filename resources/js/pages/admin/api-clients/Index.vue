@@ -74,7 +74,7 @@ function scopeLabels(client: ApiClientRow): string {
                 :title="$t('API clients')"
                 :description="
                     $t(
-                        'Systems that read company data on their own. Each one trades its secret for an access token that lasts :minutes minutes.',
+                        'Systems that read company data on their own and, if allowed, add and change suppliers. Each one trades its secret for an access token that lasts :minutes minutes.',
                         { minutes: accessTokenMinutes },
                     )
                 "

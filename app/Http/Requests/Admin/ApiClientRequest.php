@@ -88,7 +88,11 @@ class ApiClientRequest extends FormRequest
      */
     public function messages(): array
     {
-        $messages = [];
+        $messages = [
+            'scopes.required' => __('Tick at least one kind of access.'),
+            'scopes.min' => __('Tick at least one kind of access.'),
+            'scopes.*.in' => __('Choose from the kinds of access listed.'),
+        ];
 
         foreach ($this->registeredRecords() as $records) {
             $messages['records.'.$records->key().'.required'] = __('Pick at least one.');
@@ -104,6 +108,7 @@ class ApiClientRequest extends FormRequest
     {
         $attributes = [
             'scopes' => __('access'),
+            'scopes.*' => __('access'),
             'responsible_user_id' => __('responsible person'),
         ];
 

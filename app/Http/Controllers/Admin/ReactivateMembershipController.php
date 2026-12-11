@@ -10,8 +10,8 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 /**
- * Lets a deactivated member into the company again. A withdrawn invitation comes back as expired,
- * because its link was cancelled; resending it emails a new one.
+ * Lets a deactivated member into the company again. A withdrawn invitation isn't reactivated
+ * (MembershipPolicy::reactivate): inviting the address again sends a new link.
  */
 class ReactivateMembershipController extends Controller
 {

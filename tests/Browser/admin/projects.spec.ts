@@ -25,6 +25,12 @@ test('an admin creates a project and lands on its overview', async ({
     page,
 }) => {
     await page.goto(`${company}/projects`);
+    // An admin sees every project, not only their own, and the page says so.
+    await expect(
+        page.getByText(
+            "Every project in this company, including those you aren't a member of",
+        ),
+    ).toBeVisible();
 
     await page.getByRole('button', { name: 'New project' }).click();
     const dialog = page.getByRole('dialog');

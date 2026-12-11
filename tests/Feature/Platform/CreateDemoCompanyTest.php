@@ -157,6 +157,22 @@ class CreateDemoCompanyTest extends TestCase
         $this->assertNotNull($invitation->fresh()->invitation_token);
     }
 
+    /**
+     * The dialog offers what the server accepts: after the first admin declined there is no waiting invitation, so
+     * the row names the first admin the platform typed, the only address a demo company may invite again.
+     */
+    public function test_after_the_first_admin_declined_the_list_offers_only_their_address_again()
+    {
+        $invitation = app(CreateDemoCompany::class)->handle('Demo Oy', 'demo-oy', 'Anna Admin', 'anna@example.com');
+        $this->actingAs($invitation->user)->post(route('invitations.decline', ['invitation' => $invitation->id]));
+
+        $this->actingAs($this->platformAdmin)
+            ->get(route('platform.companies.index', ['search' => 'demo-oy']))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('companies.data.0.is_demo', true)
+                ->where('companies.data.0.first_admin_invitation', ['name' => 'Anna Admin', 'email' => 'anna@example.com']));
+    }
+
     public function test_input_is_validated_like_any_new_company()
     {
         $this->actingAs($this->platformAdmin);

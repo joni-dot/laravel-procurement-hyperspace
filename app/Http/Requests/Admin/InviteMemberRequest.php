@@ -31,6 +31,16 @@ class InviteMemberRequest extends FormRequest
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'email' => __('email address'),
+        ];
+    }
+
     protected function prepareForValidation(): void
     {
         $this->lowercaseInput('email');
@@ -38,17 +48,21 @@ class InviteMemberRequest extends FormRequest
 
     /**
      * Someone with a pending invitation simply gets a new one. Someone who has joined (even if
-     * deactivated since) is already on the company's list, so saying so reveals nothing new.
+     * deactivated since) is already on the company's list, so saying so reveals nothing new; a
+     * deactivated one comes back by being reactivated there. Members are found by their account's
+     * address only: the address the list keeps for a former member may belong to someone else by now.
      */
     private function notAlreadyAMember(string $attribute, mixed $email, Closure $fail): void
     {
-        $isMember = Membership::query()
+        $member = Membership::query()
             ->where('company_id', app(CurrentCompany::class)->id())
             ->whereNotNull('joined_at')
             ->whereHas('user', fn ($users) => $users->where('email', $email))
-            ->exists();
+            ->first(['id', 'deactivated_at']);
 
-        if ($isMember) {
+        if ($member?->deactivated_at !== null) {
+            $fail(__('This person was deactivated. Reactivate them from the list instead of inviting them.'));
+        } elseif ($member !== null) {
             $fail(__('This person is already a member of this company.'));
         }
     }

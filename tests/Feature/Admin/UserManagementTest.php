@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Actions\Companies\CreateCompany;
+use App\Actions\Companies\InviteFirstAdmin;
 use App\Enums\Role;
 use App\Models\Company;
 use App\Models\Membership;
@@ -304,13 +306,47 @@ class UserManagementTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
         User::factory()->create(['email' => 'member@example.com']);
-        User::factory()->create(['email' => 'gone@example.com'])->memberships()->update(['deactivated_at' => now()]);
 
-        foreach (['MEMBER@example.com', 'gone@example.com'] as $email) {
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), ['name' => 'X', 'email' => 'MEMBER@example.com', 'role' => 'viewer'])
+            ->assertSessionHasErrors(['email' => 'This person is already a member of this company.']);
+    }
+
+    /**
+     * A deactivated member is on the list, marked Deactivated, so the answer points there: they come back by
+     * being reactivated, not invited.
+     */
+    public function test_inviting_a_deactivated_member_points_to_reactivating_them()
+    {
+        $admin = User::factory()->admin()->create();
+        User::factory()->create(['email' => 'gone@example.com'])->memberships()->update(['deactivated_at' => now()]);
+        $lea = User::factory()->create(['name' => 'Lea Leaving', 'email' => 'lea@example.com'])->memberships()->sole();
+        $this->actingAs($admin)->post(route('admin.users.deactivate', $lea))->assertRedirect();
+
+        foreach (['gone@example.com', 'LEA@example.com'] as $email) {
             $this->actingAs($admin)
                 ->post(route('admin.users.store'), ['name' => 'X', 'email' => $email, 'role' => 'viewer'])
-                ->assertSessionHasErrors(['email' => 'This person is already a member of this company.']);
+                ->assertSessionHasErrors(['email' => 'This person was deactivated. Reactivate them from the list instead of inviting them.']);
         }
+    }
+
+    /**
+     * The list keeps the address a former member had when they left; once someone else holds it, it
+     * invites that person, and reactivating the old row would bring back the wrong account.
+     */
+    public function test_an_address_a_former_member_gave_up_invites_whoever_holds_it_now()
+    {
+        $admin = User::factory()->admin()->create();
+        $lea = User::factory()->create(['email' => 'lea@example.com']);
+        $this->actingAs($admin)->post(route('admin.users.deactivate', $lea->memberships()->sole()))->assertRedirect();
+        $lea->forceFill(['email' => 'lea.new@example.com'])->save();
+        $zed = User::factory()->withoutCompany()->create(['email' => 'lea@example.com']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), ['name' => 'Zed', 'email' => 'lea@example.com', 'role' => 'viewer'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue($zed->memberships()->where('company_id', $this->company->id)->exists());
     }
 
     public function test_a_member_of_another_company_can_be_invited()
@@ -333,7 +369,7 @@ class UserManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.users.store'), ['name' => '', 'email' => 'not-an-address', 'role' => 'superuser'])
-            ->assertSessionHasErrors(['name', 'email', 'role']);
+            ->assertSessionHasErrors(['name', 'email' => 'The email address field must be a valid email address.', 'role']);
 
         $this->post(route('admin.users.store'), [
             'name' => 'Nina New',
@@ -434,19 +470,49 @@ class UserManagementTest extends TestCase
         $this->actingAs($user)->get("/{$elsewhere->slug}/dashboard")->assertOk();
     }
 
-    public function test_deactivating_an_invitation_stops_its_link_and_reactivating_lets_it_be_resent()
+    /**
+     * A withdrawn invitation leaves the list, like a declined one: the person never joined, so the list would
+     * otherwise show a "deactivated" member who was never in the company. The row stays for the audit log, and
+     * inviting the address again brings it back as a live invitation.
+     */
+    public function test_withdrawing_an_invitation_stops_its_link_and_takes_it_off_the_list()
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->admin()->create(['name' => 'Ada Admin']);
         $membership = $this->inviteAs($admin, 'Ivan Invited', 'ivan@example.com');
 
         $this->actingAs($admin)->post(route('admin.users.deactivate', $membership))->assertRedirect();
+        $this->assertSame(['type' => 'success', 'message' => 'The invitation to Ivan Invited was withdrawn.'], session(SessionKey::FLASH_DATA)['toast']);
         $this->assertNull($membership->refresh()->invitation_token);
+        $this->assertNotNull($membership->deactivated_at);
 
-        $this->post(route('admin.users.reactivate', $membership))->assertRedirect();
-        $this->assertSame('invitation_expired', $membership->refresh()->status()->value);
+        $this->get(route('admin.users.index'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('users.data', 1)
+                ->where('users.data.0.name', 'Ada Admin')
+                ->where('users.total', 1));
 
-        $this->post(route('admin.users.invitation.resend', $membership))->assertRedirect();
+        // Reactivating is for people who were in the company; a withdrawn invitation is sent again instead.
+        $this->post(route('admin.users.reactivate', $membership))->assertForbidden();
+
+        $this->post(route('admin.users.store'), ['name' => 'Ivan Invited', 'email' => 'ivan@example.com', 'role' => 'viewer'])
+            ->assertSessionHasNoErrors();
         $this->assertSame('invited', $membership->refresh()->status()->value);
+        $this->get(route('admin.users.index'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('users.data.1.name', 'Ivan Invited')->where('users.data.1.status', 'invited'));
+    }
+
+    public function test_an_invitation_the_platform_withdrew_is_not_listed_as_a_former_admin()
+    {
+        $company = app(CreateCompany::class)->handle('Acme', 'acme', 'Vera Viewer', 'vera@example.com')->company;
+        app(InviteFirstAdmin::class)->handle($company, 'Bea Buyer', 'bea@example.com');
+        $bea = Membership::query()->where('company_id', $company->id)->where('known_email', 'bea@example.com')->sole();
+        $bea->forceFill(['joined_at' => now(), 'invitation_token' => null])->save();
+
+        $this->enterCompany($company);
+        $this->actingAs($bea->user)
+            ->get(route('admin.users.index'))
+            ->assertDontSee('Vera Viewer')
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('users.data', 1)->where('users.data.0.status', 'active'));
     }
 
     public function test_admin_can_reactivate_a_member()

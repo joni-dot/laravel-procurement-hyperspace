@@ -35,6 +35,14 @@ const isOpen = defineModel<boolean>('open', { required: true });
 const promotesAMember = computed(
     () => props.company.members_to_promote_count > 0,
 );
+// A demo company may invite only its first admin again (InviteFirstAdminRequest), so their address,
+// when the list knows it, can't be changed here.
+const demoAddressIsFixed = computed(
+    () =>
+        props.company.is_demo &&
+        Boolean(props.company.first_admin_invitation?.email),
+);
+
 const action = computed(() =>
     promotesAMember.value
         ? PromoteMemberController.form({ company: props.company.id })
@@ -180,7 +188,15 @@ watch(
                     <DialogTitle>{{
                         $t('Invite the first admin')
                     }}</DialogTitle>
-                    <DialogDescription>
+                    <DialogDescription v-if="company.is_demo">
+                        {{
+                            $t(
+                                ':company has no admin yet, so nobody can invite people. It is a demo company: its made-up data names its first admin, so only they can be invited again. For someone else, create a new demo company.',
+                                { company: company.name },
+                            )
+                        }}
+                    </DialogDescription>
+                    <DialogDescription v-else>
                         {{
                             $t(
                                 ':company has no admin yet, so nobody can invite people. Send the invitation again, or to a corrected address. A link sent earlier to another address stops working.',
@@ -221,6 +237,8 @@ watch(
                         :default-value="
                             company.first_admin_invitation?.email ?? ''
                         "
+                        :readonly="demoAddressIsFixed"
+                        class="read-only:cursor-default read-only:bg-muted"
                         required
                         maxlength="255"
                         autocomplete="off"

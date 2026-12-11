@@ -142,6 +142,20 @@ class Company extends Model implements HasAuditDefinition
     }
 
     /**
+     * The company's first admin membership, accepted or not. A demo company's made-up data names this
+     * person, so it may invite only them again (InviteFirstAdminRequest).
+     *
+     * @return HasOne<Membership, $this>
+     */
+    public function firstAdminMembership(): HasOne
+    {
+        return $this->hasOne(Membership::class)->ofMany(
+            ['id' => 'min'],
+            fn ($memberships) => $memberships->where('role', Role::Admin),
+        );
+    }
+
+    /**
      * Whether someone can run the company: an admin whose membership and account are both active.
      */
     public function hasActiveAdmin(): bool
