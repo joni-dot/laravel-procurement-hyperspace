@@ -201,56 +201,59 @@ const platformNavItems = computed<NavItem[]>(() =>
 
 <template>
     <Sidebar collapsible="icon" variant="inset">
-        <SidebarHeader>
-            <CompanySwitcher />
-        </SidebarHeader>
+        <!-- A landmark of its own, so screen reader users can jump to the menu and past it. -->
+        <nav :aria-label="$t('Main menu')" class="flex min-h-0 flex-1 flex-col">
+            <SidebarHeader>
+                <CompanySwitcher />
+            </SidebarHeader>
 
-        <SidebarContent>
-            <NavMain v-if="homeNavItems.length > 0" :items="homeNavItems" />
-            <NavMain
-                v-if="projectNavItems.length > 0"
-                :label="$t('Projects')"
-                :items="projectNavItems"
-            />
-            <NavMain
-                v-if="supplierNavItems.length > 0"
-                :label="$t('Suppliers')"
-                :items="supplierNavItems"
-            />
-            <NavMain
-                v-if="adminNavItems.length > 0"
-                :label="$t('Administration')"
-                :items="adminNavItems"
-            />
-            <NavMain
-                v-if="platformNavItems.length > 0"
-                :label="$t('Platform')"
-                :items="platformNavItems"
-            />
-        </SidebarContent>
+            <SidebarContent>
+                <NavMain v-if="homeNavItems.length > 0" :items="homeNavItems" />
+                <NavMain
+                    v-if="projectNavItems.length > 0"
+                    :label="$t('Projects')"
+                    :items="projectNavItems"
+                />
+                <NavMain
+                    v-if="supplierNavItems.length > 0"
+                    :label="$t('Suppliers')"
+                    :items="supplierNavItems"
+                />
+                <NavMain
+                    v-if="adminNavItems.length > 0"
+                    :label="$t('Administration')"
+                    :items="adminNavItems"
+                />
+                <NavMain
+                    v-if="platformNavItems.length > 0"
+                    :label="$t('Platform')"
+                    :items="platformNavItems"
+                />
+            </SidebarContent>
 
-        <SidebarFooter>
-            <SidebarMenu>
-                <SidebarMenuItem>
-                    <SidebarMenuButton
-                        as-child
-                        size="sm"
-                        :tooltip="$t('Source code')"
-                        class="text-muted-foreground"
-                    >
-                        <a
-                            :href="page.props.sourceCodeUrl"
-                            target="_blank"
-                            rel="noopener noreferrer"
+            <SidebarFooter>
+                <SidebarMenu>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            as-child
+                            size="sm"
+                            :tooltip="$t('Source code')"
+                            class="text-muted-foreground"
                         >
-                            <Code />
-                            <span>{{ $t('Source code') }}</span>
-                        </a>
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-            </SidebarMenu>
-            <NavUser />
-        </SidebarFooter>
+                            <a
+                                :href="page.props.sourceCodeUrl"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <Code />
+                                <span>{{ $t('Source code') }}</span>
+                            </a>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                </SidebarMenu>
+                <NavUser />
+            </SidebarFooter>
+        </nav>
     </Sidebar>
     <slot />
 </template>

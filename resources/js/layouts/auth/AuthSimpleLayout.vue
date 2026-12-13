@@ -20,7 +20,7 @@ const productName = computed(() => page.props.name || builtInAppName);
     <div
         class="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10"
     >
-        <div class="w-full max-w-sm">
+        <main class="w-full max-w-sm">
             <div class="flex flex-col gap-8">
                 <div class="flex flex-col items-center gap-4">
                     <Link
@@ -47,15 +47,17 @@ const productName = computed(() => page.props.name || builtInAppName);
                 </div>
                 <slot />
             </div>
-        </div>
-        <a
-            :href="page.props.sourceCodeUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-xs text-muted-foreground underline-offset-4 hover:underline"
-        >
-            {{ $t('Source code') }}
-        </a>
+        </main>
+        <footer>
+            <a
+                :href="page.props.sourceCodeUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-xs text-muted-foreground underline-offset-4 hover:underline"
+            >
+                {{ $t('Source code') }}
+            </a>
+        </footer>
         <!-- Messages for a sign-in form sent from a page that expired meanwhile, for example. -->
         <Toaster />
     </div>

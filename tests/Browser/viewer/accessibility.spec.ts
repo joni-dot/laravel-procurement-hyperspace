@@ -78,3 +78,56 @@ test('the theme choice tells screen readers which theme is chosen', async ({
         choices.getByRole('button', { name: 'System' }),
     ).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('"Skip to content" is the first thing the keyboard reaches and moves focus to the page, also after a page change', async ({
+    page,
+}) => {
+    await page.goto(`${company}/suppliers`);
+    const skipLink = page.getByRole('link', { name: 'Skip to content' });
+    const content = page.getByTestId('page-content');
+
+    await page.keyboard.press('Tab');
+    await expect(skipLink).toBeFocused();
+    // Shown while it has focus, not only read out.
+    expect((await skipLink.boundingBox())?.width ?? 0).toBeGreaterThan(40);
+    await page.keyboard.press('Enter');
+    await expect(content).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(
+        await content.evaluate((element) =>
+            element.contains(document.activeElement),
+        ),
+    ).toBe(true);
+
+    // The layout stays across page changes; the link takes the keyboard to the new page's content.
+    await page
+        .getByRole('navigation', { name: 'Main menu' })
+        .getByRole('link', { name: 'Projects', exact: true })
+        .click();
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Projects' }),
+    ).toBeVisible();
+    await skipLink.focus();
+    await page.keyboard.press('Enter');
+    await expect(content).toBeFocused();
+    await expect(content.getByRole('heading', { level: 1 })).toHaveText(
+        'Projects',
+    );
+    // The page's address keeps no #fragment, so Back goes to the previous page.
+    expect(new URL(page.url()).hash).toBe('');
+});
+
+test('the sidebar is a named navigation landmark beside the one main landmark', async ({
+    page,
+}) => {
+    await page.goto(company);
+
+    const menu = page.getByRole('navigation', { name: 'Main menu' });
+    await expect(
+        menu.getByRole('link', { name: 'Suppliers', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(
+        page.getByRole('main').getByRole('heading', { level: 1 }),
+    ).toHaveText('Home');
+});

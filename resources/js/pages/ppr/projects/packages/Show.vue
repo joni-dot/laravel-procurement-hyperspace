@@ -155,7 +155,7 @@ function floatOrDash(days: number | null): string {
 <template>
     <Head :title="`${package.number} ${package.title}`" />
 
-    <ProjectLayout :project="project">
+    <ProjectLayout :project="project" page-has-own-title>
         <nav
             v-if="ancestors.length > 0"
             :aria-label="$t('Packages above this one')"
@@ -183,7 +183,12 @@ function floatOrDash(days: number | null): string {
                 <p class="font-mono text-sm text-muted-foreground">
                     {{ package.number }}
                 </p>
-                <Heading variant="small" :title="package.title" class="mb-0" />
+                <Heading
+                    variant="small"
+                    as="h1"
+                    :title="package.title"
+                    class="mb-0"
+                />
             </div>
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" as-child>

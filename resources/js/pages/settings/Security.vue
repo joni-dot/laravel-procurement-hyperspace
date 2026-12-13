@@ -38,8 +38,6 @@ defineOptions({
 <template>
     <Head :title="$t('Security settings')" />
 
-    <h1 class="sr-only">{{ $t('Security settings') }}</h1>
-
     <Alert v-if="props.platformNeedsTwoFactor" class="mb-6">
         <AlertTitle>{{ $t('Two-factor authentication is needed') }}</AlertTitle>
         <AlertDescription>

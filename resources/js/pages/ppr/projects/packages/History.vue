@@ -46,7 +46,7 @@ defineProps<{
 <template>
     <Head :title="`${package.number} ${$t('History')}`" />
 
-    <ProjectLayout :project="project">
+    <ProjectLayout :project="project" page-has-own-title>
         <section class="max-w-4xl space-y-4">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="space-y-1">
@@ -55,6 +55,7 @@ defineProps<{
                     </p>
                     <Heading
                         variant="small"
+                        as="h1"
                         :title="package.title"
                         :description="
                             $t(
