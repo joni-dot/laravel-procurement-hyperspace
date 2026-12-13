@@ -21,7 +21,7 @@ defineOptions({
 defineProps<{
     token: string;
     email: string;
-    name: string;
+    invitedName: string;
     passwordRules: string;
 }>();
 </script>
@@ -55,7 +55,7 @@ defineProps<{
                     id="name"
                     name="name"
                     autocomplete="name"
-                    :default-value="name"
+                    :default-value="invitedName"
                     required
                 />
                 <InputError :message="errors.name" field="name" />

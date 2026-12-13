@@ -19,6 +19,16 @@ class DocumentTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const string WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+
+    private const string EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml';
+
+    private const string VBA_PROJECT = 'application/vnd.ms-office.vbaProject';
+
+    private const string MACROS_REFUSED = 'This file contains macros. Save it as a normal .docx or .xlsx file without macros and upload it again.';
+
+    private const string UNREADABLE = 'This file could not be read. Save it again as a .docx or .xlsx file and upload it again.';
+
     private Supplier $supplier;
 
     protected function setUp(): void
@@ -46,20 +56,23 @@ class DocumentTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string, string}>
+     * @return array<string, array{string, array<string, string>}>
      */
     public static function officeFiles(): array
     {
         return [
-            'word' => ['agreement.docx', 'word/document.xml'],
-            'excel' => ['prices.xlsx', 'xl/workbook.xml'],
+            'word' => ['agreement.docx', ['/word/document.xml' => self::WORD]],
+            'excel' => ['prices.xlsx', ['/xl/workbook.xml' => self::EXCEL, '/xl/worksheets/sheet1.xml' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml']],
         ];
     }
 
+    /**
+     * @param  array<string, string>  $contentTypes
+     */
     #[DataProvider('officeFiles')]
-    public function test_real_word_and_excel_files_are_accepted(string $name, string $entry)
+    public function test_real_word_and_excel_files_are_accepted(string $name, array $contentTypes)
     {
-        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $this->officeFile($name, $entry)])
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $this->officeFile($name, $contentTypes)])
             ->assertSessionHasNoErrors();
 
         $this->assertSame($name, Document::sole()->file_name);
@@ -67,8 +80,112 @@ class DocumentTest extends TestCase
 
     public function test_macro_enabled_office_files_are_rejected()
     {
-        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $this->officeFile('prices.xlsm', 'xl/workbook.xml')])
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $this->officeFile('prices.xlsm', ['/xl/workbook.xml' => self::EXCEL])])
             ->assertSessionHasErrors('file');
+    }
+
+    /**
+     * Files saved with macros (.docm, .xlsm) and then renamed, as Word and Excel mark them, and the
+     * same marks moved where a simple check by name would miss them.
+     *
+     * @return array<string, array{string, array<string, string>, array<string, string>}>
+     */
+    public static function filesWithMacros(): array
+    {
+        return [
+            'Word with macros renamed .docx' => ['agreement.docx', ['/word/document.xml' => 'application/vnd.ms-word.document.macroEnabled.main+xml', '/word/vbaProject.bin' => self::VBA_PROJECT], []],
+            'Excel with macros renamed .xlsx' => ['prices.xlsx', ['/xl/workbook.xml' => 'application/vnd.ms-excel.sheet.macroEnabled.main+xml', '/xl/vbaProject.bin' => self::VBA_PROJECT], []],
+            'a macro-enabled template renamed .docx' => ['agreement.docx', ['/word/document.xml' => 'application/vnd.ms-word.template.macroEnabledTemplate.main+xml'], []],
+            'macros under another name' => ['agreement.docx', ['/word/document.xml' => self::WORD, '*.bin' => self::VBA_PROJECT], ['word/macros.bin' => 'VBA']],
+            'macros without a content type' => ['prices.xlsx', ['/xl/workbook.xml' => self::EXCEL], ['customXml/VBAProject.bin' => 'VBA']],
+            'Excel 4.0 macro sheet' => ['prices.xlsx', ['/xl/workbook.xml' => self::EXCEL, '/xl/macrosheets/sheet1.xml' => 'application/vnd.ms-excel.macrosheet+xml'], []],
+            'content type written with a character reference' => ['agreement.docx', ['/word/document.xml' => 'application/vnd.ms-word.document.macro&#69;nabled.main+xml'], []],
+            'Word with macros named .pdf' => ['agreement.pdf', ['/word/document.xml' => 'application/vnd.ms-word.document.macroEnabled.main+xml', '/word/vbaProject.bin' => self::VBA_PROJECT], []],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $contentTypes
+     * @param  array<string, string>  $parts
+     */
+    #[DataProvider('filesWithMacros')]
+    public function test_office_files_with_macros_are_rejected_whatever_their_name(string $name, array $contentTypes, array $parts)
+    {
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $this->officeFile($name, $contentTypes, $parts)])
+            ->assertSessionHasErrors(['file' => self::MACROS_REFUSED]);
+
+        $this->assertSame(0, Document::count());
+    }
+
+    public function test_a_contract_document_with_macros_is_rejected()
+    {
+        $contract = Contract::factory()->for($this->supplier)->create();
+        $file = $this->officeFile('signed.docx', ['/word/document.xml' => 'application/vnd.ms-word.document.macroEnabled.main+xml', '/word/vbaProject.bin' => self::VBA_PROJECT]);
+
+        $this->post(route('suppliers.contracts.documents.store', [$this->supplier, $contract]), ['file' => $file])
+            ->assertSessionHasErrors(['file' => self::MACROS_REFUSED]);
+
+        $this->assertSame(0, Document::count());
+    }
+
+    public function test_an_office_file_that_cannot_be_opened_is_rejected()
+    {
+        $file = $this->officeFile('agreement.docx', ['/word/document.xml' => self::WORD]);
+        $bytes = (string) file_get_contents($file->getPathname());
+        file_put_contents($file->getPathname(), substr($bytes, 0, intdiv(strlen($bytes), 2)));
+
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $file])
+            ->assertSessionHasErrors(['file' => self::UNREADABLE]);
+
+        $this->assertSame(0, Document::count());
+    }
+
+    public function test_an_office_file_without_its_list_of_content_types_is_rejected()
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'office');
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::OVERWRITE);
+        $zip->addFromString('word/document.xml', '<?xml version="1.0"?><root/>');
+        $zip->close();
+
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => new UploadedFile($path, 'agreement.docx', null, null, true)])
+            ->assertSessionHasErrors('file');
+
+        $this->assertSame(0, Document::count());
+    }
+
+    /**
+     * Whoever made the file decides what is in it, so the check reads only a bounded part of it.
+     *
+     * @return array<string, array{array<string, string>, array<string, string>}>
+     */
+    public static function officeFilesTooBigToCheck(): array
+    {
+        $manyParts = [];
+
+        for ($part = 0; $part < 5_001; $part++) {
+            $manyParts["word/media/image{$part}.png"] = '';
+        }
+
+        return [
+            'too many parts' => [['/word/document.xml' => self::WORD], $manyParts],
+            'a huge list of content types' => [['/word/document.xml' => self::WORD.str_repeat(' ', 2 * 1024 * 1024)], []],
+            'a list of content types that is not XML' => [['/word/document.xml' => self::WORD.'"<'], []],
+            'a list of content types defining entities' => [['/word/document.xml' => self::WORD], ['[Content_Types].xml' => '<?xml version="1.0"?><!DOCTYPE Types [<!ENTITY a "aaaaaaaaaa">]><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="&a;"/></Types>']],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $contentTypes
+     * @param  array<string, string>  $parts
+     */
+    #[DataProvider('officeFilesTooBigToCheck')]
+    public function test_an_office_file_too_big_or_odd_to_check_is_rejected(array $contentTypes, array $parts)
+    {
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $this->officeFile('agreement.docx', $contentTypes, $parts)])
+            ->assertSessionHasErrors(['file' => self::UNREADABLE]);
+
+        $this->assertSame(0, Document::count());
     }
 
     public function test_a_file_that_is_not_really_a_pdf_is_rejected()
@@ -253,16 +370,48 @@ class DocumentTest extends TestCase
 
     /**
      * Word and Excel files are zip archives, so this builds a real one rather than faking its type.
+     *
+     * @param  array<string, string>  $contentTypes  part name or "*.extension" => content type
+     * @param  array<string, string>  $parts  path in the zip => content
      */
-    private function officeFile(string $name, string $entry): UploadedFile
+    private function officeFile(string $name, array $contentTypes, array $parts = []): UploadedFile
     {
         $path = (string) tempnam(sys_get_temp_dir(), 'office');
         $zip = new ZipArchive;
         $zip->open($path, ZipArchive::OVERWRITE);
-        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types/>');
-        $zip->addFromString($entry, '<?xml version="1.0"?><root/>');
+        $zip->addFromString('[Content_Types].xml', self::contentTypesXml($contentTypes));
+        $zip->addFromString('_rels/.rels', '<?xml version="1.0"?><Relationships/>');
+
+        foreach (array_keys($contentTypes) as $part) {
+            if (! str_starts_with($part, '*.')) {
+                $parts[ltrim($part, '/')] ??= '<?xml version="1.0"?><root/>';
+            }
+        }
+
+        foreach ($parts as $part => $content) {
+            $zip->addFromString($part, $content);
+        }
+
         $zip->close();
 
         return new UploadedFile($path, $name, null, null, true);
+    }
+
+    /**
+     * @param  array<string, string>  $contentTypes
+     */
+    private static function contentTypesXml(array $contentTypes): string
+    {
+        $types = '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            .'<Default Extension="xml" ContentType="application/xml"/>';
+
+        foreach ($contentTypes as $part => $type) {
+            $types .= str_starts_with($part, '*.')
+                ? '<Default Extension="'.substr($part, 2).'" ContentType="'.$type.'"/>'
+                : '<Override PartName="'.$part.'" ContentType="'.$type.'"/>';
+        }
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'.$types.'</Types>';
     }
 }

@@ -1,31 +1,26 @@
 <script setup lang="ts">
-import { Head, setLayoutProps } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import ContractController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ContractController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
 import ContractForm from '@/components/srm/contracts/ContractForm.vue';
 import Heading from '@/components/Heading.vue';
 import type { ContractFormOptions } from '@/types/srm';
 import { trans } from '@/lib/i18n';
+import { supplierBreadcrumbs } from '@/lib/srm/supplierBreadcrumbs';
+
+defineOptions({
+    layout: (props: { supplier: { id: number; name: string } }) =>
+        supplierBreadcrumbs(props.supplier, {
+            title: trans('New contract'),
+            href: ContractController.create({ supplier: props.supplier.id }),
+        }),
+});
 
 const props = defineProps<
     ContractFormOptions & {
         supplier: { id: number; name: string };
     }
 >();
-
-setLayoutProps({
-    breadcrumbs: [
-        { title: trans('Suppliers'), href: SupplierController.index() },
-        {
-            title: props.supplier.name,
-            href: SupplierController.show({ supplier: props.supplier.id }),
-        },
-        {
-            title: trans('New contract'),
-            href: ContractController.create({ supplier: props.supplier.id }),
-        },
-    ],
-});
 </script>
 
 <template>

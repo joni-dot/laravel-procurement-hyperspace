@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { createSupplier, pageRecordingTest as base } from '../support/test';
+import { expectNoAccessibilityProblems } from '../support/accessibility';
 import { company } from '../support/test-data';
 
 /**
@@ -119,4 +120,24 @@ test('a page that does not exist is a page of the app with the menu and the sour
 
     await page.getByTestId('error-way-on').click();
     await expect(page).toHaveURL(new RegExp(`${company}$`));
+});
+
+test('an address the app does not know names the product on its simple page when signed out', async ({
+    browser,
+}) => {
+    // Signed out, the page has no shared data and uses the simple layout.
+    const signedOut = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+    });
+    const page = await signedOut.newPage();
+    await page.goto('/register');
+
+    await expect(
+        page.getByRole('heading', { name: 'Page not found' }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('link', { name: 'Procurement Hyperspace' }),
+    ).toBeVisible();
+    await expectNoAccessibilityProblems(page);
+    await signedOut.close();
 });

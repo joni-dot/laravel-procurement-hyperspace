@@ -42,12 +42,16 @@ test('an admin invites someone, changes their role and withdraws the invitation'
     await row
         .getByRole('button', { name: 'Actions for Browser Invitee' })
         .click();
-    await page.getByRole('menuitem', { name: 'Deactivate' }).click();
+    await page.getByRole('menuitem', { name: 'Withdraw invitation' }).click();
     await page
         .getByRole('dialog')
-        .getByRole('button', { name: 'Deactivate' })
+        .getByRole('button', { name: 'Withdraw invitation' })
         .click();
-    await expect(row.getByText('Deactivated', { exact: true })).toBeVisible();
+    // The person never joined, so the withdrawn invitation leaves the list rather than showing a former member.
+    await expect(
+        page.getByText('The invitation to Browser Invitee was withdrawn.'),
+    ).toBeVisible();
+    await expect(row).toHaveCount(0);
 });
 
 test('the users list can be sorted by a column, with a placeholder while the new order loads', async ({

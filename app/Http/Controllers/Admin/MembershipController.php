@@ -22,7 +22,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The company's Users page: everyone who is, was or is invited to be a member.
+ * The company's Users page: everyone who is, was or is invited to be a member. An invitation that
+ * was withdrawn before the person joined leaves the list, like a declined one: they were never in
+ * the company. Its row stays (memberships are never deleted), and so do its audit log entries.
  */
 class MembershipController extends Controller
 {
@@ -61,6 +63,7 @@ class MembershipController extends Controller
         $members = fn () => Membership::query()
             ->join('users', 'users.id', '=', 'memberships.user_id')
             ->where('memberships.company_id', $this->currentCompany->id())
+            ->where(fn (Builder $query) => $query->whereNotNull('memberships.joined_at')->orWhereNull('memberships.deactivated_at'))
             ->select([
                 'memberships.id', 'memberships.company_id', 'memberships.user_id', 'memberships.role',
                 'memberships.invitation_token', 'memberships.invitation_sent_at',

@@ -2,6 +2,8 @@
 
 namespace App\Forms;
 
+use Illuminate\Http\Request;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -57,5 +59,17 @@ final class FormVersion
     public static function messages(string $outdatedMessage): array
     {
         return array_fill_keys(array_map(fn (string $rule) => self::FIELD.'.'.$rule, self::RULES), $outdatedMessage);
+    }
+
+    /**
+     * Whether this page comes back from a save refused as outdated, whose message the form shows once: an edit
+     * page that would otherwise send the person elsewhere (a record archived meanwhile) stays on the form, so what
+     * was typed isn't lost.
+     */
+    public static function refusedSaveShownOn(Request $request): bool
+    {
+        $errors = $request->session()->get('errors');
+
+        return $errors instanceof ViewErrorBag && $errors->getBag('default')->has(self::FIELD);
     }
 }

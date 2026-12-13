@@ -36,6 +36,20 @@ class StorePackageRequest extends FormRequest
     {
         return [
             'category_id.required' => __('Choose a category. It is part of the package number.'),
+            // Chosen from the page's list, so a category that is gone was removed after the page was opened.
+            'category_id.exists' => __('This category was removed. Choose another one.'),
+            'parent_id.exists' => __('This package is not part of the project.'),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'category_id' => __('category'),
+            'parent_id' => __('main package'),
         ];
     }
 

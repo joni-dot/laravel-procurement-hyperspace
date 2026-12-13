@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { onMounted, useTemplateRef } from 'vue';
+import { onMounted, useTemplateRef, watch } from 'vue';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
 import AddQueueNotices from '@/components/AddQueueNotices.vue';
 import { Button } from '@/components/ui/button';
@@ -105,6 +105,21 @@ function add(): void {
 function close(): void {
     queue.whenSaved(() => emit('close'));
 }
+
+// A category removed elsewhere leaves the list when the page reloads its categories (after a refused save), so
+// it mustn't stay chosen either: the next title would be refused for it again.
+watch(
+    () => props.categories,
+    (categories) => {
+        if (
+            form.category_id !== null &&
+            !props.parent &&
+            !categories.some((category) => category.id === form.category_id)
+        ) {
+            form.category_id = null;
+        }
+    },
+);
 
 onMounted(() => {
     if (props.autofocus) {

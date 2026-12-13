@@ -20,4 +20,17 @@ class PromoteMemberRequest extends FormRequest
             'membership_id' => ['required', 'integer'],
         ];
     }
+
+    /**
+     * The member is picked from a list, so the only thing to say is to pick one.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'membership_id.required' => __('Choose a member.'),
+            'membership_id.integer' => __('Choose a member.'),
+        ];
+    }
 }

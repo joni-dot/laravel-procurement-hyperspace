@@ -58,6 +58,23 @@ export default defineConfig({
             denyWarnings: true,
             typeAware: true,
         },
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            name: '@inertiajs/vue3',
+                            importNames: ['setLayoutProps'],
+                            // Its store outlives the page on visits that keep page state (a refused save, Back
+                            // after the browser forgot its pages), so a page's breadcrumbs showed on the next.
+                            message:
+                                "Give layout props through the page's defineOptions({ layout: (props) => ... }), such as supplierBreadcrumbs().",
+                        },
+                    ],
+                },
+            ],
+        },
     },
     fmt: {
         printWidth: 80,

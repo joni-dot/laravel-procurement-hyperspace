@@ -6,6 +6,8 @@ use App\Forms\FormVersion;
 use App\Modules\Ppr\Forms\PackageDatesForm;
 use App\Modules\Ppr\Forms\PackageEditForm;
 use App\Modules\Ppr\Models\Package;
+use App\Modules\Srm\Forms\ContractEditForm;
+use App\Modules\Srm\Models\Contract;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Suppliers\SupplierEditForm;
 
@@ -37,5 +39,13 @@ trait SendsFormVersions
     protected function packageDatesFormVersion(Package $package): array
     {
         return [FormVersion::FIELD => FormVersion::of(PackageDatesForm::values($package))];
+    }
+
+    /**
+     * @return array{form_version: string}
+     */
+    protected function contractFormVersion(Contract $contract): array
+    {
+        return [FormVersion::FIELD => FormVersion::of(ContractEditForm::values($contract->fresh() ?? $contract))];
     }
 }

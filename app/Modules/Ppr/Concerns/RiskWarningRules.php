@@ -2,6 +2,7 @@
 
 namespace App\Modules\Ppr\Concerns;
 
+use App\Concerns\AcceptsWholeNumbers;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
@@ -9,6 +10,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
  */
 trait RiskWarningRules
 {
+    use AcceptsWholeNumbers;
+
     private const int MAX_RISK_DAYS = 365;
 
     /**
@@ -23,5 +26,27 @@ trait RiskWarningRules
             'risk_red_days' => ['required', 'integer', $range],
             'risk_amber_days' => ['required', 'integer', $range, 'gt:risk_red_days'],
         ];
+    }
+
+    /**
+     * Named as the form labels them, "Amber below" and "Red below".
+     *
+     * @return array<string, string>
+     */
+    protected function riskWarningMessages(): array
+    {
+        return [
+            ...$this->wholeNumberMessages('risk_red_days', __('Red below'), -self::MAX_RISK_DAYS, self::MAX_RISK_DAYS),
+            ...$this->wholeNumberMessages('risk_amber_days', __('Amber below'), -self::MAX_RISK_DAYS, self::MAX_RISK_DAYS),
+            'risk_amber_days.gt' => __('Amber below must be more days than Red below, so amber warns first.'),
+        ];
+    }
+
+    /**
+     * Call from prepareForValidation().
+     */
+    protected function acceptRiskWarningDays(): void
+    {
+        $this->acceptWholeNumbers('risk_red_days', 'risk_amber_days');
     }
 }

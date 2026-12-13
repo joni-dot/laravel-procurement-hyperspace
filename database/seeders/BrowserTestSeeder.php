@@ -80,6 +80,23 @@ class BrowserTestSeeder extends Seeder
         $this->addOnboardingCompanies();
         $this->addCompanyWithoutAdmin();
         $this->addSuspendedCompany();
+        $this->addCompanyLosingAMember();
+    }
+
+    /**
+     * A company whose admin deactivates its member, for the test that Back shows nothing of it afterwards
+     * (losingCompany in test-data.ts). Its own, so the other tests see no change; neither has a saved sign-in.
+     */
+    private function addCompanyLosingAMember(): void
+    {
+        $company = Company::factory()->create(['name' => 'Browser Leaving Company', 'slug' => 'browser-leaving']);
+
+        foreach ([['Browser Leaving Admin', 'leaving-admin@browser-test.example', Role::Admin], ['Browser Leaving Member', 'leaving-member@browser-test.example', Role::Buyer]] as [$name, $email, $role]) {
+            $user = User::factory()->withoutCompany()->create(['name' => $name, 'email' => $email]);
+            Membership::factory()->create(['company_id' => $company->id, 'user_id' => $user->id, 'role' => $role]);
+        }
+
+        app(CurrentCompany::class)->runAs($company, fn () => Supplier::factory()->active()->create(['name' => 'Leaving Company Supplier']));
     }
 
     /**

@@ -18,4 +18,14 @@ class NotificationSettingsUpdateRequest extends FormRequest
             'notification_email' => ['required', Rule::enum(NotificationEmail::class)],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'notification_email' => __('Choose an option for notifications by email.'),
+        ];
+    }
 }

@@ -59,6 +59,7 @@ final class SpreadsheetRows
     public function read(UploadedFile $file): Generator
     {
         $reader = $this->openReader($file);
+        $isCsv = $reader instanceof CsvReader;
 
         try {
             foreach ($reader->getSheetIterator() as $sheet) {
@@ -71,7 +72,7 @@ final class SpreadsheetRows
                         throw new ImportFileRefused(__('The file has more than :max columns. Keep only the columns of the template.', ['max' => self::MAX_COLUMNS]));
                     }
 
-                    $cells = $this->cells($row);
+                    $cells = $this->cells($row, $isCsv);
 
                     if (implode('', $cells) !== '') {
                         yield $rowNumber => $cells;
@@ -236,15 +237,21 @@ final class SpreadsheetRows
     /**
      * @return array<int, string> position in the row => text; an Excel row may skip empty cells
      */
-    private function cells(Row $row): array
+    private function cells(Row $row, bool $isCsv): array
     {
-        return array_map(fn (Cell $cell) => $this->text($cell), $row->cells);
+        return array_map(fn (Cell $cell) => $this->text($cell, $isCsv), $row->cells);
     }
 
-    private function text(Cell $cell): string
+    /**
+     * The text as it was typed. A formula is never worked out here. A CSV file holds only text, so its
+     * "=..." cells read as typed, as the supplier form would save them. A workbook's formula reads as the
+     * result Excel stored with it; with none, or an error such as #N/A, it reads as empty, because the
+     * reader can't tell such a formula from text typed with "=", and its source text is no supplier's name.
+     */
+    private function text(Cell $cell, bool $isCsv): string
     {
         $value = match (true) {
-            $cell instanceof FormulaCell => $cell->getComputedValue(),
+            $cell instanceof FormulaCell => $isCsv ? $cell->getValue() : $cell->getComputedValue(),
             $cell instanceof TextRunCell => $cell->getStringValue(),
             default => $cell->getValue(),
         };

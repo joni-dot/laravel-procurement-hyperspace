@@ -5,6 +5,7 @@ import type { RouteFormDefinition } from '@/wayfinder';
 import ReminderDaysInput from '@/components/srm/certificates/ReminderDaysInput.vue';
 import FormField from '@/components/FormField.vue';
 import InputError from '@/components/InputError.vue';
+import OutdatedFormAlert from '@/components/OutdatedFormAlert.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,8 @@ const props = defineProps<{
     submitLabel: string;
     options: ContractFormOptions;
     contract?: ContractFormData;
+    /** The edit form's version (App\Forms\FormVersion); a new contract has none. */
+    formVersion?: string;
 }>();
 
 const contractTypeId = ref(props.contract?.contract_type_id ?? '');
@@ -36,6 +39,10 @@ const notes = ref(props.contract?.notes ?? '');
 const reminderDays = ref<(number | string)[]>(
     props.contract?.reminder_days ?? DEFAULT_REMINDER_DAYS,
 );
+
+// The version the form was opened with, kept as it was: a refused save reloads the page's props, and taking
+// the new version from them would let the next click save this form's old values after all.
+const openedVersion = props.formVersion;
 
 const reminderTarget = computed(() =>
     autoRenews.value
@@ -61,6 +68,12 @@ function firstReminderError(
         class="max-w-3xl space-y-10"
         v-slot="{ errors, processing }"
     >
+        <input
+            v-if="openedVersion"
+            type="hidden"
+            name="form_version"
+            :value="openedVersion"
+        />
         <section class="space-y-4">
             <h2 class="text-base font-medium">{{ $t('Basic information') }}</h2>
             <div class="grid gap-4 sm:grid-cols-2">
@@ -311,6 +324,8 @@ function firstReminderError(
                 maxlength="5000"
             />
         </FormField>
+
+        <OutdatedFormAlert :message="errors.form_version" />
 
         <div class="flex items-center gap-2">
             <Button type="submit" :disabled="processing">

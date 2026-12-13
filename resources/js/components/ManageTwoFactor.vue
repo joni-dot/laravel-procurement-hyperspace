@@ -27,8 +27,8 @@ withDefaults(defineProps<Props>(), {
 const { hasSetupData, clearTwoFactorAuthData } = useTwoFactorAuth();
 const showSetupModal = ref<boolean>(false);
 
-// The button that opened the setup dialog is replaced while it is open ("Enable 2FA" becomes "Continue
-// setup", or "Disable 2FA" once it is on), so the dialog can't give focus back by itself. After its own
+// The button that opened the setup dialog is replaced while it is open ("Turn on" becomes "Continue setup", or
+// "Turn off" once it is on), so the dialog can't give focus back by itself. After its own
 // focus return (a timer in reka-ui's FocusScope), focus the section's button as it is now.
 watch(showSetupModal, (open) => {
     if (!open) {
@@ -58,7 +58,7 @@ onUnmounted(() => clearTwoFactorAuthData());
             <p class="text-sm text-muted-foreground">
                 {{
                     $t(
-                        'When you enable two-factor authentication, you will be prompted for a secure pin during login. This pin can be retrieved from a TOTP-supported application on your phone.',
+                        'When two-factor authentication is on, you sign in with your password and a code from an authenticator app on your phone.',
                     )
                 }}
             </p>
@@ -82,7 +82,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                         :disabled="processing"
                         data-two-factor-action
                     >
-                        {{ $t('Enable 2FA') }}
+                        {{ $t('Turn on two-factor authentication') }}
                     </Button>
                 </Form>
             </div>
@@ -92,7 +92,7 @@ onUnmounted(() => clearTwoFactorAuthData());
             <p class="text-sm text-muted-foreground">
                 {{
                     $t(
-                        'You will be prompted for a secure, random pin during login, which you can retrieve from the TOTP-supported application on your phone.',
+                        'You sign in with your password and a code from the authenticator app on your phone.',
                     )
                 }}
             </p>
@@ -105,7 +105,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                         :disabled="processing"
                         data-two-factor-action
                     >
-                        {{ $t('Disable 2FA') }}
+                        {{ $t('Turn off two-factor authentication') }}
                     </Button>
                 </Form>
             </div>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, setLayoutProps } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Archive,
     ArchiveRestore,
@@ -37,6 +37,12 @@ import type {
 } from '@/types/srm';
 import type { PageSection } from '@/types/sections';
 import { trans } from '@/lib/i18n';
+import { supplierBreadcrumbs } from '@/lib/srm/supplierBreadcrumbs';
+
+defineOptions({
+    layout: (props: { supplier: { id: number; name: string } }) =>
+        supplierBreadcrumbs(props.supplier),
+});
 
 const props = defineProps<{
     supplier: SupplierDetails;
@@ -59,16 +65,6 @@ const props = defineProps<{
         'srm.certificates': string[];
     };
 }>();
-
-setLayoutProps({
-    breadcrumbs: [
-        { title: trans('Suppliers'), href: SupplierController.index() },
-        {
-            title: props.supplier.name,
-            href: SupplierController.show({ supplier: props.supplier.id }),
-        },
-    ],
-});
 
 const isConfirmingArchive = ref(false);
 

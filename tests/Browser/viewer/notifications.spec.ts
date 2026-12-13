@@ -119,7 +119,7 @@ test('a person chooses how many days ahead they are reminded', async ({
     await days.fill('2,5');
     await page.getByRole('button', { name: 'Save reminder period' }).click();
     await expect(
-        page.getByText('The notification days field must be an integer.'),
+        page.getByText('Type a whole number of days from 0 to 90.'),
     ).toBeVisible();
 
     await days.fill('14');

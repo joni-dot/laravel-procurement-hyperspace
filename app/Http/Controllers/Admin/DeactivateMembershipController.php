@@ -28,7 +28,10 @@ class DeactivateMembershipController extends Controller
 
         MembershipDeactivated::dispatch($membership, $request->user());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __(':name was deactivated.', ['name' => $membership->nameForCompany()])]);
+        $message = $membership->joined_at === null
+            ? __('The invitation to :name was withdrawn.', ['name' => $membership->nameForCompany()])
+            : __(':name was deactivated.', ['name' => $membership->nameForCompany()]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return back();
     }

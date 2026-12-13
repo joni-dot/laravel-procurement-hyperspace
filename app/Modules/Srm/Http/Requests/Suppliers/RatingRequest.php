@@ -2,14 +2,19 @@
 
 namespace App\Modules\Srm\Http\Requests\Suppliers;
 
+use App\Concerns\AcceptsWholeNumbers;
 use App\Concerns\DateValidationRules;
 use App\Modules\Srm\Models\RatingCriterion;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Collection;
 
 class RatingRequest extends FormRequest
 {
-    use DateValidationRules;
+    use AcceptsWholeNumbers, DateValidationRules;
+
+    /** @var Collection<int, string>|null the names of the criteria in use, by id, read once */
+    private ?Collection $criteriaInUse = null;
 
     /**
      * Every criterion in use must get a score, so overall scores stay comparable.
@@ -18,7 +23,7 @@ class RatingRequest extends FormRequest
      */
     public function rules(): array
     {
-        $criterionIds = RatingCriterion::query()->inUse()->pluck('id');
+        $criterionIds = $this->criteriaInUse()->keys();
 
         $rules = [
             'rated_on' => ['required', ...$this->dateRules(), 'before_or_equal:today'],
@@ -40,7 +45,23 @@ class RatingRequest extends FormRequest
     {
         return [
             'rated_on' => __('rating date'),
+            'scores' => __('scores'),
             'scores.*' => __('score'),
+        ];
+    }
+
+    /**
+     * Each score is chosen in a list labelled with its criterion's name.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'scores.required_array_keys' => __('Choose a score for every criterion.'),
+            ...$this->criteriaInUse()
+                ->mapWithKeys(fn (string $name, int $id) => ["scores.{$id}" => __('Choose a score for :criterion.', ['criterion' => $name])])
+                ->all(),
         ];
     }
 
@@ -51,7 +72,7 @@ class RatingRequest extends FormRequest
      */
     public function scoresByCriterionId(): array
     {
-        $criterionIds = RatingCriterion::query()->inUse()->pluck('id')->all();
+        $criterionIds = $this->criteriaInUse()->keys()->all();
         $scores = [];
 
         foreach ($criterionIds as $criterionId) {
@@ -64,5 +85,14 @@ class RatingRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->keepDatesText('rated_on');
+        $this->acceptWholeNumbers('scores.*');
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function criteriaInUse(): Collection
+    {
+        return $this->criteriaInUse ??= RatingCriterion::query()->inUse()->pluck('name', 'id');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Srm\Http\Controllers\Suppliers;
 
+use App\Forms\FormVersion;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Srm\Actions\Contracts\DeleteContract;
@@ -10,15 +11,18 @@ use App\Modules\Srm\Comments\CommentFeed;
 use App\Modules\Srm\Enums\ContractStatus;
 use App\Modules\Srm\Enums\ContractValuePeriod;
 use App\Modules\Srm\Enums\Currency;
+use App\Modules\Srm\Forms\ContractEditForm;
 use App\Modules\Srm\Http\Requests\Suppliers\ContractRequest;
 use App\Modules\Srm\Models\Comment;
 use App\Modules\Srm\Models\Contract;
 use App\Modules\Srm\Models\ContractType;
 use App\Modules\Srm\Models\Document;
 use App\Modules\Srm\Models\Supplier;
+use App\Modules\Srm\Suppliers\SupplierEditForm;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -76,26 +80,36 @@ class ContractController extends Controller
         return to_route('suppliers.contracts.show', [$supplier, $contract]);
     }
 
-    public function edit(Supplier $supplier, Contract $contract): Response
+    public function edit(Request $request, Supplier $supplier, Contract $contract): Response|RedirectResponse
     {
+        // The form's Reload after the supplier was archived meanwhile: its page says so and offers Restore. The
+        // refused save itself comes back here first and stays on the form, so what was typed isn't lost.
+        if ($supplier->isArchived() && ! FormVersion::refusedSaveShownOn($request)) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => __('This supplier is archived. Restore it to make changes.')]);
+
+            return to_route('suppliers.show', $supplier);
+        }
+
+        $values = ContractEditForm::values($contract);
+
         return Inertia::render('srm/suppliers/contracts/Edit', [
             ...$this->formOptions(),
             'supplier' => $supplier->only(['id', 'name']),
-            'contract' => [
-                ...$contract->only([
-                    'id', 'title', 'contract_number', 'contract_type_id', 'status', 'owner_user_id', 'auto_renews',
-                    'renewal_term_months', 'notice_period_days', 'value', 'currency_code', 'value_period', 'notes',
-                ]),
-                'starts_on' => $contract->starts_on?->toDateString(),
-                'ends_on' => $contract->ends_on?->toDateString(),
-                'reminder_days' => $contract->reminders()->orderByDesc('days_before')->pluck('days_before'),
-            ],
+            'contract' => ['id' => $contract->id, ...$values],
+            'formVersion' => FormVersion::of($values),
         ]);
     }
 
     public function update(ContractRequest $request, Supplier $supplier, Contract $contract, SaveContract $saveContract): RedirectResponse
     {
-        $saveContract->handle($contract, $request->contractAttributes(), $request->reminderDays());
+        DB::transaction(function () use ($request, $supplier, $contract, $saveContract): void {
+            // The supplier too, so it can't be archived between the check and the save.
+            SupplierEditForm::ensureNotArchived(Supplier::query()->whereKey($supplier->id)->lockForUpdate()->firstOrFail());
+            $current = Contract::query()->whereKey($contract->id)->lockForUpdate()->firstOrFail();
+            FormVersion::ensureCurrent($request->formVersion(), ContractEditForm::values($current), ContractEditForm::outdatedMessage());
+
+            $saveContract->handle($contract, $request->contractAttributes(), $request->reminderDays());
+        });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Contract updated.')]);
 

@@ -30,6 +30,7 @@ class UpdatePackageSupplierRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'status' => __('Choose a quote status from the list.'),
             'note.max' => __('Keep the note to :max characters or fewer.', ['max' => StorePackageSupplierRequest::MAX_NOTE_LENGTH]),
         ];
     }

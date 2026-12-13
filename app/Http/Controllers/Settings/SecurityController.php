@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireSecondFactorForSignInChanges;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -33,8 +34,8 @@ class SecurityController extends Controller
                         'id' => $passkey->id,
                         'name' => $passkey->name,
                         'authenticator' => $passkey->authenticator,
-                        'created_at_diff' => $passkey->created_at->diffForHumans(),
-                        'last_used_at_diff' => $passkey->last_used_at?->diffForHumans(),
+                        'created_at_diff' => self::howLongAgo($passkey->created_at),
+                        'last_used_at_diff' => $passkey->last_used_at === null ? null : self::howLongAgo($passkey->last_used_at),
                     ])
                     ->values()
                     ->all()
@@ -54,6 +55,14 @@ class SecurityController extends Controller
         }
 
         return Inertia::render('settings/Security', $props);
+    }
+
+    /**
+     * A passkey added or used a moment ago would read "0 seconds ago".
+     */
+    private static function howLongAgo(CarbonInterface $time): string
+    {
+        return $time->diffInSeconds(now(), absolute: true) < 60 ? __('just now') : $time->diffForHumans();
     }
 
     /**
