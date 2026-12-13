@@ -91,7 +91,11 @@ function isInCategory(categoryId: number): boolean {
                 <FormField
                     id="responsible_user_id"
                     :label="$t('Responsible buyer')"
-                    :hint="$t('Gets the certificate reminders')"
+                    :hint="
+                        $t(
+                            'Gets the certificate reminders, and the reminders of contracts without an owner',
+                        )
+                    "
                     :error="errors.responsible_user_id"
                 >
                     <NativeSelect

@@ -62,6 +62,8 @@ class CertificateRequest extends FormRequest
     {
         return [
             ...$this->reminderDayMessages(self::MAX_REMINDERS),
+            // The types as the Add certificate dialog's hint names them.
+            'file.extensions' => __('Choose a PDF, JPG or PNG file.'),
             'file.mimes' => __('This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.'),
         ];
     }

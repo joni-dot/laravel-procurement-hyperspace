@@ -2,18 +2,22 @@
 
 namespace Tests\Feature\Srm\Certificates;
 
+use App\Models\Membership;
 use App\Models\User;
 use App\Modules\Srm\Models\Certificate;
 use App\Modules\Srm\Models\CertificateType;
 use App\Modules\Srm\Models\Supplier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
 
 class CertificateTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const string OTHER_TYPE = 'Choose a PDF, JPG or PNG file.';
 
     private Supplier $supplier;
 
@@ -94,7 +98,32 @@ class CertificateTest extends TestCase
         $this->post(route('suppliers.certificates.store', $this->supplier), [
             ...$this->validInput(),
             'file' => UploadedFile::fake()->create('certificate.html', 10, 'application/pdf'),
-        ])->assertSessionHasErrors('file');
+        ])->assertSessionHasErrors(['file' => self::OTHER_TYPE]);
+
+        $this->assertSame(0, Certificate::count());
+    }
+
+    /**
+     * Named the way the Add certificate dialog's hint names them, which are fewer than a document's.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function filesOfOtherTypes(): array
+    {
+        return [
+            'a picture of another type' => ['logo.svg', 'image/svg+xml'],
+            'a Word file, which documents take but certificates don\'t' => ['certificate.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            'a file without an extension' => ['certificate', 'application/pdf'],
+        ];
+    }
+
+    #[DataProvider('filesOfOtherTypes')]
+    public function test_a_file_of_a_type_that_is_not_allowed_is_told_which_types_are(string $name, string $mimeType)
+    {
+        $this->post(route('suppliers.certificates.store', $this->supplier), [
+            ...$this->validInput(),
+            'file' => UploadedFile::fake()->create($name, 10, $mimeType),
+        ])->assertSessionHasErrors(['file' => self::OTHER_TYPE]);
 
         $this->assertSame(0, Certificate::count());
     }
@@ -218,6 +247,38 @@ class CertificateTest extends TestCase
 
         auth()->logout();
         $this->get(route('suppliers.certificates.download', [$this->supplier, $certificate]))->assertRedirect(route('login'));
+    }
+
+    /**
+     * The Add certificate dialog says where this supplier's reminders go: to the responsible buyer while they are
+     * active in the company, as SendCertificateReminders decides, else to the reminder email in Supplier settings.
+     */
+    public function test_the_supplier_page_tells_editors_whether_the_responsible_buyer_gets_the_reminders()
+    {
+        $leftTheCompany = User::factory()->buyer()->create();
+        Membership::query()->where('user_id', $leftTheCompany->id)->update(['deactivated_at' => now()]);
+
+        $cases = [
+            'no responsible buyer' => [null, false],
+            'an active responsible buyer' => [User::factory()->buyer()->create()->id, true],
+            'a deactivated account' => [User::factory()->buyer()->deactivated()->create()->id, false],
+            'a membership that ended' => [$leftTheCompany->id, false],
+        ];
+
+        foreach ($cases as $case => [$responsibleUserId, $getsReminders]) {
+            $this->supplier->update(['responsible_user_id' => $responsibleUserId]);
+
+            $this->assertSame($getsReminders, $this->get(route('suppliers.show', $this->supplier))->inertiaProps('supplier.responsible_buyer_gets_reminders'), $case);
+        }
+    }
+
+    public function test_viewers_are_not_told_whether_the_responsible_buyer_is_still_active()
+    {
+        $this->supplier->update(['responsible_user_id' => User::factory()->buyer()->deactivated()->create()->id]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('suppliers.show', $this->supplier))
+            ->assertInertia(fn ($page) => $page->where('supplier.responsible_buyer_gets_reminders', null));
     }
 
     public function test_viewers_cannot_add_certificates()

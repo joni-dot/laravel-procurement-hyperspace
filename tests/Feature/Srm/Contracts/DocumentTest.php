@@ -29,6 +29,8 @@ class DocumentTest extends TestCase
 
     private const string DAMAGED = 'This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.';
 
+    private const string OTHER_TYPE = 'Choose a PDF, JPG, PNG, Word (.docx) or Excel (.xlsx) file.';
+
     private const string TOO_MANY_PARTS = 'This file has too many parts to check for macros. Save it with fewer pictures or split it into smaller files, then upload it again.';
 
     private Supplier $supplier;
@@ -170,10 +172,35 @@ class DocumentTest extends TestCase
         $this->assertSame(0, Document::count());
     }
 
-    public function test_a_file_of_a_type_that_is_not_allowed_is_told_which_types_are()
+    /**
+     * Named the way the Upload document dialog's hint names them, not as a list of extensions.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function filesOfOtherTypes(): array
     {
-        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => UploadedFile::fake()->create('run.exe', 10, 'application/x-msdownload')])
-            ->assertSessionHasErrors(['file' => 'The file field must have one of the following extensions: pdf, jpg, jpeg, png, docx, xlsx.']);
+        return [
+            'a program' => ['run.exe', 'application/x-msdownload'],
+            'a web page named as such, whatever its content' => ['agreement.html', 'application/pdf'],
+            'a macro-enabled workbook' => ['prices.xlsm', 'application/vnd.ms-excel.sheet.macroEnabled.12'],
+            'a file without an extension' => ['agreement', 'application/pdf'],
+        ];
+    }
+
+    #[DataProvider('filesOfOtherTypes')]
+    public function test_a_file_of_a_type_that_is_not_allowed_is_told_which_types_are(string $name, string $mimeType)
+    {
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => UploadedFile::fake()->create($name, 10, $mimeType)])
+            ->assertSessionHasErrors(['file' => self::OTHER_TYPE]);
+    }
+
+    public function test_a_contract_document_of_a_type_that_is_not_allowed_is_told_which_types_are()
+    {
+        $contract = Contract::factory()->for($this->supplier)->create();
+
+        $this->post(route('suppliers.contracts.documents.store', [$this->supplier, $contract]), [
+            'file' => UploadedFile::fake()->create('logo.svg', 10, 'image/svg+xml'),
+        ])->assertSessionHasErrors(['file' => self::OTHER_TYPE]);
     }
 
     public function test_an_office_file_without_its_list_of_content_types_is_rejected()

@@ -146,7 +146,7 @@ function reminderBoxLabel(number: number): string {
                     :label="$t('Contract owner')"
                     :hint="
                         $t(
-                            'Gets the reminders. If empty, they go to the responsible buyer.',
+                            'Gets the reminders in their bell and daily summary email. If empty, the supplier\'s responsible buyer gets them; without one, they are emailed to the reminder email an admin sets in Supplier settings, if one is set.',
                         )
                     "
                     :error="errors.owner_user_id"
@@ -239,7 +239,7 @@ function reminderBoxLabel(number: number): string {
 
             <fieldset class="space-y-2">
                 <legend class="text-sm font-medium">
-                    {{ $t('Email reminders') }}
+                    {{ $t('Reminders') }}
                 </legend>
                 <p v-if="!endsOn" class="text-sm text-muted-foreground">
                     {{ $t('Set an end date to get reminders.') }}

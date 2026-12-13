@@ -41,7 +41,7 @@ defineProps<{
                 :label="$t('Reminder email')"
                 :hint="
                     $t(
-                        'Certificate reminders for suppliers without a responsible buyer go here, e.g. a shared procurement mailbox.',
+                        'Certificate and contract reminders that have no responsible buyer or contract owner to go to are emailed here, e.g. a shared procurement mailbox.',
                     )
                 "
                 :error="errors.reminder_email"

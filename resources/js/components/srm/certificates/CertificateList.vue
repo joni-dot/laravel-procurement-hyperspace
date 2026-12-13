@@ -24,6 +24,7 @@ const props = defineProps<{
     certificates: Certificate[];
     certificateTypes: CertificateType[];
     canEdit: boolean;
+    responsibleBuyerGetsReminders: boolean;
     hiddenColumns: string[];
 }>();
 
@@ -195,6 +196,7 @@ function reminderSummary(certificate: Certificate): string {
         v-if="isAdding"
         :supplier-id="supplierId"
         :certificate-types="certificateTypes"
+        :responsible-buyer-gets-reminders="responsibleBuyerGetsReminders"
         :open="true"
         @update:open="isAdding = false"
     />
@@ -204,6 +206,7 @@ function reminderSummary(certificate: Certificate): string {
         :supplier-id="supplierId"
         :certificate-types="certificateTypes"
         :certificate="certificateBeingEdited"
+        :responsible-buyer-gets-reminders="responsibleBuyerGetsReminders"
         :open="true"
         @update:open="certificateBeingEdited = null"
     />
