@@ -463,7 +463,8 @@ test('a quantity that could be a thousand is saved with the meaning chosen by a 
         page.getByText('Is this a thousand or a number with three decimals?'),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Save as 2125' }).click();
-    await expect(page.getByText('Package saved.')).toBeVisible();
+    // The toast of an earlier save may still be showing.
+    await expect(page.getByText('Package saved.').last()).toBeVisible();
     await expect(page.getByText('2125', { exact: true })).toBeVisible();
 
     await edit.click();
@@ -484,7 +485,8 @@ test('a quantity that could be a thousand is saved with the meaning chosen by a 
     await expect(packageTitle).toHaveAttribute('aria-invalid', 'true');
     await packageTitle.fill('Ambiguous quantity pump');
     await page.getByRole('button', { name: 'Save package' }).click();
-    await expect(page.getByText('Package saved.')).toBeVisible();
+    // The toast of an earlier save may still be showing.
+    await expect(page.getByText('Package saved.').last()).toBeVisible();
     await expect(page.getByText('3250', { exact: true })).toBeVisible();
 
     // On a phone the answers are brought into view with the question, not left under the bottom edge.

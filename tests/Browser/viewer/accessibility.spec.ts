@@ -85,6 +85,13 @@ test('"Skip to content" is the first thing the keyboard reaches and moves focus 
     await page.goto(`${company}/suppliers`);
     const skipLink = page.getByRole('link', { name: 'Skip to content' });
     const content = page.getByTestId('page-content');
+    // From the top of a drawn page: on a slow runner the first Tab came before the page was ready.
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Suppliers' }),
+    ).toBeVisible();
+    await page.evaluate(() =>
+        (document.activeElement as HTMLElement | null)?.blur(),
+    );
 
     await page.keyboard.press('Tab');
     await expect(skipLink).toBeFocused();
