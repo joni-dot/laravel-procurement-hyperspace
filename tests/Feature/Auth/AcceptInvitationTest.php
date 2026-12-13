@@ -51,7 +51,9 @@ class AcceptInvitationTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('auth/AcceptInvitation')
                 ->where('email', 'new@example.com')
-                ->where('name', 'Nina New')
+                ->where('invitedName', 'Nina New')
+                // The page's own values never replace the shared ones: the layout names the product with "name".
+                ->where('name', config('app.name'))
             );
     }
 
@@ -62,7 +64,7 @@ class AcceptInvitationTest extends TestCase
         $membership = app(InviteMember::class)->handle($this->company, 'Kim Virtanen', 'kim@example.com', Role::Viewer);
         $link = Notification::sent($membership->user, UserInvitation::class)->last()->toMail($membership->user)->actionUrl;
 
-        $this->get($link)->assertInertia(fn (AssertableInertia $page) => $page->where('name', 'Kim Virtanen'));
+        $this->get($link)->assertInertia(fn (AssertableInertia $page) => $page->where('invitedName', 'Kim Virtanen'));
     }
 
     public function test_a_new_account_sets_its_password_joins_and_is_signed_in()
@@ -146,7 +148,7 @@ class AcceptInvitationTest extends TestCase
         $this->post(route('invitation.store'), [
             ...$this->setPasswordInput($link),
             'password_confirmation' => 'something-else',
-        ])->assertSessionHasErrors('password');
+        ])->assertSessionHasErrors(['password' => 'The two passwords don’t match.']);
     }
 
     public function test_invited_people_cannot_sign_in_before_setting_a_password()

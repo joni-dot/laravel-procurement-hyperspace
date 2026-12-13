@@ -68,6 +68,17 @@ export const suspendedCompany = {
     member: 'paused-member@browser-test.example',
 } as const;
 
+// A company whose admin deactivates its member, for the test that Back then shows nothing of it.
+// Neither has a saved sign-in; the test signs both in itself.
+export const losingCompany = {
+    name: 'Browser Leaving Company',
+    url: '/browser-leaving',
+    admin: 'leaving-admin@browser-test.example',
+    member: 'leaving-member@browser-test.example',
+    memberName: 'Browser Leaving Member',
+    supplierName: 'Leaving Company Supplier',
+} as const;
+
 export const seeded = {
     supplierUrl: `${company}/suppliers/1`,
     supplierName: 'Browser Test Supplier',

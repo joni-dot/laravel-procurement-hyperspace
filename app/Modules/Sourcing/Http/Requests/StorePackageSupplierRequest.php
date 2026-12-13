@@ -37,6 +37,7 @@ class StorePackageSupplierRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'status' => __('Choose a quote status from the list.'),
             'supplier_id.*' => __('Choose a supplier from the list.'),
             'note.max' => __('Keep the note to :max characters or fewer.', ['max' => self::MAX_NOTE_LENGTH]),
         ];

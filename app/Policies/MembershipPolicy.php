@@ -36,9 +36,15 @@ class MembershipPolicy
         return $this->update($actor, $membership) && $membership->deactivated_at === null;
     }
 
+    /**
+     * Only someone who was in the company comes back. A withdrawn invitation is invited again instead,
+     * which sends a new link.
+     */
     public function reactivate(User $actor, Membership $membership): bool
     {
-        return $this->update($actor, $membership) && $membership->deactivated_at !== null;
+        return $this->update($actor, $membership)
+            && $membership->joined_at !== null
+            && $membership->deactivated_at !== null;
     }
 
     public function resendInvitation(User $actor, Membership $membership): bool

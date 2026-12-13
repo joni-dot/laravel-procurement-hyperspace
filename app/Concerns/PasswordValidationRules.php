@@ -21,6 +21,19 @@ trait PasswordValidationRules
     }
 
     /**
+     * Add to messages() wherever passwordRules() are used: the confirmation is a second box, so its message
+     * speaks of both.
+     *
+     * @return array<string, string>
+     */
+    protected function passwordMessages(): array
+    {
+        return [
+            'password.confirmed' => __('The two passwords don’t match.'),
+        ];
+    }
+
+    /**
      * bcrypt reads only the first 72 bytes, so the rest of a longer password would quietly not count.
      */
     private function fitsTheHash(string $attribute, mixed $value, Closure $fail): void

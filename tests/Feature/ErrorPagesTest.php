@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Auth\SessionChecks;
 use App\Auth\SignInVersion;
 use App\Companies\CurrentCompany;
+use App\Companies\NavigationCompany;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Responses\ErrorAnswers;
 use App\Models\Company;
@@ -14,6 +16,7 @@ use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Route;
 use Inertia\Support\SessionKey;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Concerns\ReadsInertiaPages;
 use Tests\Concerns\ReadsSecurityLog;
@@ -182,9 +185,77 @@ class ErrorPagesTest extends TestCase
                 'unreadNotificationCount' => 0,
             ]);
             $this->assertStringNotContainsString($lost->name, (string) $response->getContent());
+            // Back must not show the company's pages the browser kept from before.
+            $this->assertClearsHistory($response);
         }
 
         $this->enterCompany($lost);
+    }
+
+    public function test_a_page_refused_to_a_signed_in_person_makes_the_browser_forget_the_pages_it_kept()
+    {
+        $user = User::factory()->create();
+
+        foreach ([403, 404] as $status) {
+            foreach ([$this->inertiaHeaders(), []] as $headers) {
+                $response = $this->actingAs($user)->get("/settings/answer-for-test/{$status}", $headers)->assertStatus($status);
+
+                $this->assertClearsHistory($response);
+            }
+        }
+    }
+
+    public function test_a_refused_change_makes_the_browser_forget_the_pages_it_kept()
+    {
+        $this->actingAs(User::factory()->create());
+        $page = url('/settings/profile');
+
+        foreach ([403, 404] as $status) {
+            $this->post("/settings/answer-for-test/{$status}", [], $this->fromApp($page))
+                ->assertStatus(303)
+                ->assertSessionHas(SessionKey::CLEAR_HISTORY, true);
+
+            // The page the change goes back to carries it to the browser.
+            $this->assertClearsHistory($this->get($page, $this->inertiaHeaders())->assertOk());
+        }
+    }
+
+    public function test_answers_that_refuse_nobody_keep_the_pages_the_browser_kept()
+    {
+        $user = User::factory()->create();
+        $page = url('/settings/profile');
+
+        // A guest has no account whose pages the browser could have kept.
+        $this->assertClearsHistory($this->get('/settings/answer-for-test/404', $this->inertiaHeaders())->assertNotFound(), false);
+
+        // An expired page or too many tries: the person still has every right they had.
+        $this->actingAs($user)->post('/settings/expired-for-test', [], $this->fromApp($page))->assertSessionMissing(SessionKey::CLEAR_HISTORY);
+        $this->post('/settings/answer-for-test/429', [], $this->fromApp($page))->assertSessionMissing(SessionKey::CLEAR_HISTORY);
+        $this->assertClearsHistory($this->get('/settings/answer-for-test/429', $this->inertiaHeaders())->assertStatus(429), false);
+        $this->assertClearsHistory($this->get($page, $this->inertiaHeaders())->assertOk(), false);
+    }
+
+    public function test_a_refusal_whose_page_could_not_be_drawn_leaves_nothing_for_a_later_page()
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $this->app->bind(HandleInertiaRequests::class, fn () => new class(app(NavigationCompany::class)) extends HandleInertiaRequests
+        {
+            public function share(Request $request): array
+            {
+                throw new RuntimeException('The shared data failed.');
+            }
+        });
+        $request = Request::create('/settings/answer-for-test/404', 'GET', server: ['HTTP_X_INERTIA' => 'true']);
+        $request->setLaravelSession(app('session.store'));
+        $request->setUserResolver(fn () => $user);
+        SessionChecks::markPassed($request);
+        $plain = new Response('', 404);
+
+        $this->assertSame($plain, app(ErrorAnswers::class)($plain, new HttpException(404), $request));
+
+        // Otherwise the next ordinary page would clear the history although nothing refused the person.
+        $this->assertFalse(session()->has(SessionKey::CLEAR_HISTORY));
     }
 
     public function test_a_member_who_lost_one_company_sees_their_other_company_only()

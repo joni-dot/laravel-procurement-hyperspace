@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, setLayoutProps } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import ContractController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ContractController';
 import ShowContractHistoryController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/ShowContractHistoryController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
@@ -7,29 +7,37 @@ import AuditHistory from '@/components/audit/AuditHistory.vue';
 import Heading from '@/components/Heading.vue';
 import { trans } from '@/lib/i18n';
 import type { AuditHistoryEntry, CursorPaginated } from '@/types';
+import { supplierBreadcrumbs } from '@/lib/srm/supplierBreadcrumbs';
 
-const props = defineProps<{
+defineOptions({
+    layout: (props: {
+        supplier: { id: number; name: string };
+        contract: { id: number; title: string };
+    }) =>
+        supplierBreadcrumbs(
+            props.supplier,
+            {
+                title: props.contract.title,
+                href: ContractController.show({
+                    supplier: props.supplier.id,
+                    contract: props.contract.id,
+                }),
+            },
+            {
+                title: trans('History'),
+                href: ShowContractHistoryController({
+                    supplier: props.supplier.id,
+                    contract: props.contract.id,
+                }),
+            },
+        ),
+});
+
+defineProps<{
     supplier: { id: number; name: string };
     contract: { id: number; title: string };
     history: CursorPaginated<AuditHistoryEntry>;
 }>();
-
-const route = { supplier: props.supplier.id, contract: props.contract.id };
-
-setLayoutProps({
-    breadcrumbs: [
-        { title: trans('Suppliers'), href: SupplierController.index() },
-        {
-            title: props.supplier.name,
-            href: SupplierController.show({ supplier: props.supplier.id }),
-        },
-        { title: props.contract.title, href: ContractController.show(route) },
-        {
-            title: trans('History'),
-            href: ShowContractHistoryController(route),
-        },
-    ],
-});
 </script>
 
 <template>

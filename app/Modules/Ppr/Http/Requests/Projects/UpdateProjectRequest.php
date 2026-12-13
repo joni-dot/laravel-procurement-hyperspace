@@ -25,4 +25,25 @@ class UpdateProjectRequest extends FormRequest
             ...$this->riskWarningRules(),
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return $this->projectDetailAttributes();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [...$this->projectDetailMessages(), ...$this->riskWarningMessages()];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->acceptRiskWarningDays();
+    }
 }

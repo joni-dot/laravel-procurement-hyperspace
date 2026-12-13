@@ -78,6 +78,9 @@ test('a member sees only their own projects and cannot create one', async ({
     await page.goto(`${company}/projects`);
 
     await expect(
+        page.getByText('The projects you are a member of'),
+    ).toBeVisible();
+    await expect(
         page.getByRole('link', { name: projects.visible.name }),
     ).toBeVisible();
     await expect(page.getByText(projects.hidden.name)).toHaveCount(0);

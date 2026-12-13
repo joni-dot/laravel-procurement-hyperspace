@@ -4,7 +4,6 @@ namespace App\Http\Requests\Platform;
 
 use App\Concerns\CompanyValidationRules;
 use App\Concerns\LowercasesInput;
-use App\Enums\Role;
 use App\Models\Company;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -65,7 +64,7 @@ class InviteFirstAdminRequest extends FormRequest
      */
     private function isDemoFirstAdmin(Company $company): bool
     {
-        $firstAdmin = $company->memberships()->where('role', Role::Admin)->oldest('id')->first();
+        $firstAdmin = $company->firstAdminMembership()->first();
 
         return $firstAdmin !== null
             && mb_strtolower((string) ($firstAdmin->known_email ?? $firstAdmin->user?->email)) === $this->input('admin_email');

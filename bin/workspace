@@ -1,0 +1,350 @@
+#!/usr/bin/env bash
+# Workspaces, for working on several changes at the same time. A workspace is a second checkout of this
+# repository (a git worktree) on a branch of its own, in ../<project>-workspaces/<name>, with containers,
+# a database, Redis, Mailpit and ports of its own. So its app, tests and browser tests never touch the
+# main folder's or another workspace's, and every script in bin/ works inside it as in the main folder.
+# Run from the host, in the main folder or in any workspace.
+#
+#   bin/workspace new <name> <branch> [--demo-data]   creates it: an existing branch, or a new one from origin/main
+#   bin/workspace list                                every workspace: branch, address, whether it runs
+#   bin/workspace start <name>                        starts its containers (after stop, or after Docker restarted)
+#   bin/workspace stop <name>                         stops its containers to free memory; files and database stay
+#   bin/workspace remove <name> [--force]             removes its containers, database and folder (the branch stays)
+#   bin/workspace path <name>                         prints its folder
+#
+# new is safe to run again: it picks up where an interrupted run stopped. --demo-data also adds the large
+# demo data (about 2,000 suppliers and a project of 3,000 packages; a few minutes). remove refuses while
+# the workspace has uncommitted changes or commits that aren't on GitHub, unless --force.
+set -euo pipefail
+
+usage() {
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+main="$(cd "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
+project="$(basename "$main")"
+root="$(dirname "$main")/${project}-workspaces"
+# Each workspace's ports are the main folder's plus 10 times its slot number. That keeps every port
+# apart while the main folder's ports end in different digits or lie more than 90 apart, as the ports
+# in .env.example do.
+max_slots=9
+
+action="${1:-}"
+[ -n "$action" ] || usage
+shift
+
+env_value() {
+    sed -n "s/^$1=//p" "$2" | tail -n 1 | tr -d '"'
+}
+
+compose_project() {
+    echo "${project}-ws-$1"
+}
+
+# Prints the names of the workspaces that exist, one per line.
+workspaces() {
+    git -C "$main" worktree list --porcelain | sed -n "s|^worktree ${root}/||p" | sort
+}
+
+if [ "$action" = list ]; then
+    found=false
+    while IFS= read -r name; do
+        found=true
+        dir="$root/$name"
+        branch="$(git -C "$dir" branch --show-current 2>/dev/null || echo '?')"
+        url="$(env_value APP_URL "$dir/.env" 2>/dev/null || true)"
+        if [ -n "$(docker ps --quiet --filter "label=com.docker.compose.project=$(compose_project "$name")" \
+            --filter label=com.docker.compose.service=laravel.test 2>/dev/null)" ]; then
+            state=running
+        else
+            state=stopped
+        fi
+        printf '%-20s %-8s %-40s %s\n' "$name" "$state" "$branch" "${url:-(not set up)}"
+    done < <(workspaces)
+    [ "$found" = true ] || echo "No workspaces yet. Start one with: bin/workspace new <name> <branch>"
+    exit 0
+fi
+
+name="${1:-}"
+[ -n "$name" ] || usage
+shift
+
+# The name becomes part of folder, container and cookie names, so only short lowercase names are allowed.
+if ! [[ "$name" =~ ^[a-z0-9]{1,20}$ ]]; then
+    echo "The workspace name may only have lowercase letters and digits (at most 20): $name" >&2
+    exit 2
+fi
+
+dir="$root/$name"
+compose_name="$(compose_project "$name")"
+
+is_workspace() {
+    workspaces | grep -qx "$name"
+}
+
+require_workspace() {
+    if ! is_workspace; then
+        echo "There is no workspace '$name'. bin/workspace list shows them." >&2
+        exit 1
+    fi
+}
+
+in_workspace() {
+    (cd "$dir" && "$@")
+}
+
+in_app() {
+    in_workspace docker compose exec -T -u sail laravel.test "$@"
+}
+
+# The app and the queue worker (invitations and other emails go through the queue). Docker starts the
+# database, Redis and Mailpit with them. The scheduler stays off: `artisan schedule:run` runs it once.
+start_containers() {
+    quietly in_workspace docker compose up --detach --wait laravel.test queue
+}
+
+# Docker reports every container's progress; only a failure is worth showing.
+quietly() {
+    local log
+    log="$(mktemp)"
+    if ! "$@" >"$log" 2>&1; then
+        cat "$log" >&2
+        rm -f "$log"
+        exit 1
+    fi
+    rm -f "$log"
+}
+
+used_slots() {
+    local other
+    while IFS= read -r other; do
+        [ "$other" = "$name" ] || env_value WORKSPACE_SLOT "$root/$other/.env" 2>/dev/null || true
+    done < <(workspaces)
+}
+
+free_slot() {
+    local slot used
+    used="$(used_slots)"
+    for slot in $(seq 1 "$max_slots"); do
+        grep -qx "$slot" <<<"$used" || { echo "$slot"; return; }
+    done
+    echo "All $max_slots workspace slots are taken; remove one first (bin/workspace list)." >&2
+    exit 1
+}
+
+# Sets one setting in the workspace's .env. The values are ours (numbers and the workspace name).
+set_env() {
+    local file="$dir/.env"
+    grep -v "^$1=" "$file" > "$file.new" || true
+    printf '%s=%s\n' "$1" "$2" >> "$file.new"
+    mv "$file.new" "$file"
+}
+
+port() {
+    local base
+    base="$(env_value "$1" "$main/.env")"
+    echo $(( ${base:-$2} + 10 * slot ))
+}
+
+# Written once: a port changed by hand in the workspace's .env (one another program uses) is kept.
+write_env() {
+    local slot app_port
+    [ -z "$(env_value WORKSPACE_SLOT "$dir/.env" 2>/dev/null || true)" ] || return 0
+    slot="$(free_slot)"
+    cp "$main/.env" "$dir/.env"
+
+    app_port="$(port APP_PORT 80)"
+    set_env WORKSPACE_SLOT "$slot"
+    # Docker names the containers, network and volumes after this, so they are the workspace's own.
+    set_env COMPOSE_PROJECT_NAME "$compose_name"
+    set_env APP_PORT "$app_port"
+    set_env VITE_PORT "$(port VITE_PORT 5173)"
+    set_env FORWARD_DB_PORT "$(port FORWARD_DB_PORT 5432)"
+    set_env FORWARD_REDIS_PORT "$(port FORWARD_REDIS_PORT 6379)"
+    set_env FORWARD_MAILPIT_PORT "$(port FORWARD_MAILPIT_PORT 1025)"
+    set_env FORWARD_MAILPIT_DASHBOARD_PORT "$(port FORWARD_MAILPIT_DASHBOARD_PORT 8025)"
+    # Browsers keep cookies per host name, not per port: a host name of its own keeps each workspace's
+    # sign-in apart from the main app's in the same browser. Every *.localhost name means this computer.
+    set_env APP_URL "http://${name}.localhost:${app_port}"
+    set_env SESSION_COOKIE "${compose_name}-session"
+}
+
+# vendor/ and node_modules/ aren't in git. Copying the main folder's is much faster than downloading
+# them; composer and pnpm then bring them in line with this branch's lock files.
+copy_dependencies() {
+    local folder
+    for folder in vendor node_modules; do
+        if [ ! -d "$dir/$folder" ] && [ -d "$main/$folder" ]; then
+            echo "Copying $folder/ from the main folder..."
+            cp -a --reflink=auto "$main/$folder" "$dir/$folder.partial"
+            mv "$dir/$folder.partial" "$dir/$folder"
+        fi
+    done
+    if [ ! -d "$dir/vendor" ]; then
+        echo 'The main folder has no vendor/ to copy; install it there first (README "Getting started").' >&2
+        exit 1
+    fi
+}
+
+# Finished steps are marked in the workspace's .env, which git ignores, so running new again skips them.
+is_done() {
+    [ "$(env_value "WORKSPACE_$1" "$dir/.env")" = done ]
+}
+
+mark_done() {
+    set_env "WORKSPACE_$1" done
+}
+
+# The healthcheck asks over the socket, which answers while the first start is still setting up the
+# database; the network port opens only once that is finished.
+wait_for_database() {
+    for _ in $(seq 1 60); do
+        in_workspace docker compose exec -T pgsql pg_isready -q -h 127.0.0.1 && return
+        sleep 1
+    done
+    echo "The workspace's database didn't start within a minute: docker compose logs pgsql (in $dir)" >&2
+    exit 1
+}
+
+set_up_app() {
+    echo 'Installing dependencies...'
+    in_app composer install --no-interaction --no-progress --quiet
+    in_app pnpm install --frozen-lockfile --silent
+
+    # A key of its own: nothing signed or encrypted in one workspace is accepted by another.
+    if ! is_done KEY; then
+        in_app php artisan key:generate --force --no-interaction >/dev/null
+        mark_done KEY
+    fi
+    ls "$dir"/storage/oauth-*.key >/dev/null 2>&1 || in_app php artisan passport:keys --no-interaction >/dev/null
+
+    echo 'Preparing the database...'
+    wait_for_database
+    in_app php artisan migrate --database=owner --force --no-interaction >/dev/null
+    if ! is_done SEEDED; then
+        in_app php artisan db:seed --force --no-interaction >/dev/null
+        mark_done SEEDED
+    fi
+}
+
+add_demo_data() {
+    local seeder
+    ! is_done DEMO_DATA || return 0
+    echo 'Adding the demo data (a few minutes)...'
+    for seeder in DemoSupplierSeeder DemoCertificateSeeder DemoContractSeeder DemoRatingSeeder DemoProjectSeeder; do
+        in_app php artisan db:seed --class="$seeder" --force --no-interaction >/dev/null
+    done
+    mark_done DEMO_DATA
+}
+
+build_frontend() {
+    echo 'Building the frontend...'
+    # The same lock tests/Browser/run.sh and bin/qa-app take, in this workspace's own git folder.
+    (
+        exec 8>"$(git -C "$dir" rev-parse --path-format=absolute --git-dir)/frontend-build.lock"
+        flock 8
+        in_app pnpm run build --emptyOutDir=false >/dev/null
+    )
+}
+
+create_worktree() {
+    local branch="$1"
+    is_workspace && return 0
+    if [ -e "$dir" ]; then
+        echo "$dir already exists but isn't a workspace of this repository; move it away first." >&2
+        exit 1
+    fi
+    git -C "$main" fetch --quiet origin
+    mkdir -p "$root"
+    if git -C "$main" show-ref --verify --quiet "refs/heads/$branch"; then
+        git -C "$main" worktree add --quiet "$dir" "$branch"
+    elif git -C "$main" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+        git -C "$main" worktree add --quiet --track -b "$branch" "$dir" "origin/$branch"
+    else
+        # --no-track: the new branch isn't main, so main mustn't become where it pushes.
+        git -C "$main" worktree add --quiet --no-track -b "$branch" "$dir" origin/main
+    fi
+}
+
+# Commits on the workspace's branch that no branch on GitHub has.
+unpushed_commits() {
+    git -C "$dir" rev-list --count HEAD --not --remotes
+}
+
+case "$action" in
+    new)
+        branch="${1:-}"
+        [ -n "$branch" ] && [ "${branch#-}" = "$branch" ] || usage
+        shift
+        demo=false
+        case "${1:-}" in
+            '') ;;
+            --demo-data) demo=true ;;
+            *) usage ;;
+        esac
+        git check-ref-format --branch "$branch" >/dev/null
+
+        create_worktree "$branch"
+        if [ "$(git -C "$dir" branch --show-current)" != "$branch" ]; then
+            echo "The workspace '$name' is on $(git -C "$dir" branch --show-current), not $branch." >&2
+            exit 1
+        fi
+        write_env
+        copy_dependencies
+        echo 'Starting its containers...'
+        start_containers
+        set_up_app
+        [ "$demo" = false ] || add_demo_data
+        build_frontend
+        echo
+        echo "Workspace '$name' is ready, on branch $branch."
+        echo "  folder:  $dir"
+        echo "  app:     $(env_value APP_URL "$dir/.env")   (test@example.com / password)"
+        echo "  emails:  http://localhost:$(env_value FORWARD_MAILPIT_DASHBOARD_PORT "$dir/.env")"
+        echo "Open the folder in its own editor window or Claude session, and run every command there."
+        ;;
+    start)
+        require_workspace
+        start_containers
+        echo "Workspace '$name' runs at $(env_value APP_URL "$dir/.env")"
+        ;;
+    stop)
+        require_workspace
+        quietly in_workspace docker compose stop
+        echo "Stopped workspace '$name'. bin/workspace start $name starts it again."
+        ;;
+    remove)
+        require_workspace
+        case "$(pwd -P)/" in
+            "$(cd "$dir" && pwd -P)/"*)
+                echo "Run this from the main folder or another workspace, not from inside '$name'." >&2
+                exit 1
+                ;;
+        esac
+        force=false
+        [ "${1:-}" != --force ] || force=true
+        if [ "$force" = false ]; then
+            if [ -n "$(git -C "$dir" status --porcelain)" ]; then
+                echo "Workspace '$name' has uncommitted changes; commit them, or add --force to throw them away." >&2
+                exit 1
+            fi
+            if [ "$(unpushed_commits)" != 0 ]; then
+                echo "Workspace '$name' has commits that aren't on GitHub; push them, or add --force to remove it anyway (the branch stays)." >&2
+                exit 1
+            fi
+        fi
+        # Containers started with `compose run` (bin/qa-app's testers) aren't services; remove them too.
+        docker ps --all --quiet --filter "label=com.docker.compose.project=${compose_name}" | xargs -r docker rm --force >/dev/null
+        in_workspace docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+        git -C "$main" worktree remove --force "$dir"
+        echo "Removed workspace '$name' with its containers and database. Its branch stays."
+        ;;
+    path)
+        require_workspace
+        echo "$dir"
+        ;;
+    *)
+        usage
+        ;;
+esac

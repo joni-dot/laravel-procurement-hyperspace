@@ -22,4 +22,20 @@ class StoreProjectRequest extends FormRequest
             'manager_id' => ['required', 'integer', new ActiveMember],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [...$this->projectDetailAttributes(), 'manager_id' => __('project manager')];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [...$this->projectDetailMessages(), 'manager_id.active_member' => __('Choose a person from the list.')];
+    }
 }

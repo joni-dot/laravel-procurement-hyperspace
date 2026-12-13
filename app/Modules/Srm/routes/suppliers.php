@@ -129,12 +129,13 @@ Route::middleware('auth')->group(function () {
             ->can('viewDetails', Contract::class)
             ->name('suppliers.contracts.history');
 
+        // Like the supplier form: a form of a supplier archived meanwhile is told so (ContractRequest, edit()).
         Route::get('suppliers/{supplier}/contracts/{contract}/edit', [ContractController::class, 'edit'])
-            ->can('update', 'supplier')
+            ->can('useEditForm', 'supplier')
             ->name('suppliers.contracts.edit');
 
         Route::put('suppliers/{supplier}/contracts/{contract}', [ContractController::class, 'update'])
-            ->can('update', 'supplier')
+            ->can('useEditForm', 'supplier')
             ->name('suppliers.contracts.update');
 
         Route::delete('suppliers/{supplier}/contracts/{contract}', [ContractController::class, 'destroy'])

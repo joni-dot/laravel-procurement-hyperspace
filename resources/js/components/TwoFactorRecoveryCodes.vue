@@ -50,12 +50,12 @@ onMounted(async () => {
     <Card class="w-full">
         <CardHeader>
             <CardTitle class="flex gap-3">
-                <LockKeyhole class="size-4" />{{ $t('2FA recovery codes') }}
+                <LockKeyhole class="size-4" />{{ $t('Recovery codes') }}
             </CardTitle>
             <CardDescription>
                 {{
                     $t(
-                        'Recovery codes let you regain access if you lose your 2FA device. Store them in a secure password manager.',
+                        'A recovery code lets you sign in if you lose the phone with your authenticator app. Keep them in a safe place, such as a password manager.',
                     )
                 }}
             </CardDescription>
