@@ -12,6 +12,7 @@ use App\Modules\Srm\Models\Contract;
 use App\Modules\Srm\Models\ContractReminder;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Notifications\ContractsNeedAction;
+use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
@@ -147,6 +148,22 @@ class ContractJobsTest extends TestCase
         $this->assertStringContainsString('[Click](https://evil.example) &lt;b&gt;deal&lt;/b&gt;', $html);
         $this->assertStringNotContainsString('href="https://evil.example"', $html);
         $this->assertStringNotContainsString('987654', $html);
+    }
+
+    public function test_the_plain_text_email_keeps_columns_and_rows_apart()
+    {
+        $first = $this->contractWithReminderDueToday(['title' => 'Cleaning deal'], Supplier::factory()->create(['name' => 'Clean Oy']));
+        $second = $this->contractWithReminderDueToday(['title' => 'Security deal']);
+
+        $mail = (new ContractsNeedAction($this->company->name, collect([$first, $second])->each->refresh()->each->load('supplier')))
+            ->toMail(new AnonymousNotifiable);
+        $text = (string) app(Markdown::class)->renderText($mail->markdown, $mail->data());
+
+        $this->assertStringContainsString("Contract\nSupplier\nDate\n\n", $text);
+        $this->assertStringContainsString("Cleaning deal\nClean Oy\n", $text);
+        $this->assertMatchesRegularExpression('/days?\)\n\nSecurity deal\n/', $text);
+        // The page version is still one table: the blank lines don't let Markdown wrap rows in paragraphs.
+        $this->assertDoesNotMatchRegularExpression('/<p>\s*<(tr|td|th)\b/', (string) $mail->render());
     }
 
     public function test_a_title_with_blank_lines_cannot_add_a_link_to_the_email()

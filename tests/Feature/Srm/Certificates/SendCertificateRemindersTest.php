@@ -11,6 +11,7 @@ use App\Modules\Srm\Models\CertificateReminder;
 use App\Modules\Srm\Models\CertificateType;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Notifications\CertificatesExpiring;
+use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -168,6 +169,22 @@ class SendCertificateRemindersTest extends TestCase
 
         $this->assertStringNotContainsString('href="https://evil.example', $html);
         $this->assertStringContainsString('Pump Oy [Sign in again](https://evil.example/login)', $html);
+    }
+
+    public function test_the_plain_text_email_keeps_columns_and_rows_apart()
+    {
+        $first = $this->certificateWithReminderDueToday(Supplier::factory()->create(['name' => 'Pump Oy']));
+        $second = $this->certificateWithReminderDueToday(Supplier::factory()->create(['name' => 'Valve Ab']));
+
+        $mail = (new CertificatesExpiring($this->company->name, collect([$first, $second])->each->load('supplier', 'type')))
+            ->toMail(new AnonymousNotifiable);
+        $text = (string) app(Markdown::class)->renderText($mail->markdown, $mail->data());
+
+        $this->assertStringContainsString("Supplier\nCertificate\nExpires\n\n", $text);
+        $this->assertStringContainsString("Pump Oy\n{$first->type->name}\n{$first->expires_on->toDateString()} (in ", $text);
+        $this->assertMatchesRegularExpression('/days?\)\n\nValve Ab\n/', $text);
+        // The page version is still one table: the blank lines don't let Markdown wrap rows in paragraphs.
+        $this->assertDoesNotMatchRegularExpression('/<p>\s*<(tr|td|th)\b/', (string) $mail->render());
     }
 
     private function certificateWithReminderDueToday(Supplier $supplier): Certificate
