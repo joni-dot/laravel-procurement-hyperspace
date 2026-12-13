@@ -12,6 +12,7 @@ const WORD = 'verylongwordwithoutanyspaces';
 const longSupplier = `Supplier${WORD.repeat(6)}`;
 const longTitle = `Pump${WORD.repeat(6)}`;
 const projectName = 'Long Names Project for the north site boiler house';
+const subPackageTitle = 'Seal kit';
 const phone = { width: 393, height: 852 };
 
 async function boxOf(locator: Locator) {
@@ -145,6 +146,23 @@ async function createProjectWithLongPackage(page: Page): Promise<string> {
         .selectOption({ label: 'MEC – Mechanical' });
     await page.getByRole('button', { name: 'Add package' }).click();
     await expect(page.getByText('Package LNP-MEC-0001 added.')).toBeVisible();
+
+    // A sub-package, whose page names the long-titled package above it.
+    await page
+        .getByRole('button', {
+            name: 'Add a sub-package under LNP-MEC-0001',
+            exact: true,
+        })
+        .click();
+    const subTitle = page.getByLabel(
+        'Title of a new sub-package under LNP-MEC-0001',
+        { exact: true },
+    );
+    await subTitle.fill(subPackageTitle);
+    await subTitle.press('Enter');
+    await expect(
+        page.getByText('Package LNP-MEC-0001.01 added.'),
+    ).toBeVisible();
 
     return projectUrl;
 }
@@ -335,6 +353,29 @@ test.describe('on a phone', () => {
             entry.getByRole('link', { name: supplier.name }).first(),
             page.getByTestId('audit-history'),
         );
+    });
+
+    test('a long package title wraps on its History page and in the line above its sub-package', async ({
+        page,
+    }) => {
+        const { projectUrl, packageUrl } = await longNamedPackage(page);
+
+        await page.goto(`${packageUrl}/history`);
+        await expectInWindow(page.getByRole('heading', { level: 1 }));
+
+        await page.goto(`${projectUrl}/packages`);
+        await page
+            .getByRole('table', { name: 'Packages' })
+            .getByRole('link', { name: subPackageTitle, exact: true })
+            .click();
+        const above = page.getByRole('navigation', {
+            name: 'Packages above this one',
+        });
+        const link = above.getByRole('link', { name: new RegExp(longTitle) });
+        await expectInWindow(link);
+        // The arrow after it ends its last line, not a line of its own.
+        const arrow = await boxOf(above.getByTestId('ancestor-separator'));
+        expect(arrow.y).toBeLessThan((await textBoxOf(link)).bottom);
     });
 
     test('a long breadcrumb stays one line inside the header', async ({

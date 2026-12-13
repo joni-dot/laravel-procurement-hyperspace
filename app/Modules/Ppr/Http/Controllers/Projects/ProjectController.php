@@ -30,8 +30,9 @@ class ProjectController extends Controller
     public const string TABLE_KEY = 'ppr.projects';
 
     /**
-     * The columns the list can be ordered by. "Your role" orders by the role's stored value, which
-     * sorts in the same order as the English labels; admins without a role in a project come last.
+     * The columns the list can be ordered by. "Your role" orders by the role's stored value, which sorts in the
+     * same order as the English labels. A project an admin has no role in reads '' (see index()), so its plain
+     * "Admin" comes before "Admin (Buyer)", as in the column, and descending is the exact reverse.
      */
     private const array SORTABLE_COLUMNS = [
         'code' => 'projects.code',
@@ -51,8 +52,9 @@ class ProjectController extends Controller
         $projects = fn () => Project::query()
             ->visibleTo($user)
             ->select(['id', 'name', 'code'])
+            // An aggregate always gives one row, so no role reads '' rather than null (which would sort last both ways).
             ->addSelect(['my_role' => ProjectMember::query()
-                ->select('role')
+                ->selectRaw("coalesce(max(role), '')")
                 ->whereColumn('project_id', 'projects.id')
                 ->where('user_id', $user->id)])
             ->withCount('members')

@@ -140,8 +140,6 @@ function save(quantityMeaning?: QuantityMeaning): void {
         <form class="max-w-2xl space-y-10" @submit.prevent="save()">
             <section class="space-y-4">
                 <Heading
-                    variant="small"
-                    as="h1"
                     :title="$t('Edit :number', { number: package.number })"
                     :description="
                         $t(

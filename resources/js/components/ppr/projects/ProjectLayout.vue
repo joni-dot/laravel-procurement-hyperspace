@@ -18,7 +18,7 @@ import type { ProjectHeader } from '@/types/ppr';
 
 const props = defineProps<{
     project: ProjectHeader;
-    // A package's pages have the package as their main heading; the project's name above it is context.
+    // A package's pages have the package as their main heading; the project's name above it is small context.
     pageHasOwnTitle?: boolean;
 }>();
 
@@ -150,10 +150,19 @@ watch(
 
 <template>
     <div class="flex flex-1 flex-col gap-6 p-4">
+        <!-- Small and muted, so the page's own title below the tabs reads as the title. -->
+        <p
+            v-if="pageHasOwnTitle"
+            class="flex min-w-0 flex-wrap gap-x-2 text-sm wrap-break-word text-muted-foreground"
+            data-test="project-context"
+        >
+            <span class="min-w-0 font-medium">{{ project.name }}</span>
+            <span>{{ project.code }}</span>
+        </p>
         <Heading
+            v-else
             :title="project.name"
             :description="project.code"
-            :as="pageHasOwnTitle ? 'p' : 'h1'"
             class="mb-0"
         />
 

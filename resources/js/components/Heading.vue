@@ -9,9 +9,9 @@ type Props = {
     variant?: 'default' | 'small';
     /**
      * The element: by default the page's main heading (h1) for the default look and a section's heading (h2)
-     * for the small one. A page whose title has the small look passes h1; a name shown only as context, p.
+     * for the small one. A page whose title has the small look passes h1.
      */
-    as?: 'h1' | 'h2' | 'h3' | 'p';
+    as?: 'h1' | 'h2' | 'h3';
     class?: HTMLAttributes['class'];
 };
 

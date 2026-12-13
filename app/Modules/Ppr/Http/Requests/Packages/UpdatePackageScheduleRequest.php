@@ -19,12 +19,14 @@ class UpdatePackageScheduleRequest extends FormRequest
 {
     use AcceptsWholeNumbers, ReportsOutdatedFormFirst, ShortensLongLists;
 
+    private const int MAX_LEAD_DAYS = 3650;
+
     /**
-     * The project's milestone ids in order, read once for the whole request.
+     * The project's milestone names by id, in order, read once for the whole request.
      *
-     * @var list<int>|null
+     * @var array<int, string>|null
      */
-    private ?array $projectMilestoneIds = null;
+    private ?array $projectMilestones = null;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -43,7 +45,7 @@ class UpdatePackageScheduleRequest extends FormRequest
             'milestones.*.planned_date' => $dateRules,
             'milestones.*.forecast_date' => $dateRules,
             'milestones.*.actual_date' => [...$dateRules, 'before_or_equal:'.Days::latestToday()],
-            'milestones.*.lead_days' => ['present', 'nullable', 'integer', 'between:0,3650'],
+            'milestones.*.lead_days' => ['present', 'nullable', 'integer', 'between:0,'.self::MAX_LEAD_DAYS],
             FormVersion::FIELD => FormVersion::RULES,
         ];
     }
@@ -64,10 +66,38 @@ class UpdatePackageScheduleRequest extends FormRequest
             'milestones.*.*.date_format' => $dateRange,
             'milestones.*.*.after_or_equal' => $dateRange,
             'milestones.*.*.before_or_equal' => $dateRange,
+            // Each row's own messages come before the general ones, because the first matching message is used.
+            ...$this->leadTimeMessages(),
             'milestones.*.lead_days.integer' => __('Enter the lead time as whole days.'),
-            'milestones.*.lead_days.between' => __('Enter a lead time between 0 and 3650 days.'),
+            'milestones.*.lead_days.between' => __('Enter a lead time between 0 and :max days.', ['max' => number_format(self::MAX_LEAD_DAYS)]),
             ...FormVersion::messages(PackageDatesForm::outdatedMessage()),
         ];
+    }
+
+    /**
+     * Each row's lead time message names its milestone: on a phone the table scrolls sideways to the field,
+     * leaving the milestone's name out of view. A row whose milestone isn't in the project gets the general message.
+     *
+     * @return array<string, string>
+     */
+    private function leadTimeMessages(): array
+    {
+        $rows = $this->input('milestones');
+        $messages = [];
+
+        foreach (is_array($rows) ? $rows : [] as $index => $row) {
+            $name = is_array($row) && is_scalar($row['id'] ?? null) ? ($this->projectMilestones()[(int) $row['id']] ?? null) : null;
+
+            if ($name !== null) {
+                $messages["milestones.{$index}.lead_days.integer"] = __(':milestone: enter the lead time as whole days.', ['milestone' => $name]);
+                $messages["milestones.{$index}.lead_days.between"] = __(':milestone: enter a lead time between 0 and :max days.', [
+                    'milestone' => $name,
+                    'max' => number_format(self::MAX_LEAD_DAYS),
+                ]);
+            }
+        }
+
+        return $messages;
     }
 
     protected function prepareForValidation(): void
@@ -154,7 +184,15 @@ class UpdatePackageScheduleRequest extends FormRequest
      */
     private function projectMilestoneIds(): array
     {
-        return $this->projectMilestoneIds ??= array_values($this->project()->milestones()->pluck('id')->all());
+        return array_keys($this->projectMilestones());
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function projectMilestones(): array
+    {
+        return $this->projectMilestones ??= $this->project()->milestones()->pluck('name', 'id')->all();
     }
 
     private function project(): Project

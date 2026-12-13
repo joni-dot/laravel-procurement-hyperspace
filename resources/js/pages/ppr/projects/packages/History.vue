@@ -49,13 +49,11 @@ defineProps<{
     <ProjectLayout :project="project" page-has-own-title>
         <section class="max-w-4xl space-y-4">
             <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="space-y-1">
+                <div class="min-w-0 space-y-1">
                     <p class="font-mono text-sm text-muted-foreground">
                         {{ package.number }}
                     </p>
                     <Heading
-                        variant="small"
-                        as="h1"
                         :title="package.title"
                         :description="
                             $t(

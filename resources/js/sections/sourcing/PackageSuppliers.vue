@@ -275,19 +275,19 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
             <table class="w-full text-sm">
                 <thead class="bg-muted/50 text-left text-muted-foreground">
                     <tr>
-                        <th scope="col" class="px-4 py-3 font-medium">
+                        <th scope="col" class="px-3 py-3 font-medium">
                             {{ $t('Supplier') }}
                         </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
+                        <th scope="col" class="px-3 py-3 font-medium">
                             {{ $t('Supplier risk') }}
                         </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
+                        <th scope="col" class="px-3 py-3 font-medium">
                             {{ $t('Quote') }}
                         </th>
-                        <th scope="col" class="px-4 py-3 font-medium">
+                        <th scope="col" class="px-3 py-3 font-medium">
                             {{ $t('Note') }}
                         </th>
-                        <th v-if="data.canManage" scope="col" class="px-4 py-3">
+                        <th v-if="data.canManage" scope="col" class="px-3 py-3">
                             <span class="sr-only">{{ $t('Actions') }}</span>
                         </th>
                     </tr>
@@ -302,7 +302,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                         :data-test="`candidate-${candidate.supplier.id}`"
                     >
                         <!-- A word too long for its column breaks, so the other columns stay in view. -->
-                        <td class="min-w-48 px-4 py-3 wrap-anywhere">
+                        <td class="min-w-40 px-3 py-3 wrap-anywhere">
                             <div class="flex flex-wrap items-center gap-2">
                                 <Link
                                     :href="
@@ -342,12 +342,12 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                 </Badge>
                             </div>
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="px-3 py-3">
                             <RiskLevelBadge
                                 :level="candidate.supplier.riskLevel"
                             />
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="px-3 py-3">
                             <!-- As wide as its longest status, so none is cut off. -->
                             <NativeSelect
                                 v-if="data.canManage"
@@ -383,8 +383,9 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                             </template>
                         </td>
                         <!-- Wide enough that ordinary words stay whole; only a word longer than that breaks. The note box has a
-                             width of its own: sized by what is typed, a long word would widen the whole table. -->
-                        <td class="min-w-48 px-4 py-3">
+                             width of its own: sized by what is typed, a long word would widen the whole table. It fits the column
+                             until the window is wide enough for a wider box (1024 pixels with the sidebar open must not scroll). -->
+                        <td class="min-w-48 px-3 py-3">
                             <form
                                 v-if="noteBeingEdited?.id === candidate.id"
                                 class="space-y-2"
@@ -401,7 +402,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                     "
                                     :maxlength="MAX_NOTE_LENGTH"
                                     rows="2"
-                                    class="w-64"
+                                    class="w-42 xl:w-64"
                                     @keydown.esc="stopEditingNote(candidate)"
                                 />
                                 <InputError
@@ -428,7 +429,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                         </td>
                         <td
                             v-if="data.canManage"
-                            class="px-4 py-3 text-right whitespace-nowrap"
+                            class="px-3 py-3 text-right whitespace-nowrap"
                         >
                             <Button
                                 variant="ghost"
