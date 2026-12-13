@@ -97,9 +97,24 @@ class Membership extends Model implements HasAuditDefinition
                 // Memberships have no row-level security: match the company by hand.
                 ->where('memberships.company_id', app(CurrentCompany::class)->id() ?? 0)
                 ->whereIn('memberships.id', $ids)
-                // An invitation withdrawn or declined before anyone joined is nameless, like one that was deleted.
-                ->where(fn ($membership) => $membership->whereNotNull('memberships.joined_at')->orWhereNull('memberships.deactivated_at'))
-                ->selectRaw('memberships.id, '.self::nameOnRecordsSql().' as name')
+                // A declined invitation is nameless, like the ones DeclineInvitation deletes. A demo company keeps
+                // the row, withdrawn: it stays nameless until it is invited again.
+                ->whereNotExists(fn ($declined) => $declined->from('audit_entries as declined')
+                    ->whereColumn('declined.company_id', 'memberships.company_id')
+                    ->where('declined.subject_type', 'core.membership')
+                    ->whereColumn('declined.subject_id', 'memberships.id')
+                    ->where('declined.event', 'declined')
+                    ->whereNull('memberships.joined_at')
+                    ->whereNotNull('memberships.deactivated_at')
+                    ->whereNotExists(fn ($invitedAgain) => $invitedAgain->from('audit_entries as invited')
+                        ->whereColumn('invited.company_id', 'memberships.company_id')
+                        ->where('invited.subject_type', 'core.membership')
+                        ->whereColumn('invited.subject_id', 'memberships.id')
+                        ->where('invited.event', 'invited')
+                        ->whereColumn('invited.id', '>', 'declined.id')))
+                // Someone who never joined is named by what the inviter typed (the Users list's name for them),
+                // even after the invitation was withdrawn; never by their account's own name.
+                ->selectRaw('memberships.id, case when memberships.joined_at is null then coalesce(memberships.known_name, memberships.known_email) else '.self::nameOnRecordsSql().' end as name')
                 ->pluck('name', 'id')
                 ->map(fn (mixed $name) => (string) $name)
                 ->all());

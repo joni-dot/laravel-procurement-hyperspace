@@ -127,6 +127,38 @@ class CoreAuditTest extends TestCase
         $this->assertSame('Invitation declined', $described['event']);
     }
 
+    /**
+     * A withdrawn invitation says whose it was by what the inviter typed, the name the Users list showed for it:
+     * never the account's own name, which the company never saw.
+     */
+    public function test_a_withdrawn_invitation_is_named_as_the_inviter_typed_it()
+    {
+        User::factory()->withoutCompany()->create(['name' => 'Account Own Name', 'email' => 'ville@example.com']);
+        $membership = app(InviteMember::class)->handle($this->company, 'Ville Typed', 'ville@example.com', Role::Viewer, $this->admin);
+
+        $this->actingAs($this->admin)->post(route('admin.users.deactivate', $membership))->assertSessionHasNoErrors();
+
+        $described = app(AuditTrail::class)->describe(AuditEntry::query()->where('subject_type', 'core.membership')->where('subject_id', $membership->id)->orderBy('id')->get());
+        $this->assertSame(['Invited', 'Deactivated'], array_column($described, 'event'));
+        $this->assertSame(['Ville Typed', 'Ville Typed'], array_column(array_column($described, 'subject'), 'name'));
+        $this->assertNoEntryContains('Ville', 'ville@example.com');
+    }
+
+    public function test_an_invitation_the_platform_withdrew_is_named_as_it_was_typed()
+    {
+        $platformAdmin = $this->platformAdmin();
+        $acme = app(CreateCompany::class)->handle('Acme', 'acme', 'Anna Mistyped', 'ana@exmaple.com')->company;
+        $mistyped = $acme->pendingAdminInvitation()->sole();
+
+        $this->actingAs($platformAdmin)
+            ->post(route('platform.companies.first-admin', $acme), ['admin_name' => 'Anna Admin', 'admin_email' => 'anna@example.com'])
+            ->assertSessionHasNoErrors();
+
+        $this->enterCompany($acme);
+        $withdrawn = AuditEntry::query()->where('subject_id', $mistyped->id)->where('event', 'deactivated')->sole();
+        $this->assertSame('Anna Mistyped', $this->describe($withdrawn)['subject']['name']);
+    }
+
     public function test_a_declined_invitation_of_a_demo_company_is_nameless_too()
     {
         // A demo company keeps the declined row (its made-up data may name the person), withdrawn instead of deleted.
@@ -140,6 +172,11 @@ class CoreAuditTest extends TestCase
         $this->enterCompany($this->company);
 
         $this->assertNull($this->describe(AuditEntry::query()->where('event', 'declined')->sole())['subject']['name']);
+
+        // Invited again and then withdrawn by an admin, it is an ordinary withdrawn invitation, named as typed.
+        app(InviteMember::class)->handle($this->company, 'Typed Again', $person->email, Role::Viewer, $this->admin);
+        $this->actingAs($this->admin)->post(route('admin.users.deactivate', $invitation))->assertSessionHasNoErrors();
+        $this->assertSame('Typed Again', $this->describe(AuditEntry::query()->where('event', 'declined')->sole())['subject']['name']);
     }
 
     public function test_role_changes_deactivation_and_reactivation_record_their_events_without_the_names_kept()
