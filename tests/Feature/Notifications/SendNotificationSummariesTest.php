@@ -18,6 +18,7 @@ use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Str;
@@ -194,6 +195,22 @@ class SendNotificationSummariesTest extends TestCase
         $this->assertSame(5, $mail->viewData['more']);
         $this->assertSame("{$this->company->name}: 25 new notifications", $mail->subject);
         $this->assertStringContainsString('And 5 more.', (string) $mail->render());
+    }
+
+    public function test_the_plain_text_email_keeps_each_notification_apart()
+    {
+        $this->certificateNotification($this->person, 'Pump Oy', minutesAgo: 60);
+        $this->certificateNotification($this->person, 'Valve Ab', minutesAgo: 30);
+
+        $this->artisan('notifications:send-summaries');
+
+        $summary = $this->summaryOf($this->person);
+        $mail = $summary->toMail($this->person);
+        $text = (string) app(Markdown::class)->renderText($mail->markdown, $mail->data());
+        [$newest, $older] = $summary->items();
+
+        $this->assertStringContainsString("{$newest['message']}\n{$newest['source']}\n\n{$older['message']}\n{$older['source']}\n", $text);
+        $this->assertDoesNotMatchRegularExpression('/<p>\s*<(tr|td|span)\b/', (string) $mail->render());
     }
 
     public function test_the_email_shows_typed_names_as_text()

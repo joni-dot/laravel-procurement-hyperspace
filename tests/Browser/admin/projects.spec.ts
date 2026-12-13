@@ -48,6 +48,20 @@ test('an admin creates a project and lands on its overview', async ({
     await expect(page.getByTestId('example-package-number')).toHaveText(
         'BC3-ABC-0001',
     );
+
+    // With no packages yet, the number column is still wide enough for its heading and sort arrow.
+    await page.getByRole('link', { name: 'Packages', exact: true }).click();
+    const table = page.getByRole('table', { name: 'Packages' });
+    await expect(table.getByText('No packages yet.')).toBeVisible();
+    // How far the sort arrow reaches past the heading's own cell.
+    const overflow = await table
+        .getByRole('columnheader', { name: 'Number' })
+        .evaluate(
+            (heading) =>
+                heading.querySelector('svg')!.getBoundingClientRect().right -
+                heading.getBoundingClientRect().right,
+        );
+    expect(overflow).toBeLessThanOrEqual(0);
 });
 
 test('the numbering preview matches the numbers the server makes', async ({
