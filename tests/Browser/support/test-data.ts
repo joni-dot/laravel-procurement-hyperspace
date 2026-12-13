@@ -38,6 +38,13 @@ export const inviteCompany = {
     url: '/browser-invite',
 } as const;
 
+// A second company that has invited the viewer, for the test that declines.
+export const declineCompany = {
+    name: 'Browser Decline Company',
+    // The invitation email's link (BrowserTestSeeder seeds its token).
+    link: '/invitation/browser-decline-invitation-link',
+} as const;
+
 // Companies of their own for the onboarding tests, each with one admin and nothing done yet.
 // Their admins have no saved sign-in; a test that needs them signs in itself.
 export const importCompany = {

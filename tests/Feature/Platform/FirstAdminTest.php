@@ -92,6 +92,14 @@ class FirstAdminTest extends TestCase
         $this->assertFalse(User::query()->where('email', 'someone@example.com')->exists());
     }
 
+    public function test_an_address_without_a_dot_in_its_domain_is_refused()
+    {
+        $this->sendFirstAdmin('Anna Admin', 'anna@acme')
+            ->assertSessionHasErrors(['admin_email' => 'Enter a full email address, such as name@company.com.']);
+
+        $this->assertFalse(User::query()->where('email', 'anna@acme')->exists());
+    }
+
     public function test_the_answer_is_the_same_whether_or_not_the_address_has_an_account()
     {
         User::factory()->withoutCompany()->create(['email' => 'existing@example.com', 'name' => 'Their Own Name']);

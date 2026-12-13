@@ -384,6 +384,35 @@ class UserManagementTest extends TestCase
         $this->assertNull($user->memberships()->sole()->joined_at);
     }
 
+    /**
+     * An address like "anna@acme" passes the email rule but can't receive mail on the internet: almost always
+     * a typo, and an invitation sent there is lost.
+     */
+    public function test_an_address_without_a_dot_in_its_domain_is_refused()
+    {
+        $admin = User::factory()->admin()->create();
+
+        foreach (['anna@acme', 'anna@localhost', 'anna@acme.123', 'anna@acme.c'] as $email) {
+            $this->actingAs($admin)
+                ->post(route('admin.users.store'), ['name' => 'Anna', 'email' => $email, 'role' => 'viewer'])
+                ->assertSessionHasErrors(['email' => 'Enter a full email address, such as name@company.com.']);
+        }
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), ['name' => 'Anna', 'email' => 'not-an-address', 'role' => 'viewer'])
+            ->assertSessionHasErrors(['email' => 'The email address field must be a valid email address.']);
+        $this->assertSame(['The email address field must be a valid email address.'], session('errors')->get('email'));
+
+        $this->assertFalse(Membership::query()->where('known_email', 'like', 'anna@%')->exists());
+        Notification::assertNothingSent();
+
+        // Real endings still pass, international ones (punycode) included.
+        foreach (['anna@acme.fi', 'anna@mail.acme.co.uk', 'anna@xn--80ak6aa92e.xn--p1ai'] as $email) {
+            $this->actingAs($admin)
+                ->post(route('admin.users.store'), ['name' => 'Anna', 'email' => $email, 'role' => 'viewer'])
+                ->assertSessionHasNoErrors();
+        }
+    }
+
     public function test_admin_can_change_a_role_but_not_a_name()
     {
         $admin = User::factory()->admin()->create();

@@ -4,6 +4,7 @@ namespace App\Concerns;
 
 use App\Models\Company;
 use App\Rules\CompanySlug;
+use App\Rules\FullEmailAddress;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
@@ -30,7 +31,7 @@ trait CompanyValidationRules
     {
         return [
             'admin_name' => ['required', 'string', 'max:255'],
-            'admin_email' => ['required', 'string', 'email', 'max:255'],
+            'admin_email' => ['bail', 'required', 'string', 'email', 'max:255', new FullEmailAddress],
         ];
     }
 

@@ -91,8 +91,10 @@ class CreateCompanyCommandTest extends TestCase
                 ->assertFailed();
         }
 
-        $this->artisan('app:create-company', ['name' => 'Acme Oy', 'slug' => 'acme', 'admin-email' => 'not-an-email'])
-            ->assertFailed();
+        foreach (['not-an-email', 'anna@acme'] as $email) {
+            $this->artisan('app:create-company', ['name' => 'Acme Oy', 'slug' => 'acme', 'admin-email' => $email])
+                ->assertFailed();
+        }
 
         $this->assertSame(1, Company::count());
         Notification::assertNothingSent();

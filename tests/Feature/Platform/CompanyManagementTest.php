@@ -175,6 +175,7 @@ class CompanyManagementTest extends TestCase
         $this->post(route('platform.companies.store'), $this->validInput(['name' => '']))->assertSessionHasErrors(['name' => 'The company name field is required.']);
         $this->post(route('platform.companies.store'), $this->validInput(['admin_name' => '']))->assertSessionHasErrors(['admin_name' => "The admin's name field is required."]);
         $this->post(route('platform.companies.store'), $this->validInput(['admin_email' => 'not-an-email']))->assertSessionHasErrors(['admin_email' => "The admin's email field must be a valid email address."]);
+        $this->post(route('platform.companies.store'), $this->validInput(['admin_email' => 'anna@acme']))->assertSessionHasErrors(['admin_email' => 'Enter a full email address, such as name@company.com.']);
 
         foreach (['', 'has space', 'ends-with-dash-', '-starts-with-dash', 'under_score', 'ä-umlaut', str_repeat('a', 41)] as $slug) {
             $this->post(route('platform.companies.store'), $this->validInput(['slug' => $slug]))->assertSessionHasErrors('slug');

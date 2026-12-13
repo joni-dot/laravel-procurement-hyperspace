@@ -2,11 +2,15 @@
 
 namespace App\Providers;
 
+use App\Actions\Fortify\ConfirmTwoFactorAuthentication;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Auth\FailedSignIns;
 use App\Auth\SignInVersion;
 use App\Auth\StrongSignIn;
 use App\Http\CheckRouteIds;
+use App\Http\Requests\Settings\PasskeyRegistrationRequest;
+use App\Http\Responses\FailedPasswordConfirmResponse;
+use App\Http\Responses\FailedTwoFactorSignInResponse;
 use App\Http\Responses\LogoutResponse;
 use App\Http\Responses\PasswordResetFailedResponse;
 use App\Http\Responses\PasswordResetLinkRequestedResponse;
@@ -24,12 +28,16 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
+use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication as FortifyConfirmTwoFactorAuthentication;
+use Laravel\Fortify\Contracts\FailedPasswordConfirmationResponse;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\FailedPasswordResetResponse;
+use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Passkeys\Http\Requests\PasskeyRegistrationRequest as PackagePasskeyRegistrationRequest;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
 
@@ -44,6 +52,11 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(FailedPasswordResetLinkRequestResponse::class, PasswordResetLinkRequestedResponse::class);
         $this->app->bind(FailedPasswordResetResponse::class, PasswordResetFailedResponse::class);
         $this->app->bind(LogoutResponseContract::class, LogoutResponse::class);
+        // Plain words for the messages Fortify and the passkeys package write themselves.
+        $this->app->bind(FailedTwoFactorLoginResponse::class, FailedTwoFactorSignInResponse::class);
+        $this->app->bind(FailedPasswordConfirmationResponse::class, FailedPasswordConfirmResponse::class);
+        $this->app->bind(FortifyConfirmTwoFactorAuthentication::class, ConfirmTwoFactorAuthentication::class);
+        $this->app->bind(PackagePasskeyRegistrationRequest::class, PasskeyRegistrationRequest::class);
     }
 
     /**

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Form, Head, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import InvitationController from '@/actions/App/Http/Controllers/InvitationController';
 import JoinCompanyController from '@/actions/App/Http/Controllers/JoinCompanyController';
+import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -55,6 +56,43 @@ const emptyMessage = computed(() => {
     );
 });
 
+const invitationBeingDeclined = ref<Invitation | null>(null);
+// Where its row was: after a successful decline the list no longer has it.
+let declinedRowPosition = 0;
+
+function askToDecline(invitation: Invitation, position: number): void {
+    declinedRowPosition = position;
+    invitationBeingDeclined.value = invitation;
+}
+
+// The dialog opened from the row's Decline button. Cancelling gives focus back to that button; once declined the
+// row is gone, so focus goes to the invitation that took its place (or the one above it), or to the message
+// that there are none left, never to the page itself. The dialog hands focus back in a timer of its own once
+// it is gone (reka-ui's FocusScope); a later timer runs after it.
+function closeDecline(): void {
+    const declined = invitationBeingDeclined.value;
+    invitationBeingDeclined.value = null;
+
+    if (!declined) {
+        return;
+    }
+
+    window.setTimeout(() => {
+        const rows =
+            document.querySelectorAll<HTMLElement>('[data-invitation]');
+        const row =
+            document.querySelector<HTMLElement>(
+                `[data-invitation="${declined.id}"]`,
+            ) ?? rows[Math.min(declinedRowPosition, rows.length - 1)];
+
+        (
+            row?.querySelector<HTMLElement>('button') ??
+            row ??
+            document.getElementById('no-invitations')
+        )?.focus();
+    });
+}
+
 function invitedLine(invitation: Invitation): string {
     const date = formatDate(invitation.sentOn);
 
@@ -86,6 +124,8 @@ function invitedLine(invitation: Invitation): string {
 
         <p
             v-if="invitations.length === 0"
+            id="no-invitations"
+            tabindex="-1"
             class="rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground"
         >
             {{ emptyMessage }}
@@ -93,8 +133,10 @@ function invitedLine(invitation: Invitation): string {
 
         <ul v-else class="divide-y rounded-xl border">
             <li
-                v-for="invitation in invitations"
+                v-for="(invitation, position) in invitations"
                 :key="invitation.id"
+                :data-invitation="invitation.id"
+                tabindex="-1"
                 class="flex flex-wrap items-center justify-between gap-4 px-4 py-3"
             >
                 <div class="space-y-1">
@@ -117,28 +159,18 @@ function invitedLine(invitation: Invitation): string {
                     {{ $t('Ask the company for a new invitation.') }}
                 </div>
                 <div v-else class="flex gap-2">
-                    <Form
-                        v-bind="
-                            InvitationController.destroy.form({
-                                invitation: invitation.id,
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        :aria-label="
+                            $t('Decline the invitation from :company', {
+                                company: invitation.companyName,
                             })
                         "
-                        :options="{ preserveScroll: true }"
-                        v-slot="{ processing }"
+                        @click="askToDecline(invitation, position)"
                     >
-                        <Button
-                            type="submit"
-                            variant="secondary"
-                            :disabled="processing"
-                            :aria-label="
-                                $t('Decline the invitation from :company', {
-                                    company: invitation.companyName,
-                                })
-                            "
-                        >
-                            {{ $t('Decline') }}
-                        </Button>
-                    </Form>
+                        {{ $t('Decline') }}
+                    </Button>
                     <Form
                         v-bind="
                             JoinCompanyController.form({
@@ -163,4 +195,23 @@ function invitedLine(invitation: Invitation): string {
             </li>
         </ul>
     </div>
+
+    <ConfirmActionDialog
+        v-if="invitationBeingDeclined"
+        :action="
+            InvitationController.destroy.form({
+                invitation: invitationBeingDeclined.id,
+            })
+        "
+        :title="$t('Decline this invitation?')"
+        :description="
+            $t(
+                'You won\'t join :company. To join later, ask the company to invite you again.',
+                { company: invitationBeingDeclined.companyName },
+            )
+        "
+        :confirm-label="$t('Decline')"
+        :open="true"
+        @update:open="closeDecline"
+    />
 </template>
