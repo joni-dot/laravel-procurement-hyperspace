@@ -8,7 +8,7 @@ use App\Modules\Ppr\Models\Project;
  * Builds package numbers from a project's numbering settings, such as
  * "P100-ELE-0007" and "P100-ELE-0007.01" for its first sub-package.
  *
- * The numbering page shows a live preview made by resources/js/lib/packageNumber.ts,
+ * The numbering page shows a live preview made by resources/js/lib/ppr/packageNumber.ts,
  * which follows the same rules. A browser test checks that both agree.
  */
 final readonly class PackageNumberFormat
@@ -17,6 +17,16 @@ final readonly class PackageNumberFormat
      * Shown in examples when the project has no categories yet.
      */
     public const string EXAMPLE_CATEGORY_CODE = 'ABC';
+
+    /**
+     * The numbering settings a save accepts, from 1 up to these (the database checks the same). The preview's
+     * NUMBERING_LIMITS in packageNumber.ts must match, or it would show numbers a save refuses.
+     */
+    public const int MAX_DIGITS = 8;
+
+    public const int MAX_SUB_DIGITS = 4;
+
+    public const int MAX_FIRST_NUMBER = 999999;
 
     public function __construct(private Project $project) {}
 

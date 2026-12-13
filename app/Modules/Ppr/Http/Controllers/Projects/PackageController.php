@@ -194,7 +194,7 @@ class PackageController extends Controller
             $current = Package::query()->whereKey($package->id)->lockForUpdate()->firstOrFail();
             FormVersion::ensureCurrent($request->formVersion(), PackageEditForm::values($current), PackageEditForm::outdatedMessage());
 
-            $package->fill($request->safe()->except(['owner_id', 'buyer_id', FormVersion::FIELD]));
+            $package->fill($request->safe()->except(['owner_id', 'buyer_id', 'quantity_meaning', FormVersion::FIELD]));
 
             // Left out of the validated data for package owners: they may update their package, but not hand it to someone else.
             if ($request->safe()->has('owner_id')) {

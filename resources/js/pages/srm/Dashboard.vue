@@ -42,8 +42,13 @@ defineProps<{
     <Head :title="$t('Supplier dashboard')" />
 
     <div class="flex flex-1 flex-col gap-8 p-4">
+        <h1 class="text-xl font-semibold tracking-tight">
+            {{ $t('Supplier dashboard') }}
+        </h1>
+
         <section class="space-y-4">
             <Heading
+                variant="small"
                 :title="$t('Needs attention')"
                 :description="
                     $t('Each number opens the list of suppliers behind it')

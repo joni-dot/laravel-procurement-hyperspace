@@ -39,7 +39,7 @@ class ProjectCategory extends Model implements HasAuditDefinition
      */
     public static function auditDefinition(): AuditDefinition
     {
-        return AuditDefinition::forModel(self::class, 'ppr.project_category', __('Category'))
+        return AuditDefinition::forModel(self::class, 'ppr.project_category', __('Package category'))
             ->text('code', __('Code'))
             ->text('name', __('Name'))
             ->ignore(['project_id'])

@@ -13,8 +13,10 @@ use App\Modules\Srm\Models\ContractReminder;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Notifications\ContractsNeedAction;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use RuntimeException;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
 
@@ -231,6 +233,28 @@ class ContractJobsTest extends TestCase
         $contract->refresh();
         $this->assertSame($newEndDate, $contract->ends_on?->toDateString());
         $this->assertSame([30], $contract->reminders()->pluck('days_before')->all());
+    }
+
+    public function test_a_contract_that_fails_to_renew_is_reported_and_the_others_still_renew()
+    {
+        Exceptions::fake();
+        $broken = Contract::factory()->autoRenewing(termMonths: 12)->create(['ends_on' => today()->subDay()]);
+        $broken->reminders()->create(['days_before' => 14, 'remind_on' => today()->subDays(15)]);
+        $other = Contract::factory()->autoRenewing(termMonths: 12)->create(['ends_on' => today()->subDay()]);
+        Contract::saving(function (Contract $contract) use ($broken): void {
+            if ($contract->id === $broken->id) {
+                throw new RuntimeException('Broken contract');
+            }
+        });
+
+        $this->artisan('app:renew-contracts')->assertFailed();
+
+        $this->assertSame(today()->subDay()->addMonthsNoOverflow(12)->toDateString(), $other->refresh()->ends_on?->toDateString());
+        $broken->refresh();
+        $this->assertSame(today()->subDay()->toDateString(), $broken->ends_on?->toDateString());
+        $this->assertSame(today()->subDays(15)->toDateString(), $broken->reminders()->sole()->remind_on->toDateString());
+        Exceptions::assertReported(fn (RuntimeException $exception) => $exception->getMessage() === 'Broken contract');
+        Exceptions::assertReportedCount(1);
     }
 
     /**

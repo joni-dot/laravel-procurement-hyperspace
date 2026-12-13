@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { usePasskeyRegister } from '@laravel/passkeys/vue';
 import { ref } from 'vue';
-import InputError from '@/components/InputError.vue';
+import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { trans } from '@/lib/i18n';
 
 const emit = defineEmits<{
@@ -48,10 +47,16 @@ const { register, isLoading, error, isSupported } = usePasskeyRegister({
     },
 });
 
+// Said, not shown by a disabled button: a disabled button can't be reached by keyboard, so it explains nothing.
+const missingName = ref(false);
+
 const handleSubmit = async (event: Event) => {
     event.preventDefault();
 
-    if (!name.value.trim()) {
+    missingName.value = !name.value.trim();
+    if (missingName.value) {
+        document.getElementById('passkey-name')?.focus();
+
         return;
     }
 
@@ -78,25 +83,31 @@ const handleCancel = () => {
         @submit="handleSubmit"
         class="space-y-4 rounded-lg border border-border bg-muted/50 p-4"
     >
-        <div class="grid gap-2">
-            <Label for="passkey-name">{{ $t('Passkey name') }}</Label>
+        <!-- At most 255 characters, as the server allows: a longer name was refused only after the device had
+             already made the passkey. -->
+        <FormField
+            id="passkey-name"
+            :label="$t('Passkey name')"
+            :hint="$t('A name helps you identify this passkey later.')"
+            :error="
+                missingName && !name.trim()
+                    ? $t('Enter a name for the passkey.')
+                    : (error ?? undefined)
+            "
+        >
             <Input
                 id="passkey-name"
                 type="text"
                 v-model="name"
+                maxlength="255"
                 :placeholder="$t('e.g., MacBook Pro, iPhone')"
                 class="mt-1 block w-full border-foreground/20"
                 v-focus
             />
-            <p class="text-xs text-muted-foreground">
-                {{ $t('A name helps you identify this passkey later.') }}
-            </p>
-        </div>
-
-        <InputError v-if="error" :message="error" />
+        </FormField>
 
         <div class="flex gap-2">
-            <Button type="submit" :disabled="isLoading || !name.trim()">
+            <Button type="submit" :disabled="isLoading">
                 {{ isLoading ? $t('Registering...') : $t('Register passkey') }}
             </Button>
             <Button type="button" variant="ghost" @click="handleCancel">

@@ -7,6 +7,7 @@ use App\Concerns\LowercasesInput;
 use App\Concerns\ProfileValidationRules;
 use App\Enums\Role;
 use App\Models\Membership;
+use App\Rules\FullEmailAddress;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -26,7 +27,7 @@ class InviteMemberRequest extends FormRequest
     {
         return [
             'name' => $this->nameRules(),
-            'email' => ['required', 'string', 'email', 'max:255', $this->notAlreadyAMember(...)],
+            'email' => ['bail', 'required', 'string', 'email', 'max:255', new FullEmailAddress, $this->notAlreadyAMember(...)],
             'role' => ['required', Rule::enum(Role::class)],
         ];
     }

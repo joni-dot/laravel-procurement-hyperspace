@@ -102,6 +102,35 @@ class ContractFormTest extends TestCase
         ])->assertSessionHasErrors(['title', 'contract_type_id', 'status', 'owner_user_id', 'ends_on', 'value', 'currency_code', 'reminder_days.0']);
     }
 
+    public function test_the_same_number_of_days_twice_is_refused_with_a_message_on_each_box()
+    {
+        // "014" is 14 too, so it counts as the same reminder.
+        $this->post(route('suppliers.contracts.store', $this->supplier), [...$this->validInput(), 'reminder_days' => ['14', '30', '014']])
+            ->assertSessionHasErrors([
+                'reminder_days.0' => 'Reminder 1 has the same number of days as another reminder.',
+                'reminder_days.2' => 'Reminder 3 has the same number of days as another reminder.',
+            ])
+            ->assertSessionDoesntHaveErrors('reminder_days.1');
+
+        $this->assertSame(0, Contract::count());
+    }
+
+    public function test_an_edit_with_the_same_number_of_days_twice_is_refused_and_keeps_the_saved_reminders()
+    {
+        $contract = Contract::factory()->for($this->supplier)->create(['ends_on' => today()->addDays(200)]);
+        $contract->reminders()->create(['days_before' => 60, 'remind_on' => today()->addDays(140)]);
+
+        $this->put(route('suppliers.contracts.update', [$this->supplier, $contract]), [
+            ...$this->validInput(),
+            ...$this->contractFormVersion($contract),
+            'reminder_days' => [60, 7, 7],
+        ])->assertSessionHasErrors(['reminder_days.1', 'reminder_days.2'])
+            ->assertSessionDoesntHaveErrors('form_version');
+
+        $this->assertSame([60], $contract->reminders()->pluck('days_before')->all());
+        $this->assertNotSame('Steel supply', $contract->refresh()->title);
+    }
+
     public function test_auto_renewal_needs_an_end_date_and_a_term()
     {
         $this->post(route('suppliers.contracts.store', $this->supplier), [

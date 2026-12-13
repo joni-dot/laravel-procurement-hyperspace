@@ -70,7 +70,7 @@ class CertificateTest extends TestCase
         $this->post(route('suppliers.certificates.store', $this->supplier), [
             ...$this->validInput(),
             'file' => new UploadedFile($path, 'harmless.pdf', 'application/pdf', null, true),
-        ])->assertSessionHasErrors('file');
+        ])->assertSessionHasErrors(['file' => 'This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.']);
 
         $this->assertSame(0, Certificate::count());
     }

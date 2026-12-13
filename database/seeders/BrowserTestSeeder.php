@@ -169,7 +169,7 @@ class BrowserTestSeeder extends Seeder
     }
 
     /**
-     * A pending invitation of the viewer, for the invitations test (inviteCompany in test-data.ts).
+     * Pending invitations of the viewer, for the invitations tests (inviteCompany in test-data.ts).
      * Until it's accepted, the viewer keeps landing in the first company.
      */
     private function inviteToAnotherCompany(User $viewer): void
@@ -181,6 +181,17 @@ class BrowserTestSeeder extends Seeder
             'company_id' => $inviteCompany->id,
             'user_id' => $viewer->id,
             'invited_by_user_id' => $inviter->id,
+        ]);
+
+        // A second one, for the test that declines (declineCompany in test-data.ts).
+        $declineCompany = Company::factory()->create(['name' => 'Browser Decline Company', 'slug' => 'browser-decline']);
+        Membership::factory()->create(['company_id' => $declineCompany->id, 'user_id' => $inviter->id, 'role' => Role::Admin]);
+        Membership::factory()->invited()->create([
+            'company_id' => $declineCompany->id,
+            'user_id' => $viewer->id,
+            'invited_by_user_id' => $inviter->id,
+            // A link of its own, so a test can open the email's page (declineCompany.link in test-data.ts).
+            'invitation_token' => hash('sha256', 'browser-decline-invitation-link'),
         ]);
     }
 

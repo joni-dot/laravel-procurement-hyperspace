@@ -71,7 +71,7 @@ class NoOfficeMacros implements ValidationRule
 
         try {
             if ($zip->numFiles > self::MAX_PARTS) {
-                return self::unreadable();
+                return self::tooManyParts();
             }
 
             if ($this->holdsMacroPart($zip)) {
@@ -95,9 +95,17 @@ class NoOfficeMacros implements ValidationRule
         return __('This file contains macros. Save it as a normal .docx or .xlsx file without macros and upload it again.');
     }
 
+    /**
+     * Such a file may open fine (a workbook full of pictures), so "damaged" would send the person looking for a fault.
+     */
+    private static function tooManyParts(): string
+    {
+        return __('This file has too many parts to check for macros. Save it with fewer pictures or split it into smaller files, then upload it again.');
+    }
+
     private static function unreadable(): string
     {
-        return __('This file could not be read. Save it again as a .docx or .xlsx file and upload it again.');
+        return __('This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.');
     }
 
     private function holdsMacroPart(ZipArchive $zip): bool

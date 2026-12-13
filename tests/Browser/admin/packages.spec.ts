@@ -15,11 +15,11 @@ for (const url of pages) {
     test(`${url} opens without browser errors`, async ({ page }) => {
         await page.goto(url);
 
+        // A package's own pages name the project above the package, which is their main heading.
         await expect(
-            page.getByRole('heading', {
-                name: projects.packages.name,
-                exact: true,
-            }),
+            page
+                .getByTestId('page-content')
+                .getByText(projects.packages.name, { exact: true }),
         ).toBeVisible();
     });
 }
@@ -439,6 +439,64 @@ test('a decimal comma is saved, and a form brought back with Back after its save
     await page.getByRole('button', { name: 'Save package' }).click();
     await expect(page).toHaveURL(/\/packages\/\d+$/);
     await expect(page.getByText('12.5', { exact: true })).toBeVisible();
+});
+
+test('a quantity that could be a thousand is saved with the meaning chosen by a button', async ({
+    page,
+}) => {
+    // A package of its own, so the other tests find theirs as seeded.
+    await page.goto(`${company}/projects/${id}/packages`);
+    await chooseElectrical(page);
+    const title = page.getByLabel('Title of the new package');
+    await title.fill('Ambiguous quantity pump');
+    await title.press('Enter');
+    await page
+        .getByRole('link', { name: 'Ambiguous quantity pump', exact: true })
+        .click();
+    const edit = page.getByRole('link', { name: 'Edit package' });
+    const quantity = page.getByLabel('Quantity (optional)');
+
+    await edit.click();
+    await quantity.fill('2,125');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    await expect(
+        page.getByText('Is this a thousand or a number with three decimals?'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Save as 2125' }).click();
+    // The toast of an earlier save may still be showing.
+    await expect(page.getByText('Package saved.').last()).toBeVisible();
+    await expect(page.getByText('2125', { exact: true })).toBeVisible();
+
+    await edit.click();
+    await quantity.fill('1,500');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    await page.getByRole('button', { name: 'Save as 1,500' }).click();
+    await expect(page).toHaveURL(/\/packages\/\d+$/);
+    await expect(page.getByText('1.5', { exact: true })).toBeVisible();
+
+    // A meaning chosen on a save refused for another field holds for the next Save of the same quantity.
+    await edit.click();
+    const packageTitle = page.getByLabel('Title', { exact: true });
+    await quantity.fill('3,250');
+    // Spaces pass the browser's own required check; the server trims them and refuses the empty title.
+    await packageTitle.fill('   ');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    await page.getByRole('button', { name: 'Save as 3250' }).click();
+    await expect(packageTitle).toHaveAttribute('aria-invalid', 'true');
+    await packageTitle.fill('Ambiguous quantity pump');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    // The toast of an earlier save may still be showing.
+    await expect(page.getByText('Package saved.').last()).toBeVisible();
+    await expect(page.getByText('3250', { exact: true })).toBeVisible();
+
+    // On a phone the answers are brought into view with the question, not left under the bottom edge.
+    await page.setViewportSize({ width: 393, height: 659 });
+    await edit.click();
+    await quantity.fill('4,500');
+    await page.getByRole('button', { name: 'Save package' }).click();
+    await expect(
+        page.getByRole('button', { name: 'Save as 4500' }),
+    ).toBeInViewport({ ratio: 1 });
 });
 
 test('a category removed in another tab is named as removed and leaves quick add', async ({

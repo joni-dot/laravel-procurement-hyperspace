@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
+import { clearReminderBoxErrors } from '@/lib/srm/reminderErrors';
 import type { Certificate, CertificateType } from '@/types/srm';
 
 const DEFAULT_REMINDER_DAYS = [60, 14];
@@ -36,17 +37,6 @@ const reminderDays = ref<(number | string)[]>(
     props.certificate?.reminder_days ?? DEFAULT_REMINDER_DAYS,
 );
 
-/**
- * Errors arrive per reminder ("reminder_days.1"), but one message is enough here.
- */
-function firstReminderError(
-    errors: Record<string, string>,
-): string | undefined {
-    return Object.entries(errors).find(([field]) =>
-        field.startsWith('reminder_days'),
-    )?.[1];
-}
-
 const action = props.certificate
     ? CertificateController.update.form({
           supplier: props.supplierId,
@@ -63,7 +53,7 @@ const action = props.certificate
                 :options="{ preserveScroll: true }"
                 @success="isOpen = false"
                 class="space-y-6"
-                v-slot="{ errors, processing, progress }"
+                v-slot="{ errors, processing, progress, clearErrors }"
             >
                 <DialogHeader>
                     <DialogTitle>
@@ -152,8 +142,14 @@ const action = props.certificate
                     <p v-if="!expiresOn" class="text-sm text-muted-foreground">
                         {{ $t('Set an expiry date to get reminders.') }}
                     </p>
-                    <ReminderDaysInput v-else v-model="reminderDays" />
-                    <InputError :message="firstReminderError(errors)" />
+                    <ReminderDaysInput
+                        v-else
+                        id="certificate-reminder-days"
+                        v-model="reminderDays"
+                        :errors="errors"
+                        @removed="clearReminderBoxErrors(errors, clearErrors)"
+                    />
+                    <InputError :message="errors.reminder_days" />
                 </fieldset>
 
                 <FormField

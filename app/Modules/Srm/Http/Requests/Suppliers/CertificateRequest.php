@@ -35,8 +35,9 @@ class CertificateRequest extends FormRequest
             'expires_on' => ['nullable', ...$this->dateRules(), 'after_or_equal:issued_on'],
             'reminder_days' => ['array', 'max:'.self::MAX_REMINDERS],
             'reminder_days.*' => ['integer', 'between:1,365', 'distinct'],
-            // The name's extension is checked too, because the file is downloaded under its name.
-            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'extensions:pdf,jpg,jpeg,png', 'max:'.self::MAX_FILE_SIZE_KB],
+            // The name's extension is checked too, because the file is downloaded under its name. The name is
+            // checked before the content, so a name of an allowed type whose content isn't one is told it is damaged.
+            'file' => ['bail', 'nullable', 'file', 'extensions:pdf,jpg,jpeg,png', 'max:'.self::MAX_FILE_SIZE_KB, 'mimes:pdf,jpg,jpeg,png'],
         ];
     }
 
@@ -59,7 +60,10 @@ class CertificateRequest extends FormRequest
      */
     public function messages(): array
     {
-        return $this->reminderDayMessages(self::MAX_REMINDERS);
+        return [
+            ...$this->reminderDayMessages(self::MAX_REMINDERS),
+            'file.mimes' => __('This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.'),
+        ];
     }
 
     protected function prepareForValidation(): void

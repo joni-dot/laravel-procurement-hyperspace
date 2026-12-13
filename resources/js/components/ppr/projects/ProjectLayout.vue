@@ -18,6 +18,8 @@ import type { ProjectHeader } from '@/types/ppr';
 
 const props = defineProps<{
     project: ProjectHeader;
+    // A package's pages have the package as their main heading; the project's name above it is context.
+    pageHasOwnTitle?: boolean;
 }>();
 
 const { isCurrentUrl, isCurrentOrParentUrl, isOpeningSlowly } = useCurrentUrl();
@@ -151,6 +153,7 @@ watch(
         <Heading
             :title="project.name"
             :description="project.code"
+            :as="pageHasOwnTitle ? 'p' : 'h1'"
             class="mb-0"
         />
 

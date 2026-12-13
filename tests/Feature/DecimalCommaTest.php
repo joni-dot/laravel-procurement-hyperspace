@@ -129,9 +129,11 @@ class DecimalCommaTest extends TestCase
         ]);
 
         // One thousand, or one with three decimals? Asked rather than guessed.
-        foreach (['1,000', '1.500', '12,250', '-1,000'] as $typed) {
+        foreach (['1,000', '1.500', '12,250'] as $typed) {
             $save($typed)->assertSessionHasErrors(['quantity' => __(self::AMBIGUOUS_MESSAGE)]);
         }
+        // Either reading of a negative one is refused, so it is told that instead of being asked.
+        $save('-1,000')->assertSessionHasErrors(['quantity' => __('validation.gt.numeric', ['attribute' => __('quantity'), 'value' => 0])]);
 
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'quantity' => '1.125']);
 

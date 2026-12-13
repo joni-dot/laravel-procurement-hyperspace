@@ -158,3 +158,28 @@ test('an admin can choose the columns of the users list and the choice is rememb
         })
         .toBe(1);
 });
+
+// A menu still fading out when it was opened again handed focus back to its button as it went, so the new
+// menu opened without focus. Safari's engine can take long over that, so it showed on a normal second open.
+test('a row menu opened again at once still takes focus', async ({ page }) => {
+    await page.goto(`${company}/admin/users`);
+    const menuButton = page.getByRole('button', {
+        name: 'Actions for Browser Viewer',
+    });
+
+    await menuButton.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+        page.getByRole('menuitem', { name: 'Change role' }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await menuButton.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(
+        page.getByRole('menuitem', { name: 'Change role' }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(menuButton).toBeFocused();
+});

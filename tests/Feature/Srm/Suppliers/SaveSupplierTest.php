@@ -24,7 +24,7 @@ class SaveSupplierTest extends TestCase
         $supplier = app(SaveSupplier::class)->handle(new Supplier(['name' => 'Example Fasteners Ltd', 'country_code' => 'FI', 'status' => 'active']), new Collection([$wood, $steel]));
 
         $this->assertEqualsCanonicalizing([$steel->id, $wood->id], $supplier->categories()->pluck('categories.id')->all());
-        $entry = AuditEntry::query()->where('subject_id', $supplier->id)->sole();
+        $entry = AuditEntry::query()->where('subject_type', 'srm.supplier')->where('subject_id', $supplier->id)->sole();
         $this->assertSame('created', $entry->event);
         $this->assertEqualsCanonicalizing(['Steel', 'Wood'], $entry->changes['categories'][1]);
     }

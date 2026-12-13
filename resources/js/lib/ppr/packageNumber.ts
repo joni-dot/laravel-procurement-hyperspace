@@ -1,8 +1,44 @@
+import { typedWholeNumber } from '@/lib/wholeNumber';
+
 /**
  * A live preview of package numbers while a project manager edits the numbering.
- * Real numbers are made on the server by app/Numbering/PackageNumberFormat.php;
+ * Real numbers are made on the server by app/Modules/Ppr/Numbering/PackageNumberFormat.php;
  * this follows the same rules, and a browser test checks that both agree.
  */
+
+/**
+ * The highest setting a save accepts (each from 1): PackageNumberFormat's MAX_DIGITS,
+ * MAX_SUB_DIGITS and MAX_FIRST_NUMBER.
+ */
+export const NUMBERING_LIMITS = {
+    digits: 8,
+    subDigits: 4,
+    firstNumber: 999999,
+} as const;
+
+/**
+ * A numbering setting as typed, or null if a save would refuse it, so the preview
+ * never shows a number the project can't have.
+ */
+export function typedNumberingSetting(
+    typed: string | number,
+    max: number,
+): number | null {
+    const setting = typedWholeNumber(typed);
+
+    return setting !== null && setting >= 1 && setting <= max ? setting : null;
+}
+
+/**
+ * The prefix as typed, or null if a save would refuse it: at most 10 letters A–Z and digits, after the
+ * server trims it (UpdateProjectNumberingRequest's number_prefix rules). Empty means no prefix.
+ */
+export function typedPrefix(typed: string): string | null {
+    const prefix = typed.trim();
+
+    return /^[A-Za-z0-9]{0,10}$/.test(prefix) ? prefix : null;
+}
+
 export type PackageNumberParts = {
     prefix: string | null;
     projectCode: string | null;

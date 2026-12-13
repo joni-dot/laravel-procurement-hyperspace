@@ -166,6 +166,22 @@ class AuditLogPageTest extends TestCase
                 ->where('types', fn ($types) => collect($types)->contains(fn ($type) => $type['value'] === 'core.membership' && $type['label'] === 'Member')));
     }
 
+    /**
+     * Supplier categories and a project's package categories are different records; two kinds read alike would
+     * leave the admin guessing which one a filter choice means.
+     */
+    public function test_every_kind_of_record_has_its_own_name()
+    {
+        $this->openLog()->assertInertia(fn (AssertableInertia $page) => $page->where('types', function ($types) {
+            $labels = collect($types)->pluck('label');
+            $this->assertSame([], $labels->duplicates()->values()->all());
+            $this->assertContains('Supplier category', $labels);
+            $this->assertContains('Package category', $labels);
+
+            return true;
+        }));
+    }
+
     public function test_it_filters_by_days_in_the_readers_time_zone()
     {
         $this->travelTo('2026-12-01 12:00:00');

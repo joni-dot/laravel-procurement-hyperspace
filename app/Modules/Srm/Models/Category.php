@@ -34,7 +34,7 @@ class Category extends Model implements HasAuditDefinition
      */
     public static function auditDefinition(): AuditDefinition
     {
-        return AuditDefinition::forModel(self::class, 'srm.category', __('Category'))
+        return AuditDefinition::forModel(self::class, 'srm.category', __('Supplier category'))
             ->text('name', __('Name'))
             ->label(fn (self $category) => $category->name);
     }

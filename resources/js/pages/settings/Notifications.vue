@@ -36,8 +36,6 @@ const notificationEmail = ref<string>(props.notificationEmail);
 <template>
     <Head :title="$t('Notification settings')" />
 
-    <h1 class="sr-only">{{ $t('Notification settings') }}</h1>
-
     <div class="flex flex-col space-y-6">
         <Heading
             variant="small"
