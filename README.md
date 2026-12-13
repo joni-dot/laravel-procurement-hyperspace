@@ -184,7 +184,7 @@ The thresholds are in `app/Modules/Srm/Enums/RiskLevel.php`. The rules exist twi
 
 - **Who sees what:** everyone can see how many contracts a supplier has. Only buyers and admins can see contract details, values and files.
 - **Key date:** reminders count back from the last day to cancel for auto-renewing contracts, and from the end date for the rest.
-- **Auto-renewal:** every morning at 05:30 (UTC), active auto-renewing contracts past their end date move forward by their renewal term. Set a contract to Terminated to stop this.
+- **Auto-renewal:** every morning at 05:30 (UTC), active auto-renewing contracts past their end date move forward by their renewal term. Set a contract to Terminated to stop this. Each contract is read again just before it is renewed, so one ended or changed while the job runs keeps that change.
 - **Reminders** go to the bell (and daily summary email) of the contract owner, else the responsible buyer, or by email to the reminder email under **Settings** when there is neither. They never include prices.
 - **Documents** (PDF, JPG, PNG, .docx, .xlsx, up to 20 MB) are stored privately. Macro-enabled Office files are rejected. This is checked from the file's content, not just its name, so a .docm or .xlsm renamed to .docx or .xlsx is refused too, as is an Office file that can't be read.
 
