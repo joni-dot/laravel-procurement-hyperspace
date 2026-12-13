@@ -137,6 +137,42 @@ class FormMessagesTest extends TestCase
         $this->assertPlainMessage($save(['quantity' => '0.1234']), 'quantity', 'Use at most 3 decimals.');
     }
 
+    public function test_a_quantity_out_of_range_gets_one_message_with_both_limits()
+    {
+        $package = app(CreatePackage::class)->handle($this->project->fresh(), 'Cable', $this->category);
+        $save = fn (string $quantity) => $this->put(route('projects.packages.update', [$this->project, $package]), [
+            ...$this->packageFormVersion($package), 'title' => 'Cable', 'category_id' => $this->category->id, 'status' => 'draft', 'quantity' => $quantity,
+        ]);
+
+        foreach (['0', '-5', '100000000000'] as $quantity) {
+            $this->assertPlainMessage($save($quantity), 'quantity', 'Enter a quantity above 0, at most 99,999,999,999.');
+        }
+
+        $save('99999999999')->assertSessionHasNoErrors();
+    }
+
+    public function test_lead_time_messages_name_the_milestone_since_a_phone_scrolls_its_name_out_of_view()
+    {
+        $package = app(CreatePackage::class)->handle($this->project->fresh(), 'Cable', $this->category);
+        [, $second, $third] = $this->project->milestones()->orderBy('position')->get(['id', 'name'])->all();
+        $save = fn (array $rows) => $this->put(route('projects.packages.schedule.update', [$this->project, $package]), [
+            ...$this->packageDatesFormVersion($package),
+            'milestones' => array_map(fn (array $row) => ['planned_date' => null, 'forecast_date' => null, 'actual_date' => null, ...$row], $rows),
+        ]);
+
+        $otherProjectsMilestone = Project::factory()->withDefaultMilestones()->create()->milestones()->value('id');
+        $response = $save([
+            ['id' => $second->id, 'lead_days' => '3651'],
+            ['id' => $third->id, 'lead_days' => '2,5'],
+            ['id' => $otherProjectsMilestone, 'lead_days' => '-1'],
+        ]);
+
+        $this->assertPlainMessage($response, 'milestones.0.lead_days', "{$second->name}: enter a lead time between 0 and 3,650 days.");
+        $this->assertPlainMessage($response, 'milestones.1.lead_days', "{$third->name}: enter the lead time as whole days.");
+        // A milestone that isn't the project's has no name to give.
+        $this->assertPlainMessage($response, 'milestones.2.lead_days', 'Enter a lead time between 0 and 3,650 days.');
+    }
+
     public function test_lead_times_accept_a_leading_zero()
     {
         $package = app(CreatePackage::class)->handle($this->project->fresh(), 'Cable', $this->category);

@@ -67,8 +67,9 @@ class Membership extends Model implements HasAuditDefinition
 
     /**
      * The audit log records who joined, left and came back, and role changes. Invitations are recorded by the
-     * actions that send, resend and decline them (InviteMember, SendInvitation, DeclineInvitation), since one
-     * invitation takes several saves. The person's name is never kept with an entry: it is read when the log
+     * code that sends, resends, declines and withdraws them (InviteMember, SendInvitation, DeclineInvitation,
+     * DeactivateMembershipController, WithdrawAdminInvitations), since one invitation takes several saves and a
+     * withdrawn one is no member "deactivated". The person's name is never kept with an entry: it is read when the log
      * is shown, by the same rule as everywhere else (nameOnRecordsSql()), so a former member reads by the name
      * the company knew and a declined invitation has no name at all.
      *
@@ -85,6 +86,7 @@ class Membership extends Model implements HasAuditDefinition
             ->event('invited', __('Invited'))
             ->event('invitation_sent', __('Invitation sent again'))
             ->event('declined', __('Invitation declined'))
+            ->event('invitation_withdrawn', __('Invitation withdrawn'))
             ->event('joined', __('Joined'))
             ->event('deactivated', __('Deactivated'))
             ->event('reactivated', __('Reactivated'))

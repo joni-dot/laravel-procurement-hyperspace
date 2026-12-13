@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { seeded } from '../support/test-data';
+import { company, seeded } from '../support/test-data';
 import type { Page } from '@playwright/test';
 import { createSupplier, daysFromToday, expect, test } from '../support/test';
 
@@ -58,6 +58,38 @@ test('a file that is not really a PDF is rejected', async ({ page }) => {
             exact: false,
         }),
     ).toBeVisible();
+});
+
+test("the Add certificate dialog says where this supplier's reminders go", async ({
+    page,
+}) => {
+    // A supplier with a responsible buyer: reminders reach that person's bell and summary email.
+    await page.goto(`${company}/suppliers/create`);
+    await page
+        .getByLabel('Name', { exact: true })
+        .fill('Buyer Reminders Supplier');
+    await page.getByLabel('Status').selectOption({ label: 'Active' });
+    await page.getByLabel('Responsible buyer').selectOption({ index: 1 });
+    await page.getByRole('button', { name: 'Create supplier' }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Buyer Reminders Supplier' }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add certificate' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAccessibleDescription(
+        "Reminders go to the responsible buyer's bell and daily summary email.",
+    );
+    await expect(
+        dialog.getByRole('group', { name: 'Reminders' }),
+    ).toBeVisible();
+
+    // The seeded supplier has none: they are emailed to the address an admin sets, which a buyer isn't shown.
+    await page.goto(seeded.supplierUrl);
+    await page.getByRole('button', { name: 'Add certificate' }).click();
+    await expect(page.getByRole('dialog')).toHaveAccessibleDescription(
+        'This supplier has no active responsible buyer, so reminders are emailed to the reminder email an admin sets in Supplier settings. Until one is set, nobody gets them.',
+    );
 });
 
 /** The answer to the quiet save of the column choice. */

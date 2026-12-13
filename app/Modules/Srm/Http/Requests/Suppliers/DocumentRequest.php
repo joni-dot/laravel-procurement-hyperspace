@@ -34,6 +34,8 @@ class DocumentRequest extends FormRequest
     public function messages(): array
     {
         return [
+            // The types as the Upload document dialog's hint names them.
+            'file.extensions' => __('Choose a PDF, JPG, PNG, Word (.docx) or Excel (.xlsx) file.'),
             'file.mimes' => __('This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.'),
         ];
     }

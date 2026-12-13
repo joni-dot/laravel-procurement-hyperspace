@@ -107,8 +107,6 @@ function save(): void {
     <ProjectLayout :project="project" page-has-own-title>
         <form class="space-y-6" @submit.prevent="save">
             <Heading
-                variant="small"
-                as="h1"
                 :title="$t('Dates of :number', { number: package.number })"
                 :description="
                     $t(

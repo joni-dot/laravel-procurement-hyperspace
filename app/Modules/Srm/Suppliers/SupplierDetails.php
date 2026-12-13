@@ -42,6 +42,8 @@ class SupplierDetails
             'missing_certificates' => $risk['missing_certificates'],
             'documents' => $supplier->documents->map(fn (Document $document) => $document->only(['id', 'file_name', 'file_size'])),
             'contracts_count' => $supplier->contracts_count,
+            // Only the certificate dialog uses it, so only people who may open it learn whether the buyer is still active.
+            'responsible_buyer_gets_reminders' => $viewer->can('update', $supplier) ? $this->responsibleBuyerGetsReminders($supplier) : null,
             'contracts' => $viewer->can('viewDetails', Contract::class) ? $this->contractSummaries($supplier) : [],
             'latest_rating_score' => $supplier->latest_rating_score,
             'risk' => $this->risk($supplier, $risk),
@@ -86,6 +88,16 @@ class SupplierDetails
             'delivery_term' => $supplier->delivery_term?->label(),
             'categories' => $supplier->categories->pluck('name'),
         ];
+    }
+
+    /**
+     * Whether certificate reminders go to the responsible buyer's bell, as SendCertificateReminders decides: only
+     * while they are active in the company. Otherwise they go to the reminder email in Supplier settings.
+     */
+    private function responsibleBuyerGetsReminders(Supplier $supplier): bool
+    {
+        return $supplier->responsible_user_id !== null
+            && User::query()->whereKey($supplier->responsible_user_id)->activeInCurrentCompany()->exists();
     }
 
     /**

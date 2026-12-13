@@ -156,7 +156,7 @@ const reminders = computed(() => {
                           })
                 "
             />
-            <DetailItem :label="$t('Email reminders')" :value="reminders" />
+            <DetailItem :label="$t('Reminders')" :value="reminders" />
             <DetailItem
                 v-if="contract.notes"
                 :label="$t('Notes')"

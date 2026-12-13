@@ -27,7 +27,7 @@ class InviteMemberRequest extends FormRequest
     {
         return [
             'name' => $this->nameRules(),
-            'email' => ['bail', 'required', 'string', 'email', 'max:255', new FullEmailAddress, $this->notAlreadyAMember(...)],
+            'email' => ['bail', 'required', 'string', 'email', 'max:255', new FullEmailAddress, $this->notAlreadyAMember(...), $this->notAlreadyInvited(...)],
             'role' => ['required', Rule::enum(Role::class)],
         ];
     }
@@ -48,10 +48,10 @@ class InviteMemberRequest extends FormRequest
     }
 
     /**
-     * Someone with a pending invitation simply gets a new one. Someone who has joined (even if
-     * deactivated since) is already on the company's list, so saying so reveals nothing new; a
-     * deactivated one comes back by being reactivated there. Members are found by their account's
-     * address only: the address the list keeps for a former member may belong to someone else by now.
+     * Someone who has joined (even if deactivated since) is already on the company's list, so saying
+     * so reveals nothing new; a deactivated one comes back by being reactivated there. Members are
+     * found by their account's address only: the address the list keeps for a former member may
+     * belong to someone else by now.
      */
     private function notAlreadyAMember(string $attribute, mixed $email, Closure $fail): void
     {
@@ -65,6 +65,25 @@ class InviteMemberRequest extends FormRequest
             $fail(__('This person was deactivated. Reactivate them from the list instead of inviting them.'));
         } elseif ($member !== null) {
             $fail(__('This person is already a member of this company.'));
+        }
+    }
+
+    /**
+     * A pending invitation (expired or not) is on the list under the address the inviter typed, and
+     * its row sends a new link. Inviting it again would quietly rename the row to whatever was typed
+     * now. Only that typed address counts, never the address the invited account has now: that would
+     * tell the inviter which account is behind the invitation.
+     */
+    private function notAlreadyInvited(string $attribute, mixed $email, Closure $fail): void
+    {
+        $invited = Membership::query()
+            ->where('company_id', app(CurrentCompany::class)->id())
+            ->pendingInvitation()
+            ->where('known_email', $email)
+            ->exists();
+
+        if ($invited) {
+            $fail(__('This address already has an invitation. Use Resend invitation in its row.'));
         }
     }
 }

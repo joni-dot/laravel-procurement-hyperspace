@@ -139,6 +139,66 @@ test('the number of matching suppliers is read out when a search answers', async
     await expect(announcement).toHaveText('No supplier matches.');
 });
 
+test.describe('at 1024 pixels wide with the sidebar open', () => {
+    test.use({ viewport: { width: 1024, height: 768 } });
+
+    test('the suppliers table fits without scrolling sideways, and the quote status shows its whole text', async ({
+        page,
+    }) => {
+        await openPackage(page, sourcing.blockedPackage);
+        await expect(
+            page.locator('[data-slot="sidebar"][data-state="expanded"]'),
+        ).toBeVisible();
+        const section = page.getByRole('region', { name: 'Suppliers' });
+        const table = section.getByRole('table');
+        await expect(table).toBeVisible();
+
+        const scroller = table.locator('xpath=..');
+        const overflow = await scroller.evaluate(
+            (element) => element.scrollWidth - element.clientWidth,
+        );
+        expect(overflow).toBeLessThanOrEqual(0);
+
+        // The select is wide enough for "Asked for a quote" between its padding, which holds the arrow.
+        const status = section.getByLabel(
+            `Quote status of ${sourcing.askedSupplier}`,
+        );
+        await expect(status).toHaveValue('asked');
+        const room = await status.evaluate((select: HTMLSelectElement) => {
+            const style = getComputedStyle(select);
+            const context = document.createElement('canvas').getContext('2d')!;
+            context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+            return (
+                select.clientWidth -
+                parseFloat(style.paddingLeft) -
+                parseFloat(style.paddingRight) -
+                context.measureText(select.selectedOptions[0].text).width
+            );
+        });
+        expect(room).toBeGreaterThanOrEqual(0);
+
+        // A note being typed keeps the table within the page, in a box wide enough to read what is typed.
+        // Typed but not saved, so the other tests find the note as seeded.
+        await section
+            .getByRole('button', {
+                name: `Edit the note about ${sourcing.askedSupplier}`,
+            })
+            .click();
+        const note = section.getByRole('textbox', {
+            name: `Note about ${sourcing.askedSupplier}`,
+        });
+        await note.fill(`${'x'.repeat(100)} and some ordinary words`);
+        expect((await note.boundingBox())!.width).toBeGreaterThanOrEqual(160);
+        expect(
+            await scroller.evaluate(
+                (element) => element.scrollWidth - element.clientWidth,
+            ),
+        ).toBeLessThanOrEqual(0);
+        await note.press('Escape');
+    });
+});
+
 test.describe('at 1280 pixels wide', () => {
     test.use({ viewport: { width: 1280, height: 720 } });
 

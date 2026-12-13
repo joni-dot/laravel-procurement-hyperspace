@@ -27,6 +27,7 @@ const props = defineProps<{
     supplierId: number;
     certificateTypes: CertificateType[];
     certificate?: Certificate;
+    responsibleBuyerGetsReminders: boolean;
 }>();
 
 const isOpen = defineModel<boolean>('open', { required: true });
@@ -63,11 +64,15 @@ const action = props.certificate
                                 : $t('Add certificate')
                         }}
                     </DialogTitle>
-                    <DialogDescription>
+                    <DialogDescription data-test="certificate-reminders-hint">
                         {{
-                            $t(
-                                "Reminders are emailed to the supplier's responsible buyer.",
-                            )
+                            responsibleBuyerGetsReminders
+                                ? $t(
+                                      "Reminders go to the responsible buyer's bell and daily summary email.",
+                                  )
+                                : $t(
+                                      'This supplier has no active responsible buyer, so reminders are emailed to the reminder email an admin sets in Supplier settings. Until one is set, nobody gets them.',
+                                  )
                         }}
                     </DialogDescription>
                 </DialogHeader>
@@ -137,7 +142,7 @@ const action = props.certificate
 
                 <fieldset class="space-y-2">
                     <legend class="text-sm font-medium">
-                        {{ $t('Email reminders') }}
+                        {{ $t('Reminders') }}
                     </legend>
                     <p v-if="!expiresOn" class="text-sm text-muted-foreground">
                         {{ $t('Set an expiry date to get reminders.') }}

@@ -68,6 +68,8 @@ export type SupplierDetails = {
     notes: string | null;
     archived_at: string | null;
     responsible_user: string | null;
+    /** Whether certificate reminders reach the responsible buyer; null for people who can't edit the supplier. */
+    responsible_buyer_gets_reminders: boolean | null;
     categories: string[];
     contacts: Contact[];
     certificates: Certificate[];

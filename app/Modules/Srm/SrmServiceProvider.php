@@ -130,7 +130,7 @@ class SrmServiceProvider extends ServiceProvider
                 done: fn (): bool => CertificateType::query()->exists());
             $steps->add('choose_reminder_email', 30,
                 title: fn (): string => __('Choose where reminders go'),
-                description: fn (): string => __('Certificate reminders for suppliers without a responsible buyer go to this address.'),
+                description: fn (): string => __('Certificate and contract reminders that have no responsible buyer or contract owner to go to are emailed to this address.'),
                 link: fn (): string => route('admin.settings.edit', absolute: false),
                 done: fn (): bool => Setting::query()
                     ->whereKey(SettingKey::ReminderEmail->value)

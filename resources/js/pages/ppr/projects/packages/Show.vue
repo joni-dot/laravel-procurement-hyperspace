@@ -159,8 +159,9 @@ function floatOrDash(days: number | null): string {
         <nav
             v-if="ancestors.length > 0"
             :aria-label="$t('Packages above this one')"
-            class="flex flex-wrap items-center gap-1 text-sm wrap-break-word text-muted-foreground"
+            class="text-sm wrap-break-word text-muted-foreground"
         >
+            <!-- Running text, not a flex row: a long title wraps and its arrow stays at the end of its last line. -->
             <template v-for="ancestor in ancestors" :key="ancestor.id">
                 <Link
                     :href="
@@ -169,12 +170,15 @@ function floatOrDash(days: number | null): string {
                             package: ancestor.id,
                         })
                     "
-                    class="min-w-0 hover:text-foreground hover:underline"
+                    class="hover:text-foreground hover:underline"
                 >
                     <span class="font-mono">{{ ancestor.number }}</span>
                     {{ ancestor.title }}
                 </Link>
-                <ChevronRight class="size-4 shrink-0" />
+                <ChevronRight
+                    class="mx-1 inline size-4 align-text-bottom"
+                    data-test="ancestor-separator"
+                />
             </template>
         </nav>
 
@@ -183,12 +187,7 @@ function floatOrDash(days: number | null): string {
                 <p class="font-mono text-sm text-muted-foreground">
                     {{ package.number }}
                 </p>
-                <Heading
-                    variant="small"
-                    as="h1"
-                    :title="package.title"
-                    class="mb-0"
-                />
+                <Heading :title="package.title" class="mb-0" />
             </div>
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" as-child>

@@ -294,6 +294,9 @@ function restore(): void {
             :certificates="supplier.certificates"
             :certificate-types="certificateTypes"
             :can-edit="can.update"
+            :responsible-buyer-gets-reminders="
+                supplier.responsible_buyer_gets_reminders === true
+            "
             :hidden-columns="hiddenColumns['srm.certificates']"
         />
 

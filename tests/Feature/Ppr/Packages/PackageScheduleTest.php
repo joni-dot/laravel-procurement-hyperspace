@@ -255,9 +255,9 @@ class PackageScheduleTest extends TestCase
             ]])
             ->assertSessionHasErrors([
                 'milestones.0.planned_date' => 'Enter a date between the years 2000 and 2100.',
-                'milestones.0.lead_days' => 'Enter a lead time between 0 and 3650 days.',
+                'milestones.0.lead_days' => 'Request for quotation sent: enter a lead time between 0 and 3,650 days.',
                 'milestones.1.forecast_date' => 'Enter a date between the years 2000 and 2100.',
-                'milestones.1.lead_days' => 'Enter a lead time between 0 and 3650 days.',
+                'milestones.1.lead_days' => 'Offers received: enter a lead time between 0 and 3,650 days.',
                 'milestones.2.planned_date' => 'Enter a date between the years 2000 and 2100.',
             ]);
 

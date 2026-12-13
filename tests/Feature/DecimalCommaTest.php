@@ -133,7 +133,7 @@ class DecimalCommaTest extends TestCase
             $save($typed)->assertSessionHasErrors(['quantity' => __(self::AMBIGUOUS_MESSAGE)]);
         }
         // Either reading of a negative one is refused, so it is told that instead of being asked.
-        $save('-1,000')->assertSessionHasErrors(['quantity' => __('validation.gt.numeric', ['attribute' => __('quantity'), 'value' => 0])]);
+        $save('-1,000')->assertSessionHasErrors(['quantity' => __('Enter a quantity above 0, at most :max.', ['max' => '99,999,999,999'])]);
 
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'quantity' => '1.125']);
 

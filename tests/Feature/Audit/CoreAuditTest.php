@@ -19,6 +19,7 @@ use App\Modules\Ppr\Models\Project;
 use App\Notifications\UserInvitation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
 
@@ -64,15 +65,15 @@ class CoreAuditTest extends TestCase
     public function test_inviting_again_with_another_role_records_the_change_and_resending_records_its_own_event()
     {
         $membership = app(InviteMember::class)->handle($this->company, 'Ville Viewer', 'ville@example.com', Role::Viewer, $this->admin);
-        $this->actingAs($this->admin)
-            ->post(route('admin.users.store'), ['name' => 'Ville Viewer', 'email' => 'ville@example.com', 'role' => 'buyer']);
+        $this->actingAs($this->admin)->post(route('admin.users.deactivate', $membership))->assertSessionHasNoErrors();
+        $this->post(route('admin.users.store'), ['name' => 'Ville Viewer', 'email' => 'ville@example.com', 'role' => 'buyer'])
+            ->assertSessionHasNoErrors();
         $this->post(route('admin.users.invitation.resend', $membership))->assertSessionHasNoErrors();
 
-        $this->assertSame([
-            ['invited', ['role' => [null, 'viewer']]],
-            ['invited', ['role' => ['viewer', 'buyer']]],
-            ['invitation_sent', null],
-        ], $this->eventsOf('core.membership'));
+        $events = $this->eventsOf('core.membership');
+        $this->assertSame(['invited', 'invitation_withdrawn', 'invited', 'invitation_sent'], array_column($events, 0));
+        $this->assertSame([['role' => [null, 'viewer']], ['role' => ['viewer', 'buyer']], null], [$events[0][1], $events[2][1], $events[3][1]]);
+        $this->assertSame(['deactivated_at'], array_keys($events[1][1] ?? []));
         $this->assertSame('Invitation sent again', $this->describe(AuditEntry::query()->latest('id')->first())['event']);
     }
 
@@ -119,11 +120,11 @@ class CoreAuditTest extends TestCase
         $this->enterCompany($this->company);
 
         $entry = AuditEntry::query()->where('event', 'declined')->sole();
-        $this->assertSame(['system', null, $invitation->id], [$entry->actor_type, $entry->actor_user_id, $entry->subject_id]);
+        $this->assertSame(['invited_person', null, $invitation->id], [$entry->actor_type, $entry->actor_user_id, $entry->subject_id]);
         $described = $this->describe($entry);
         // The invitation is gone, and the person never joined: no name of theirs is shown, least of all the account's.
         $this->assertSame(['type' => 'Member', 'name' => null, 'url' => '/'.$this->company->slug.'/admin/users'], $described['subject']);
-        $this->assertSame(['type' => 'system', 'name' => null], $described['actor']);
+        $this->assertSame(['type' => 'invited_person', 'name' => null], $described['actor']);
         $this->assertSame('Invitation declined', $described['event']);
     }
 
@@ -139,7 +140,8 @@ class CoreAuditTest extends TestCase
         $this->actingAs($this->admin)->post(route('admin.users.deactivate', $membership))->assertSessionHasNoErrors();
 
         $described = app(AuditTrail::class)->describe(AuditEntry::query()->where('subject_type', 'core.membership')->where('subject_id', $membership->id)->orderBy('id')->get());
-        $this->assertSame(['Invited', 'Deactivated'], array_column($described, 'event'));
+        $this->assertSame(['Invited', 'Invitation withdrawn'], array_column($described, 'event'));
+        $this->assertSame(['type' => 'user', 'name' => 'Ada Admin'], $described[1]['actor']);
         $this->assertSame(['Ville Typed', 'Ville Typed'], array_column(array_column($described, 'subject'), 'name'));
         $this->assertNoEntryContains('Ville', 'ville@example.com');
     }
@@ -155,8 +157,10 @@ class CoreAuditTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->enterCompany($acme);
-        $withdrawn = AuditEntry::query()->where('subject_id', $mistyped->id)->where('event', 'deactivated')->sole();
+        $withdrawn = AuditEntry::query()->where('subject_id', $mistyped->id)->where('event', 'invitation_withdrawn')->sole();
         $this->assertSame('Anna Mistyped', $this->describe($withdrawn)['subject']['name']);
+        $this->assertSame(['type' => 'platform', 'name' => null], $this->describe($withdrawn)['actor']);
+        $this->assertSame('Invitation withdrawn', $this->describe($withdrawn)['event']);
     }
 
     public function test_a_declined_invitation_of_a_demo_company_is_nameless_too()
@@ -177,6 +181,33 @@ class CoreAuditTest extends TestCase
         app(InviteMember::class)->handle($this->company, 'Typed Again', $person->email, Role::Viewer, $this->admin);
         $this->actingAs($this->admin)->post(route('admin.users.deactivate', $invitation))->assertSessionHasNoErrors();
         $this->assertSame('Typed Again', $this->describe(AuditEntry::query()->where('event', 'declined')->sole())['subject']['name']);
+    }
+
+    /**
+     * The company's audit log page: a withdrawn invitation reads as that, by the admin who withdrew it, not as a
+     * member deactivated; a declined one is the invited person's doing, still without any name of theirs.
+     */
+    public function test_the_audit_log_page_says_who_withdrew_and_who_declined_an_invitation()
+    {
+        $person = User::factory()->withoutCompany()->create(['name' => 'Account Own Name']);
+        $declined = Membership::factory()->invited()->create([
+            'company_id' => $this->company->id, 'user_id' => $person->id, 'known_name' => 'Typed Name',
+        ]);
+        $withdrawn = app(InviteMember::class)->handle($this->company, 'Wanda Withdrawn', 'wanda@example.com', Role::Viewer, $this->admin);
+        $this->actingAs($this->admin)->post(route('admin.users.deactivate', $withdrawn))->assertSessionHasNoErrors();
+        $this->actingAs($person)->post(route('invitations.decline', ['invitation' => $declined->id]))->assertRedirect();
+        $this->enterCompany($this->company);
+
+        $this->actingAs($this->admin)->get(route('admin.audit-log'))
+            ->assertDontSee('Account Own Name')
+            ->assertDontSee('Typed Name')
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('entries.data.0.event', 'Invitation declined')
+                ->where('entries.data.0.actor', ['type' => 'invited_person', 'name' => null])
+                ->where('entries.data.0.subject.name', null)
+                ->where('entries.data.1.event', 'Invitation withdrawn')
+                ->where('entries.data.1.actor', ['type' => 'user', 'name' => 'Ada Admin'])
+                ->where('entries.data.1.subject.name', 'Wanda Withdrawn'));
     }
 
     public function test_role_changes_deactivation_and_reactivation_record_their_events_without_the_names_kept()
@@ -254,7 +285,7 @@ class CoreAuditTest extends TestCase
         $this->assertSame(['updated', 'platform', ['role' => ['buyer', 'admin']]], [$promoted->event, $promoted->actor_type, $promoted->changes]);
         // Withdrawn with one update that no model event sees: recorded by WithdrawAdminInvitations.
         $withdrawn = AuditEntry::query()->where('subject_type', 'core.membership')->where('subject_id', $waiting->id)->where('actor_type', 'platform')->sole();
-        $this->assertSame('deactivated', $withdrawn->event);
+        $this->assertSame('invitation_withdrawn', $withdrawn->event);
         $this->assertNotNull($withdrawn->changes['deactivated_at'][1] ?? null);
     }
 
@@ -271,7 +302,7 @@ class CoreAuditTest extends TestCase
         $this->enterCompany($acme);
         $entries = AuditEntry::query()->where('actor_type', 'platform')->where('subject_type', 'core.membership')->orderBy('id')->get();
         $corrected = $acme->pendingAdminInvitation()->sole();
-        $this->assertSame([[$corrected->id, 'invited'], [$mistyped->id, 'deactivated']],
+        $this->assertSame([[$corrected->id, 'invited'], [$mistyped->id, 'invitation_withdrawn']],
             $entries->map(fn (AuditEntry $entry) => [$entry->subject_id, $entry->event])->all());
     }
 

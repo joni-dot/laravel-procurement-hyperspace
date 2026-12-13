@@ -45,11 +45,12 @@ const hintClass =
         data-slot="horizontal-scroll"
         class="relative overflow-clip"
     >
+        <!-- scroll-px-10: a field scrolled into view (focus, a refused save) stays clear of the edges' fade. -->
         <div
             ref="scroller"
             :class="
                 cn(
-                    'overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                    'scroll-px-10 overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                     scrollerClass,
                 )
             "

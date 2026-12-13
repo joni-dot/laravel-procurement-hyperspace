@@ -100,10 +100,27 @@ test.describe('on a phone', () => {
         await leadTime.fill('2,5');
         await page.getByRole('button', { name: 'Save dates' }).click();
 
-        const message = page.getByText('Enter the lead time as whole days.');
+        // The milestone's name is out of view, so the message names it.
+        const message = page.getByText(
+            'Required on site: enter the lead time as whole days.',
+        );
         await expect(message).toBeVisible();
         await expect(leadTime).toBeFocused();
         await expect(leadTime).toBeInViewport({ ratio: 1 });
         await expect(message).toBeInViewport({ ratio: 1 });
+
+        // Nor under the fade at an edge that has more of the table beyond it.
+        const field = (await leadTime.boundingBox())!;
+        for (const fade of await page
+            .locator('[data-scroll-hint][data-state="shown"]')
+            .all()) {
+            const box = (await fade.boundingBox())!;
+            const clear =
+                field.x >= box.x + box.width ||
+                field.x + field.width <= box.x ||
+                field.y >= box.y + box.height ||
+                field.y + field.height <= box.y;
+            expect(clear).toBe(true);
+        }
     });
 });

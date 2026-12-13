@@ -14,9 +14,9 @@ export type AuditChange = {
 export type AuditHistoryEntry = {
     id: number;
     at: string;
-    /** A person or an API client by name; the platform and the system are never named. */
+    /** A person or an API client by name; the platform, an invited person (who declined) and the system are never named. */
     actor: {
-        type: 'user' | 'platform' | 'api_client' | 'system';
+        type: 'user' | 'platform' | 'api_client' | 'invited_person' | 'system';
         name: string | null;
     };
     /** Such as "Updated" or "Archived". */

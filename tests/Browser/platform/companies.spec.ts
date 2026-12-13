@@ -270,3 +270,16 @@ test('a platform admin can choose the columns of the companies list and the choi
         })
         .toBe(1);
 });
+
+// Platform pages open no company, so the sidebar shows the product's mark where a company page shows the
+// company's 32 px square; the sidebar button once drew it at 16 px, as it draws its icons.
+test("the sidebar draws the product's mark as large as a company's square", async ({
+    page,
+}) => {
+    await page.goto('/platform/companies');
+    const mark = page.getByTestId('company-switcher').locator('svg').first();
+    await expect(mark).toBeVisible();
+
+    const box = await mark.boundingBox();
+    expect([box?.width, box?.height]).toEqual([32, 32]);
+});

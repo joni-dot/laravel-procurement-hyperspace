@@ -49,25 +49,49 @@ class ProjectListTest extends TestCase
         }
     }
 
-    public function test_the_list_can_be_sorted_by_the_persons_role_with_projects_they_have_no_role_in_last()
+    public function test_an_admin_sorts_by_your_role_as_the_column_shows_it_with_descending_the_exact_reverse()
     {
         $admin = User::factory()->admin()->create();
         Project::factory()->withMember($admin, ProjectRole::Viewer)->create(['name' => 'Viewing']);
+        Project::factory()->create(['name' => 'Admin only one']);
         Project::factory()->withMember($admin, ProjectRole::Buyer)->create(['name' => 'Buying']);
         Project::factory()->withMember($admin, ProjectRole::ProjectManager)->create(['name' => 'Managing']);
-        Project::factory()->create(['name' => 'Admin only']);
+        Project::factory()->create(['name' => 'Admin only two']);
+        Project::factory()->withMember($admin, ProjectRole::PackageOwner)->create(['name' => 'Owning']);
 
-        $expected = [
-            'asc' => ['Buying', 'Managing', 'Viewing', 'Admin only'],
-            'desc' => ['Viewing', 'Managing', 'Buying', 'Admin only'],
+        // "Admin" comes before "Admin (Buyer)", as in the column.
+        $ascending = [
+            ['Admin only one', 'Admin'],
+            ['Admin only two', 'Admin'],
+            ['Buying', 'Admin (Buyer)'],
+            ['Owning', 'Admin (Package owner)'],
+            ['Managing', 'Admin (Project manager)'],
+            ['Viewing', 'Admin (Viewer)'],
         ];
 
-        foreach ($expected as $direction => $names) {
+        foreach (['asc' => $ascending, 'desc' => array_reverse($ascending)] as $direction => $rows) {
             $this->actingAs($admin)
                 ->get(route('projects.index', ['sort' => 'my_role', 'direction' => $direction]))
                 ->assertInertia(fn (AssertableInertia $page) => $page
-                    ->where('projects.data', fn ($data) => $data->pluck('name')->all() === $names)
-                    ->where('projects.data.3.myRole', 'Admin'));
+                    ->where('projects.data', fn ($data) => $data->map(fn ($row) => [$row['name'], $row['myRole']])->all() === $rows));
+        }
+    }
+
+    public function test_someone_who_is_not_an_admin_sorts_by_their_project_role_in_both_directions()
+    {
+        $member = User::factory()->create();
+        Project::factory()->withMember($member, ProjectRole::Viewer)->create(['name' => 'Viewing']);
+        Project::factory()->withMember($member, ProjectRole::Buyer)->create(['name' => 'Buying']);
+        Project::factory()->withMember($member, ProjectRole::ProjectManager)->create(['name' => 'Managing']);
+        Project::factory()->create(['name' => 'Not a member']);
+
+        $ascending = ['Buying', 'Managing', 'Viewing'];
+
+        foreach (['asc' => $ascending, 'desc' => array_reverse($ascending)] as $direction => $names) {
+            $this->actingAs($member)
+                ->get(route('projects.index', ['sort' => 'my_role', 'direction' => $direction]))
+                ->assertInertia(fn (AssertableInertia $page) => $page
+                    ->where('projects.data', fn ($data) => $data->pluck('name')->all() === $names));
         }
     }
 

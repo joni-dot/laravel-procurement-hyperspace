@@ -24,6 +24,17 @@ test('a contract ending soon appears under "Contracts needing action"', async ({
     await expect(page.getByRole('link', { name })).toBeVisible();
 });
 
+test('the contract owner field says who gets the reminders when it is empty', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Owner Hint Supplier');
+    await page.getByRole('link', { name: 'Add contract' }).click();
+
+    await expect(page.getByLabel('Contract owner')).toHaveAccessibleDescription(
+        "Gets the reminders in their bell and daily summary email. If empty, the supplier's responsible buyer gets them; without one, they are emailed to the reminder email an admin sets in Supplier settings, if one is set.",
+    );
+});
+
 /** The answer to the quiet save of the column choice. */
 function waitForColumnSave(page: Page): Promise<unknown> {
     return page.waitForResponse(
@@ -177,7 +188,7 @@ test('a further reminder starts empty with focus in it, and each reminder box sh
     await page.getByLabel('Type').selectOption({ index: 1 });
     await page.getByLabel('End date').fill(daysFromToday(200));
 
-    const reminders = page.getByRole('group', { name: 'Email reminders' });
+    const reminders = page.getByRole('group', { name: 'Reminders' });
     const box = (number: number) =>
         reminders.getByLabel(`Reminder ${number}, days before the end date`);
     await expect(box(1)).toHaveValue('60');

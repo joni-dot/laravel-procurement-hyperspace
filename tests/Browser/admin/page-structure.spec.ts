@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { company, projects, seeded, seededPackage } from '../support/test-data';
 import { expect, pageRecordingTest, test } from '../support/test';
 import { expectSoundPageStructure } from '../support/accessibility';
@@ -74,6 +75,37 @@ for (const [url, heading] of pages) {
         await expectSoundPageStructure(page);
     });
 }
+
+function fontSize(locator: Locator): Promise<number> {
+    return locator.evaluate((element) =>
+        parseFloat(getComputedStyle(element).fontSize),
+    );
+}
+
+test("a package's title looks like the page title, and the project's name above it is small context", async ({
+    page,
+}) => {
+    await page.goto(`${company}/projects/${projects.packages.id}`);
+    const pageTitleSize = await fontSize(
+        page.getByRole('heading', { level: 1, name: projects.packages.name }),
+    );
+
+    for (const url of [
+        packageUrl,
+        `${packageUrl}/edit`,
+        `${packageUrl}/schedule/edit`,
+        `${packageUrl}/history`,
+    ]) {
+        await page.goto(url);
+        const title = page.getByRole('heading', { level: 1 });
+        await expect(title).toBeVisible();
+        expect(await fontSize(title)).toBe(pageTitleSize);
+
+        const projectName = page.getByTestId('project-context');
+        await expect(projectName).toContainText(projects.packages.name);
+        expect(await fontSize(projectName)).toBeLessThan(pageTitleSize);
+    }
+});
 
 // An error page answers 404, which the browser reports as a failed load; any other script error still fails.
 const errorPageTest = pageRecordingTest.extend({

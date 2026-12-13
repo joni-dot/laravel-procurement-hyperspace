@@ -23,6 +23,8 @@ class UpdatePackageRequest extends FormRequest
 {
     use AcceptsDecimalComma, ReportsOutdatedFormFirst;
 
+    private const int MAX_QUANTITY = 99_999_999_999;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -42,7 +44,7 @@ class UpdatePackageRequest extends FormRequest
             'purchase_type' => ['nullable', Rule::enum(PurchaseType::class)],
             'owner_id' => $this->personRules('owner_id', ProjectRole::owningPackages()),
             'buyer_id' => $this->personRules('buyer_id', ProjectRole::buyingPackages()),
-            'quantity' => ['nullable', 'numeric', $this->thousandsToldApart(), 'decimal:0,3', 'gt:0', 'max:99999999999'],
+            'quantity' => ['nullable', 'numeric', $this->thousandsToldApart(), 'decimal:0,3', 'gt:0', 'max:'.self::MAX_QUANTITY],
             'quantity_meaning' => ['nullable', Rule::enum(SeparatorMeaning::class)],
             'unit' => ['nullable', 'string', 'max:20'],
             'description' => ['nullable', 'string', 'max:5000'],
@@ -56,12 +58,17 @@ class UpdatePackageRequest extends FormRequest
      */
     public function messages(): array
     {
+        // One message for both limits, so whichever was crossed, the person sees the whole range.
+        $quantityRange = __('Enter a quantity above 0, at most :max.', ['max' => number_format(self::MAX_QUANTITY)]);
+
         return [
             'category_id.required' => __('Choose a category. It is part of the package number.'),
             'category_id.exists' => __('This category was removed. Choose another one.'),
             'owner_id.exists' => __('Choose a project member who may own packages.'),
             'buyer_id.exists' => __('Choose a project member who is a buyer or project manager.'),
             ...$this->decimalCommaMessages(3, 'quantity'),
+            'quantity.gt' => $quantityRange,
+            'quantity.max' => $quantityRange,
             ...FormVersion::messages(PackageEditForm::outdatedMessage()),
         ];
     }
