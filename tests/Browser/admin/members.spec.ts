@@ -28,6 +28,30 @@ test('an admin invites someone, changes their role and withdraws the invitation'
     const row = page.getByRole('row', { name: /Browser Invitee/ });
     await expect(row.getByText('Invited', { exact: true })).toBeVisible();
 
+    // Inviting the address again points to the row's Resend invitation and changes nothing.
+    await page.getByRole('button', { name: 'Invite user' }).click();
+    const again = page.getByRole('dialog');
+    await again.getByLabel('Name').fill('Browser Renamed');
+    await again
+        .getByLabel('Email address')
+        .fill('invitee@browser-test.example');
+    await again.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(
+        again.getByText(
+            'This address already has an invitation. Use Resend invitation in its row.',
+        ),
+    ).toBeVisible();
+    await expect(again.getByLabel('Email address')).toHaveAttribute(
+        'aria-invalid',
+        'true',
+    );
+    await again.getByRole('button', { name: 'Cancel' }).click();
+    await expect(again).toHaveCount(0);
+    await expect(
+        page.getByRole('row', { name: /Browser Renamed/ }),
+    ).toHaveCount(0);
+    await expect(row).toBeVisible();
+
     await row
         .getByRole('button', { name: 'Actions for Browser Invitee' })
         .click();

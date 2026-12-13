@@ -33,10 +33,10 @@ class DeclineInvitation
                 ? $membership->forceFill(['deactivated_at' => now(), 'invitation_token' => null])->save()
                 : $membership->delete());
 
-            // Recorded as the system's doing: the person never joined, so the log has no name of theirs to show
-            // (naming them would show their account's own name, and so that the address has an account).
+            // Recorded as the invited person's doing, without their id: they never joined, so the log has no name of
+            // theirs to show (naming them would show their account's own name, and so that the address has an account).
             $this->auditLog->inCompany($membership->company, fn () => $this->auditLog->actingAs(
-                AuditActor::system(),
+                AuditActor::invitedPerson(),
                 fn () => $this->auditLog->record(Membership::auditDefinition(), 'declined', $membership->id),
             ));
         });

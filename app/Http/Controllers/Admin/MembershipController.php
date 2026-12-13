@@ -114,7 +114,7 @@ class MembershipController extends Controller
             $request->user(),
         ));
 
-        // The same answer whether or not the address had an account, or already had an invitation.
+        // The same answer whether or not the address had an account.
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Invitation sent to :email.', ['email' => $email])]);
 
         return to_route('admin.users.index');

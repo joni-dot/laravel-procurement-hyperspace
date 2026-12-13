@@ -4,6 +4,8 @@ namespace Tests\Feature\Admin;
 
 use App\Actions\Companies\CreateCompany;
 use App\Actions\Companies\InviteFirstAdmin;
+use App\Actions\Companies\InviteMember;
+use App\Audit\AuditEntry;
 use App\Enums\Role;
 use App\Models\Company;
 use App\Models\Membership;
@@ -276,30 +278,56 @@ class UserManagementTest extends TestCase
         $this->inviteAs($admin, 'X Person', 'x@example.com');
         $existing->update(['email' => 'x2@example.com']);
 
-        $this->actingAs($admin)
-            ->post(route('admin.users.store'), ['name' => 'X Person', 'email' => 'x@example.com', 'role' => 'viewer'])
-            ->assertSessionHasNoErrors();
+        // The Users page refuses the address (it already has an invitation); the platform's "Invite the first
+        // admin" still sends an invitation again this way.
+        app(InviteMember::class)->handle($this->company, 'X Person', 'x@example.com', Role::Viewer, $admin);
 
         // A second row (and a second account) would tell the inviter an account was behind the first.
         $this->assertSame(1, Membership::query()->where('company_id', $this->company->id)->where('known_email', 'x@example.com')->count());
         $this->assertFalse(User::query()->where('email', 'x@example.com')->exists());
     }
 
-    public function test_inviting_someone_with_a_pending_invitation_sends_it_again()
+    /**
+     * A pending invitation is on the list under the address the inviter typed, so the answer points to its row,
+     * whose Resend invitation sends a new link. Inviting it again used to rename the row to whatever was typed and
+     * send a second email. An expired invitation is on the list too, with the same action.
+     */
+    public function test_inviting_an_address_with_a_pending_invitation_points_to_resending_it()
     {
         $admin = User::factory()->admin()->create();
-        $membership = $this->inviteAs($admin, 'Ivan Invited', 'ivan@example.com');
-        $oldToken = $membership->invitation_token;
+        $pending = $this->inviteAs($admin, 'Ivan Invited', 'ivan@example.com');
+        $expired = $this->inviteAs($admin, 'Erik Expired', 'erik@example.com');
+        $expired->forceFill(['invitation_sent_at' => now()->subMinutes(Membership::invitationLifetimeInMinutes() + 1)])->save();
+        $before = fn () => [$pending->refresh()->only('known_name', 'role', 'invitation_token', 'invitation_sent_at'), $expired->refresh()->only('known_name', 'role', 'invitation_token', 'invitation_sent_at')];
+        $rows = $before();
+        $entries = AuditEntry::query()->count();
+
+        foreach (['IVAN@example.com', 'erik@example.com'] as $email) {
+            $this->actingAs($admin)
+                ->post(route('admin.users.store'), ['name' => 'Typed Again', 'email' => $email, 'role' => 'admin'])
+                ->assertSessionHasErrors(['email' => 'This address already has an invitation. Use Resend invitation in its row.']);
+        }
+
+        $this->assertEquals($rows, $before());
+        Notification::assertSentToTimes($pending->user, UserInvitation::class, 1);
+        Notification::assertSentToTimes($expired->user, UserInvitation::class, 1);
+        $this->assertSame($entries, AuditEntry::query()->count());
+    }
+
+    /**
+     * Only the address the list shows counts. An account that changed its address since it was invited is not
+     * looked up by its new one: refusing that would tell the inviter the two addresses are the same account.
+     */
+    public function test_an_invited_accounts_new_address_is_not_refused_as_invited()
+    {
+        $admin = User::factory()->admin()->create();
+        $existing = User::factory()->withoutCompany()->create(['email' => 'x@example.com']);
+        $this->inviteAs($admin, 'X Person', 'x@example.com');
+        $existing->update(['email' => 'x2@example.com']);
 
         $this->actingAs($admin)
-            ->post(route('admin.users.store'), ['name' => 'Ivan Again', 'email' => 'ivan@example.com', 'role' => 'admin'])
+            ->post(route('admin.users.store'), ['name' => 'X Person', 'email' => 'x2@example.com', 'role' => 'viewer'])
             ->assertSessionHasNoErrors();
-
-        $membership->refresh();
-        $this->assertNotSame($oldToken, $membership->invitation_token);
-        $this->assertSame(Role::Admin, $membership->role);
-        $this->assertSame('Ivan Again', $membership->known_name);
-        Notification::assertSentToTimes($membership->user, UserInvitation::class, 2);
     }
 
     public function test_inviting_a_member_of_this_company_is_refused()

@@ -36,7 +36,7 @@ class WithdrawAdminInvitations
         $definition = Membership::auditDefinition();
         $this->auditLog->inCompany($company, fn () => $this->auditLog->recordMany(array_map(fn (int $id) => [
             'definition' => $definition,
-            'event' => 'deactivated',
+            'event' => 'invitation_withdrawn',
             'subject_id' => $id,
             'changes' => ['deactivated_at' => [null, $now]],
         ], $ids)));

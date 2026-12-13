@@ -3,8 +3,8 @@ import { trans } from '@/lib/i18n';
 import type { AuditChange, AuditHistoryEntry } from '@/types';
 
 /**
- * Who made an audit entry's change, in words. The platform and the system are never named; another system that
- * changed it through the API is named by its API client.
+ * Who made an audit entry's change, in words. The platform, the system and an invited person who declined (they
+ * never joined) are never named; another system that changed it through the API is named by its API client.
  */
 export function auditActorName(entry: AuditHistoryEntry): string {
     switch (entry.actor.type) {
@@ -12,6 +12,8 @@ export function auditActorName(entry: AuditHistoryEntry): string {
             return trans('Platform');
         case 'system':
             return trans('System');
+        case 'invited_person':
+            return trans('Invited person');
         case 'api_client':
             return entry.actor.name === null
                 ? trans('API client')

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Audit\AuditLog;
 use App\Companies\AdminLock;
 use App\Events\MembershipDeactivated;
 use App\Http\Controllers\Controller;
@@ -16,14 +17,26 @@ use Inertia\Inertia;
  */
 class DeactivateMembershipController extends Controller
 {
-    public function __invoke(Request $request, Membership $membership, AdminLock $adminLock): RedirectResponse
+    public function __invoke(Request $request, Membership $membership, AdminLock $adminLock, AuditLog $auditLog): RedirectResponse
     {
-        $adminLock->run($request->user(), function () use ($membership): void {
+        $adminLock->run($request->user(), function () use ($membership, $auditLog): void {
             $membership->rememberWhatTheCompanyKnew();
-            $membership->forceFill([
+            $deactivate = fn () => $membership->forceFill([
                 'deactivated_at' => now(),
                 'invitation_token' => null,
             ])->save();
+
+            if ($membership->joined_at !== null) {
+                $deactivate();
+
+                return;
+            }
+
+            // Someone who never joined was never a member to deactivate: the log says the invitation was withdrawn.
+            $auditLog->withoutRecording($deactivate);
+            $auditLog->record(Membership::auditDefinition(), 'invitation_withdrawn', $membership->id, [
+                'deactivated_at' => [null, $membership->deactivated_at],
+            ]);
         });
 
         MembershipDeactivated::dispatch($membership, $request->user());
