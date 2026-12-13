@@ -167,3 +167,74 @@ test('a contract saved in another tab stops the older form here, and Reload brin
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     await expect(page.getByText('Agreed in another tab')).toBeVisible();
 });
+
+test('a further reminder starts empty with focus in it, and each reminder box shows its own error', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Reminder Boxes Supplier');
+    await page.getByRole('link', { name: 'Add contract' }).click();
+    await page.getByLabel('Title').fill('Reminder boxes agreement');
+    await page.getByLabel('Type').selectOption({ index: 1 });
+    await page.getByLabel('End date').fill(daysFromToday(200));
+
+    const reminders = page.getByRole('group', { name: 'Email reminders' });
+    const box = (number: number) =>
+        reminders.getByLabel(`Reminder ${number}, days before the end date`);
+    await expect(box(1)).toHaveValue('60');
+    await expect(box(2)).toHaveValue('14');
+
+    await reminders.getByRole('button', { name: 'Add reminder' }).click();
+    await expect(box(3)).toHaveValue('');
+    await expect(box(3)).toBeFocused();
+    await page.keyboard.type('60');
+    await reminders.getByRole('button', { name: 'Add reminder' }).click();
+    await expect(box(4)).toBeFocused();
+    await page.keyboard.type('14');
+
+    await page.getByRole('button', { name: 'Create contract' }).click();
+
+    // Each repeated number is marked and explained under its own box; the others are left alone.
+    const sameAsAnother = (number: number) =>
+        `Reminder ${number} has the same number of days as another reminder.`;
+    for (const number of [1, 2, 3, 4]) {
+        await expect(box(number)).toHaveAttribute('aria-invalid', 'true');
+        await expect(box(number)).toHaveAccessibleDescription(
+            sameAsAnother(number),
+        );
+    }
+
+    // Removing a box moves the ones after it up, so the old errors no longer belong to them.
+    await reminders.getByRole('button', { name: 'Remove reminder 4' }).click();
+    await reminders.getByRole('button', { name: 'Remove reminder 3' }).click();
+    await expect(
+        reminders.getByText(/has the same number of days/),
+    ).toHaveCount(0);
+    await expect(box(1)).not.toHaveAttribute('aria-invalid');
+
+    // With every reminder removed, a new first one gets the usual lead time.
+    await reminders.getByRole('button', { name: 'Remove reminder 2' }).click();
+    await reminders.getByRole('button', { name: 'Remove reminder 1' }).click();
+    await reminders.getByRole('button', { name: 'Add reminder' }).click();
+    await expect(box(1)).toHaveValue('7');
+    await expect(box(1)).toBeFocused();
+
+    // An auto-renewing contract's reminders count back from the last day to cancel, and their boxes say so.
+    await page
+        .getByRole('checkbox', {
+            name: 'Renews automatically unless cancelled',
+        })
+        .check();
+    await expect(
+        reminders.getByLabel('Reminder 1, days before the last day to cancel'),
+    ).toHaveValue('7');
+    await page
+        .getByRole('checkbox', {
+            name: 'Renews automatically unless cancelled',
+        })
+        .uncheck();
+
+    await page.getByRole('button', { name: 'Create contract' }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Reminder boxes agreement' }),
+    ).toBeVisible();
+});

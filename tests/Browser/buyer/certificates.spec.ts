@@ -53,7 +53,11 @@ test('a file that is not really a PDF is rejected', async ({ page }) => {
     });
     await dialog.getByRole('button', { name: 'Save' }).click();
 
-    await expect(dialog.getByText(/must be a file of type/)).toBeVisible();
+    await expect(
+        dialog.getByText('This file is damaged or could not be opened.', {
+            exact: false,
+        }),
+    ).toBeVisible();
 });
 
 /** The answer to the quiet save of the column choice. */

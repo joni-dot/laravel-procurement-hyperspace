@@ -27,7 +27,9 @@ class DocumentTest extends TestCase
 
     private const string MACROS_REFUSED = 'This file contains macros. Save it as a normal .docx or .xlsx file without macros and upload it again.';
 
-    private const string UNREADABLE = 'This file could not be read. Save it again as a .docx or .xlsx file and upload it again.';
+    private const string DAMAGED = 'This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.';
+
+    private const string TOO_MANY_PARTS = 'This file has too many parts to check for macros. Save it with fewer pictures or split it into smaller files, then upload it again.';
 
     private Supplier $supplier;
 
@@ -135,9 +137,43 @@ class DocumentTest extends TestCase
         file_put_contents($file->getPathname(), substr($bytes, 0, intdiv(strlen($bytes), 2)));
 
         $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $file])
-            ->assertSessionHasErrors(['file' => self::UNREADABLE]);
+            ->assertSessionHasErrors(['file' => self::DAMAGED]);
 
         $this->assertSame(0, Document::count());
+    }
+
+    /**
+     * Files whose name has an allowed extension but whose content can't be opened as that type: the person is
+     * told the file is damaged, not given a list of file types their file's name already matches.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function damagedFiles(): array
+    {
+        return [
+            'a damaged Word file' => ['agreement.docx', "PK\x03\x04".str_repeat("\x00\xFFdamaged", 300)],
+            'a text file renamed .docx' => ['agreement.docx', 'Meeting notes, not a Word file.'],
+            'a PDF renamed .xlsx' => ['prices.xlsx', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"],
+            'a text file renamed .pdf' => ['agreement.pdf', 'Meeting notes, not a PDF.'],
+        ];
+    }
+
+    #[DataProvider('damagedFiles')]
+    public function test_a_damaged_or_renamed_file_is_told_it_could_not_be_opened(string $name, string $content)
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'upload');
+        file_put_contents($path, $content);
+
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => new UploadedFile($path, $name, null, null, true)])
+            ->assertSessionHasErrors(['file' => self::DAMAGED]);
+
+        $this->assertSame(0, Document::count());
+    }
+
+    public function test_a_file_of_a_type_that_is_not_allowed_is_told_which_types_are()
+    {
+        $this->post(route('suppliers.documents.store', $this->supplier), ['file' => UploadedFile::fake()->create('run.exe', 10, 'application/x-msdownload')])
+            ->assertSessionHasErrors(['file' => 'The file field must have one of the following extensions: pdf, jpg, jpeg, png, docx, xlsx.']);
     }
 
     public function test_an_office_file_without_its_list_of_content_types_is_rejected()
@@ -157,7 +193,7 @@ class DocumentTest extends TestCase
     /**
      * Whoever made the file decides what is in it, so the check reads only a bounded part of it.
      *
-     * @return array<string, array{array<string, string>, array<string, string>}>
+     * @return array<string, array{array<string, string>, array<string, string>, string}>
      */
     public static function officeFilesTooBigToCheck(): array
     {
@@ -168,10 +204,10 @@ class DocumentTest extends TestCase
         }
 
         return [
-            'too many parts' => [['/word/document.xml' => self::WORD], $manyParts],
-            'a huge list of content types' => [['/word/document.xml' => self::WORD.str_repeat(' ', 2 * 1024 * 1024)], []],
-            'a list of content types that is not XML' => [['/word/document.xml' => self::WORD.'"<'], []],
-            'a list of content types defining entities' => [['/word/document.xml' => self::WORD], ['[Content_Types].xml' => '<?xml version="1.0"?><!DOCTYPE Types [<!ENTITY a "aaaaaaaaaa">]><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="&a;"/></Types>']],
+            'too many parts' => [['/word/document.xml' => self::WORD], $manyParts, self::TOO_MANY_PARTS],
+            'a huge list of content types' => [['/word/document.xml' => self::WORD.str_repeat(' ', 2 * 1024 * 1024)], [], self::DAMAGED],
+            'a list of content types that is not XML' => [['/word/document.xml' => self::WORD.'"<'], [], self::DAMAGED],
+            'a list of content types defining entities' => [['/word/document.xml' => self::WORD], ['[Content_Types].xml' => '<?xml version="1.0"?><!DOCTYPE Types [<!ENTITY a "aaaaaaaaaa">]><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="&a;"/></Types>'], self::DAMAGED],
         ];
     }
 
@@ -180,10 +216,10 @@ class DocumentTest extends TestCase
      * @param  array<string, string>  $parts
      */
     #[DataProvider('officeFilesTooBigToCheck')]
-    public function test_an_office_file_too_big_or_odd_to_check_is_rejected(array $contentTypes, array $parts)
+    public function test_an_office_file_too_big_or_odd_to_check_is_rejected(array $contentTypes, array $parts, string $message)
     {
         $this->post(route('suppliers.documents.store', $this->supplier), ['file' => $this->officeFile('agreement.docx', $contentTypes, $parts)])
-            ->assertSessionHasErrors(['file' => self::UNREADABLE]);
+            ->assertSessionHasErrors(['file' => $message]);
 
         $this->assertSame(0, Document::count());
     }

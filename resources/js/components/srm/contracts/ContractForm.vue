@@ -15,6 +15,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import type { ContractFormData, ContractFormOptions } from '@/types/srm';
 import { trans } from '@/lib/i18n';
+import { clearReminderBoxErrors } from '@/lib/srm/reminderErrors';
 
 const DEFAULT_REMINDER_DAYS = [60, 14];
 
@@ -50,15 +51,15 @@ const reminderTarget = computed(() =>
         : trans('Counted back from the end date.'),
 );
 
-/**
- * Errors arrive per reminder ("reminder_days.1"), but one message is enough here.
- */
-function firstReminderError(
-    errors: Record<string, string>,
-): string | undefined {
-    return Object.entries(errors).find(([field]) =>
-        field.startsWith('reminder_days'),
-    )?.[1];
+// Each box's spoken name says what it counts back from, as the line above the boxes does.
+function reminderBoxLabel(number: number): string {
+    return autoRenews.value
+        ? trans('Reminder :number, days before the last day to cancel', {
+              number: String(number),
+          })
+        : trans('Reminder :number, days before the end date', {
+              number: String(number),
+          });
 }
 </script>
 
@@ -66,7 +67,7 @@ function firstReminderError(
     <Form
         v-bind="action"
         class="max-w-3xl space-y-10"
-        v-slot="{ errors, processing }"
+        v-slot="{ errors, processing, clearErrors }"
     >
         <input
             v-if="openedVersion"
@@ -248,11 +249,15 @@ function firstReminderError(
                         {{ reminderTarget }}
                     </p>
                     <ReminderDaysInput
+                        id="reminder-days"
                         v-model="reminderDays"
                         :unit-label="$t('days before')"
+                        :box-label="reminderBoxLabel"
+                        :errors="errors"
+                        @removed="clearReminderBoxErrors(errors, clearErrors)"
                     />
                 </template>
-                <InputError :message="firstReminderError(errors)" />
+                <InputError :message="errors.reminder_days" />
             </fieldset>
         </section>
 

@@ -16,12 +16,25 @@ class DocumentRequest extends FormRequest
      * too, because a macro-enabled .xlsm has the same content type as an .xlsx, and so is the content,
      * because the same file renamed .xlsx would pass both.
      *
+     * The checks stop at the first refusal, in the order that gives the most useful message: a name of
+     * an allowed type whose content can't be opened as one is a damaged file, not a wrong type.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,docx,xlsx', 'extensions:pdf,jpg,jpeg,png,docx,xlsx', 'max:'.self::MAX_FILE_SIZE_KB, new NoOfficeMacros],
+            'file' => ['bail', 'required', 'file', 'extensions:pdf,jpg,jpeg,png,docx,xlsx', 'max:'.self::MAX_FILE_SIZE_KB, new NoOfficeMacros, 'mimes:pdf,jpg,jpeg,png,docx,xlsx'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'file.mimes' => __('This file is damaged or could not be opened. Check that it opens on your computer, then upload it again.'),
         ];
     }
 
