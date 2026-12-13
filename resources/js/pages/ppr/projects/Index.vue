@@ -165,7 +165,7 @@ const emptyText = computed(() => {
                 </Link>
             </template>
             <template #cell-my_role="{ row: project }">
-                {{ project.myRole ?? $t('Admin') }}
+                {{ project.myRole }}
             </template>
             <template #cell-members_count="{ row: project }">
                 {{ project.membersCount }}

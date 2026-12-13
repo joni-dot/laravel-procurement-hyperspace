@@ -164,7 +164,8 @@ class OutdatedPackageFormTest extends TestCase
         $request->setRouteResolver(fn () => $route);
 
         // A field missing from the version could be changed by someone else without stopping an older form.
-        $saved = array_values(array_diff(array_keys($request->rules()), [FormVersion::FIELD]));
+        // The meaning of an ambiguous quantity says only how to read the quantity; it isn't saved itself.
+        $saved = array_values(array_diff(array_keys($request->rules()), [FormVersion::FIELD, 'quantity_meaning']));
 
         $this->assertEqualsCanonicalizing($saved, array_keys(PackageEditForm::values($this->package)));
     }

@@ -32,5 +32,14 @@ function focusFirstInvalidField(): void {
 
     // In an open dialog, its own field; the page behind it may have older errors.
     const scope = document.querySelector('[role="dialog"]') ?? document;
-    scope.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const field = scope.querySelector<HTMLElement>('[aria-invalid="true"]');
+    field?.focus();
+
+    // Focus brings only the field into view; its message is below it (InputError's id), and on a phone it was
+    // left under the bottom edge.
+    if (field?.id) {
+        document
+            .getElementById(`${field.id}-error`)
+            ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
 }

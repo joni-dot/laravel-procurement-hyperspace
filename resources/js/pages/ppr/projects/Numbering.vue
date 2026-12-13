@@ -20,9 +20,11 @@ import {
     formatPackageNumber,
     nextRunningNumber,
     formatSubPackageNumber,
+    NUMBERING_LIMITS,
+    typedNumberingSetting,
+    typedPrefix,
 } from '@/lib/ppr/packageNumber';
 import { projectBreadcrumbs } from '@/lib/ppr/projectBreadcrumbs';
-import { typedWholeNumber } from '@/lib/wholeNumber';
 import type {
     NumberingScheme,
     ProjectCategory,
@@ -72,7 +74,7 @@ function separatorCharacter(options: SeparatorOption[], value: string): string {
 
 const previewPackageNumber = computed(() =>
     formatPackageNumber({
-        prefix: form.number_prefix,
+        prefix: typedPrefix(form.number_prefix) ?? props.numbering.prefix,
         projectCode: form.number_includes_project_code
             ? props.project.code
             : null,
@@ -82,9 +84,15 @@ const previewPackageNumber = computed(() =>
         separator: separatorCharacter(props.separators, form.number_separator),
         // What the save would refuse shows the saved setting instead.
         padding:
-            typedWholeNumber(form.number_padding) ?? props.numbering.padding,
+            typedNumberingSetting(
+                form.number_padding,
+                NUMBERING_LIMITS.digits,
+            ) ?? props.numbering.padding,
         runningNumber: nextRunningNumber(
-            typedWholeNumber(form.number_start) ?? props.numbering.start,
+            typedNumberingSetting(
+                form.number_start,
+                NUMBERING_LIMITS.firstNumber,
+            ) ?? props.numbering.start,
             props.lastPackageNumber,
         ),
     }),
@@ -95,7 +103,10 @@ const previewSubPackageNumber = computed(() =>
         previewPackageNumber.value,
         separatorCharacter(props.subSeparators, form.sub_number_separator),
         1,
-        typedWholeNumber(form.sub_number_padding) ?? props.numbering.subPadding,
+        typedNumberingSetting(
+            form.sub_number_padding,
+            NUMBERING_LIMITS.subDigits,
+        ) ?? props.numbering.subPadding,
     ),
 );
 

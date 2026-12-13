@@ -122,3 +122,72 @@ test('the manager adds suppliers to a package, chooses one and finds the package
         ).toBeVisible();
     });
 });
+
+test('the number of matching suppliers is read out when a search answers', async ({
+    page,
+}) => {
+    await openPackage(page, sourcing.blockedPackage);
+    const section = page.getByRole('region', { name: 'Suppliers' });
+    const search = section.getByLabel('Add supplier');
+    const announcement = section.getByTestId('matches-announcement');
+    await expect(announcement).toHaveRole('status');
+
+    await expect(announcement).toHaveText('');
+    await search.fill(sourcing.offerSupplier);
+    await expect(announcement).toHaveText('1 matching supplier shown.');
+    await search.fill('Sourcing Blocked');
+    await expect(announcement).toHaveText('No supplier matches.');
+});
+
+test.describe('at 1280 pixels wide', () => {
+    test.use({ viewport: { width: 1280, height: 720 } });
+
+    test('the quote status shows its whole text, and a long note being typed keeps the table its width', async ({
+        page,
+    }) => {
+        await openPackage(page, sourcing.blockedPackage);
+        const section = page.getByRole('region', { name: 'Suppliers' });
+
+        // Room for the longest status between the select's padding, which holds the arrow. The status is made
+        // longer first: another browser's font, or another language, makes it wider than here.
+        const status = section.getByLabel(
+            `Quote status of ${sourcing.askedSupplier}`,
+        );
+        await expect(status).toHaveValue('asked');
+        const room = await status.evaluate((select: HTMLSelectElement) => {
+            select.selectedOptions[0].text += ' – a longer text';
+            const style = getComputedStyle(select);
+            const context = document.createElement('canvas').getContext('2d')!;
+            context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const widest = Math.max(
+                ...Array.from(select.options).map(
+                    (option) => context.measureText(option.text).width,
+                ),
+            );
+
+            return (
+                select.clientWidth -
+                parseFloat(style.paddingLeft) -
+                parseFloat(style.paddingRight) -
+                widest
+            );
+        });
+        expect(room).toBeGreaterThanOrEqual(0);
+
+        // Typed but not saved, so the other tests find the note as seeded.
+        await section
+            .getByRole('button', {
+                name: `Edit the note about ${sourcing.askedSupplier}`,
+            })
+            .click();
+        const note = section.getByRole('textbox', {
+            name: `Note about ${sourcing.askedSupplier}`,
+        });
+        await expect(note).toBeFocused();
+        const table = section.getByRole('table');
+        const widthBefore = (await table.boundingBox())!.width;
+        await note.fill('x'.repeat(400));
+        expect((await table.boundingBox())!.width).toBe(widthBefore);
+        await note.press('Escape');
+    });
+});

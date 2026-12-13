@@ -82,3 +82,28 @@ test('an actual date in the future is refused', async ({ page }) => {
         page.getByText('An actual date can’t be in the future.'),
     ).toBeVisible();
 });
+
+test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('a refused lead time is brought into view with its message', async ({
+        page,
+    }) => {
+        await page.goto(
+            `${company}/projects/${id}/packages/${seededPackage.id}/schedule/edit`,
+        );
+
+        // The lead time column is out of view to the right of the sideways-scrolling table.
+        const leadTime = page.getByLabel(
+            'Lead time in days of Required on site',
+        );
+        await leadTime.fill('2,5');
+        await page.getByRole('button', { name: 'Save dates' }).click();
+
+        const message = page.getByText('Enter the lead time as whole days.');
+        await expect(message).toBeVisible();
+        await expect(leadTime).toBeFocused();
+        await expect(leadTime).toBeInViewport({ ratio: 1 });
+        await expect(message).toBeInViewport({ ratio: 1 });
+    });
+});

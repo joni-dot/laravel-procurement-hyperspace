@@ -6,6 +6,7 @@ use App\Concerns\AcceptsDecimalComma;
 use App\Forms\FormVersion;
 use App\Forms\ReportsOutdatedFormFirst;
 use App\Http\DecimalText;
+use App\Http\SeparatorMeaning;
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Enums\PurchaseType;
@@ -42,6 +43,7 @@ class UpdatePackageRequest extends FormRequest
             'owner_id' => $this->personRules('owner_id', ProjectRole::owningPackages()),
             'buyer_id' => $this->personRules('buyer_id', ProjectRole::buyingPackages()),
             'quantity' => ['nullable', 'numeric', $this->thousandsToldApart(), 'decimal:0,3', 'gt:0', 'max:99999999999'],
+            'quantity_meaning' => ['nullable', Rule::enum(SeparatorMeaning::class)],
             'unit' => ['nullable', 'string', 'max:20'],
             'description' => ['nullable', 'string', 'max:5000'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -73,12 +75,30 @@ class UpdatePackageRequest extends FormRequest
             'category_id' => __('category'),
             'owner_id' => __('package owner'),
             'buyer_id' => __('responsible buyer'),
+            'quantity_meaning' => __('meaning of the quantity'),
         ];
     }
 
     protected function prepareForValidation(): void
     {
         $this->acceptDecimalComma('quantity');
+
+        $quantity = $this->input('quantity');
+        $meaning = $this->chosenQuantityMeaning();
+
+        if (is_string($quantity) && $meaning !== null) {
+            $this->merge(['quantity' => $meaning->read($quantity)]);
+        }
+    }
+
+    /**
+     * Sent by the form's "Save as 2125" and "Save as 2,125" buttons, after a quantity was refused as ambiguous.
+     */
+    private function chosenQuantityMeaning(): ?SeparatorMeaning
+    {
+        $meaning = $this->input('quantity_meaning');
+
+        return is_string($meaning) ? SeparatorMeaning::tryFrom($meaning) : null;
     }
 
     /**
@@ -132,13 +152,15 @@ class UpdatePackageRequest extends FormRequest
     }
 
     /**
-     * "1,000" could be one thousand or 1.000, so it is asked rather than guessed. The saved quantity is let
-     * through: the edit form shows 1.125 as it is, and saving the form unchanged must still work.
+     * "1,000" could be one thousand or 1.000, so it is asked rather than guessed, unless the person chose what
+     * they meant. The saved quantity is let through: the edit form shows 1.125 as it is, and saving the form
+     * unchanged must still work. A negative one isn't asked about: either reading is refused, and gt:0 says why.
      */
     private function thousandsToldApart(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
-            if (DecimalText::couldBeThousands($value) && $value !== $this->package()->quantity) {
+            if (DecimalText::couldBeThousands($value) && ! str_starts_with((string) $value, '-')
+                && $this->chosenQuantityMeaning() === null && $value !== $this->package()->quantity) {
                 $fail(__('Is this a thousand or a number with three decimals? Type thousands without a separator, e.g. 1000.'));
             }
         };

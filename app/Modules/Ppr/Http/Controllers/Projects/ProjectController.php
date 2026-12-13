@@ -45,6 +45,7 @@ class ProjectController extends Controller
         $user = $request->user();
         $search = ListFilters::search($request);
         $sort = ListFilters::sort($request, self::SORTABLE_COLUMNS, 'name');
+        $isAdmin = $user->isAdmin();
 
         // A closure, so that saving a column choice (which asks only for hiddenColumns) doesn't run the list query.
         $projects = fn () => Project::query()
@@ -64,7 +65,7 @@ class ProjectController extends Controller
                 'name' => $project->name,
                 'code' => $project->code,
                 'membersCount' => $project->members_count,
-                'myRole' => ProjectRole::tryFrom((string) $project->getAttribute('my_role'))?->label(),
+                'myRole' => $this->roleLabel(ProjectRole::tryFrom((string) $project->getAttribute('my_role')), $isAdmin),
             ]);
 
         $canCreate = $user->can('create', Project::class);
@@ -77,6 +78,21 @@ class ProjectController extends Controller
             // Only loaded when the "New project" dialog opens, and only for people who may create projects.
             ...($canCreate ? ['managerOptions' => Inertia::optional(fn () => $this->managerOptions())] : []),
         ]);
+    }
+
+    /**
+     * A company admin can do everything in every project whatever their project role, so the list
+     * says "Admin" first and names the project role, if any, in brackets.
+     */
+    private function roleLabel(?ProjectRole $projectRole, bool $isAdmin): ?string
+    {
+        if (! $isAdmin) {
+            return $projectRole?->label();
+        }
+
+        return $projectRole === null
+            ? __('Admin')
+            : __('Admin (:role)', ['role' => $projectRole->label()]);
     }
 
     public function store(StoreProjectRequest $request, CreateProject $createProject): RedirectResponse

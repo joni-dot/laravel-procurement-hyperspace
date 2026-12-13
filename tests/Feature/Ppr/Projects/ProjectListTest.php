@@ -67,7 +67,35 @@ class ProjectListTest extends TestCase
                 ->get(route('projects.index', ['sort' => 'my_role', 'direction' => $direction]))
                 ->assertInertia(fn (AssertableInertia $page) => $page
                     ->where('projects.data', fn ($data) => $data->pluck('name')->all() === $names)
-                    ->where('projects.data.3.myRole', null));
+                    ->where('projects.data.3.myRole', 'Admin'));
+        }
+    }
+
+    public function test_your_role_shows_a_company_admin_as_admin_with_their_project_role_in_brackets()
+    {
+        $admin = User::factory()->admin()->create();
+        Project::factory()->withMember($admin, ProjectRole::PackageOwner)->create(['name' => 'Owning']);
+        Project::factory()->create(['name' => 'Not a member']);
+
+        $this->actingAs($admin)
+            ->get(route('projects.index'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('projects.data.0.name', 'Not a member')
+                ->where('projects.data.0.myRole', 'Admin')
+                ->where('projects.data.1.name', 'Owning')
+                ->where('projects.data.1.myRole', 'Admin (Package owner)'));
+    }
+
+    public function test_your_role_shows_only_the_project_role_of_someone_who_is_not_a_company_admin()
+    {
+        foreach ([User::factory()->buyer()->create(), User::factory()->create()] as $member) {
+            Project::factory()->withMember($member, ProjectRole::ProjectManager)->create();
+
+            $this->actingAs($member)
+                ->get(route('projects.index'))
+                ->assertInertia(fn (AssertableInertia $page) => $page
+                    ->has('projects.data', 1)
+                    ->where('projects.data.0.myRole', 'Project manager'));
         }
     }
 

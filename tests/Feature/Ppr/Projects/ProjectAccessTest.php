@@ -148,7 +148,7 @@ class ProjectAccessTest extends TestCase
             ->get(route('projects.index'))
             ->assertInertia(fn ($page) => $page
                 ->has('projects.data', 3)
-                ->where('projects.data.0.myRole', null)
+                ->where('projects.data.0.myRole', 'Admin')
                 ->where('can.create', true));
     }
 

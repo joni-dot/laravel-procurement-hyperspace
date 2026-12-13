@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import PackageController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/PackageController';
 import OutdatedFormAlert from '@/components/OutdatedFormAlert.vue';
 import FormField from '@/components/FormField.vue';
@@ -12,6 +13,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { trans } from '@/lib/i18n';
 import { projectBreadcrumbs } from '@/lib/ppr/projectBreadcrumbs';
+import { quantityReadings } from '@/lib/ppr/quantityReadings';
+import type { QuantityMeaning } from '@/lib/ppr/quantityReadings';
 import type {
     EditablePackage,
     Option,
@@ -81,12 +84,51 @@ const form = useForm({
     form_version: props.formVersion,
 });
 
-function save(): void {
-    form.put(
+// A refused "2,125" could be a thousand or three decimals: one button saves each meaning without retyping.
+const ambiguousQuantity = computed(() =>
+    form.errors.quantity ? quantityReadings(form.quantity) : null,
+);
+
+const quantityAnswers = ref<HTMLElement | null>(null);
+
+// The question's answers are below its message; on a phone, bringing the field and message into view
+// (focusInvalidField) left them under the bottom edge. Run after that has scrolled.
+function showQuantityAnswers(): void {
+    window.setTimeout(() =>
+        window.setTimeout(() =>
+            quantityAnswers.value?.scrollIntoView({ block: 'nearest' }),
+        ),
+    );
+}
+
+// A meaning chosen with a button holds for the quantity it was chosen for: when that save is refused for another
+// field, the next Save must not ask about the same quantity again.
+const chosenMeaning = ref<{
+    quantity: string;
+    meaning: QuantityMeaning;
+} | null>(null);
+
+function save(quantityMeaning?: QuantityMeaning): void {
+    if (quantityMeaning) {
+        chosenMeaning.value = {
+            quantity: form.quantity,
+            meaning: quantityMeaning,
+        };
+    }
+
+    const meaning =
+        chosenMeaning.value?.quantity === form.quantity
+            ? chosenMeaning.value.meaning
+            : undefined;
+
+    form.transform((data) =>
+        meaning ? { ...data, quantity_meaning: meaning } : data,
+    ).put(
         PackageController.update.url({
             project: props.project.id,
             package: props.package.id,
         }),
+        { onError: showQuantityAnswers },
     );
 }
 </script>
@@ -94,11 +136,12 @@ function save(): void {
 <template>
     <Head :title="$t('Edit :number', { number: package.number })" />
 
-    <ProjectLayout :project="project">
-        <form class="max-w-2xl space-y-10" @submit.prevent="save">
+    <ProjectLayout :project="project" page-has-own-title>
+        <form class="max-w-2xl space-y-10" @submit.prevent="save()">
             <section class="space-y-4">
                 <Heading
                     variant="small"
+                    as="h1"
                     :title="$t('Edit :number', { number: package.number })"
                     :description="
                         $t(
@@ -193,31 +236,65 @@ function save(): void {
                         </NativeSelect>
                     </FormField>
 
-                    <div class="grid grid-cols-[1fr_8rem] gap-2">
-                        <FormField
-                            id="quantity"
-                            :label="$t('Quantity (optional)')"
-                            :error="form.errors.quantity"
-                        >
-                            <Input
+                    <div class="space-y-2">
+                        <div class="grid grid-cols-[1fr_8rem] gap-2">
+                            <FormField
                                 id="quantity"
-                                v-model="form.quantity"
-                                type="text"
-                                inputmode="decimal"
-                            />
-                        </FormField>
-                        <FormField
-                            id="unit"
-                            :label="$t('Unit')"
-                            :error="form.errors.unit"
-                        >
-                            <Input
+                                :label="$t('Quantity (optional)')"
+                                :error="form.errors.quantity"
+                            >
+                                <Input
+                                    id="quantity"
+                                    v-model="form.quantity"
+                                    type="text"
+                                    inputmode="decimal"
+                                />
+                            </FormField>
+                            <FormField
                                 id="unit"
-                                v-model="form.unit"
-                                maxlength="20"
-                                :placeholder="$t('pcs')"
-                            />
-                        </FormField>
+                                :label="$t('Unit')"
+                                :error="form.errors.unit"
+                            >
+                                <Input
+                                    id="unit"
+                                    v-model="form.unit"
+                                    maxlength="20"
+                                    :placeholder="$t('pcs')"
+                                />
+                            </FormField>
+                        </div>
+                        <div
+                            v-if="ambiguousQuantity"
+                            ref="quantityAnswers"
+                            class="flex flex-wrap gap-2"
+                        >
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :disabled="form.processing"
+                                @click="save('thousands')"
+                            >
+                                {{
+                                    $t('Save as :number', {
+                                        number: ambiguousQuantity.thousands,
+                                    })
+                                }}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :disabled="form.processing"
+                                @click="save('decimals')"
+                            >
+                                {{
+                                    $t('Save as :number', {
+                                        number: ambiguousQuantity.decimals,
+                                    })
+                                }}
+                            </Button>
+                        </div>
                     </div>
                 </div>
             </section>

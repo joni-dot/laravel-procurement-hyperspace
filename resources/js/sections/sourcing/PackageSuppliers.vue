@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
+import { trans } from '@/lib/i18n';
 import { riskReasonInWords } from '@/lib/ppr/packageRisk';
 import type {
     PackageCandidate,
@@ -80,6 +81,23 @@ const matches = computed<SupplierMatch[] | null>(() =>
         ? props.data.search.matches
         : null,
 );
+
+// Read out by screen readers when a search answers, since the matches appear below the box without moving focus.
+const matchesAnnouncement = computed(() => {
+    if (matches.value === null) {
+        return '';
+    }
+
+    if (matches.value.length === 0) {
+        return trans('No supplier matches.');
+    }
+
+    return matches.value.length === 1
+        ? trans('1 matching supplier shown.')
+        : trans(':count matching suppliers shown.', {
+              count: matches.value.length,
+          });
+});
 
 function routeOf(candidate: PackageCandidate) {
     return {
@@ -330,6 +348,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                             />
                         </td>
                         <td class="px-4 py-3">
+                            <!-- As wide as its longest status, so none is cut off. -->
                             <NativeSelect
                                 v-if="data.canManage"
                                 :key="`${candidate.id}-${statusSelectsVersion}`"
@@ -339,7 +358,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                         name: candidate.supplier.name,
                                     })
                                 "
-                                class="min-w-40"
+                                class="w-max min-w-40"
                                 @update:model-value="
                                     changeStatus(
                                         candidate,
@@ -363,7 +382,8 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                 {{ candidate.statusLabel }}
                             </template>
                         </td>
-                        <!-- Wide enough that ordinary words stay whole; only a word longer than that breaks. -->
+                        <!-- Wide enough that ordinary words stay whole; only a word longer than that breaks. The note box has a
+                             width of its own: sized by what is typed, a long word would widen the whole table. -->
                         <td class="min-w-48 px-4 py-3">
                             <form
                                 v-if="noteBeingEdited?.id === candidate.id"
@@ -381,7 +401,7 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                                     "
                                     :maxlength="MAX_NOTE_LENGTH"
                                     rows="2"
-                                    class="min-w-56"
+                                    class="w-64"
                                     @keydown.esc="stopEditingNote(candidate)"
                                 />
                                 <InputError
@@ -462,6 +482,10 @@ function cannotBeChosen(candidate: PackageCandidate): boolean {
                     class="absolute top-1/2 right-3 -translate-y-1/2"
                 />
             </div>
+
+            <p class="sr-only" role="status" data-test="matches-announcement">
+                {{ matchesAnnouncement }}
+            </p>
 
             <ul
                 v-if="matches && matches.length > 0"

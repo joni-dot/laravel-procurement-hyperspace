@@ -64,6 +64,17 @@ test('the numbering preview matches the numbers the server makes', async ({
 
     await page.getByLabel('Prefix (optional)').fill('PKG');
     await page.getByLabel('Separator', { exact: true }).selectOption('slash');
+    await expect(page.getByTestId('preview-package-number')).toContainText(
+        'PKG/BP1/ELE/',
+    );
+    // A prefix the save would refuse doesn't change the preview either.
+    for (const refused of ['PK-G', 'PKGPKGPKGPK', 'Pé']) {
+        await page.getByLabel('Prefix (optional)').fill(refused);
+        await expect(
+            page.getByTestId('preview-package-number'),
+        ).not.toContainText(refused);
+    }
+    await page.getByLabel('Prefix (optional)').fill('PKG');
     await page.getByLabel('Digits', { exact: true }).fill('3');
     await page.getByLabel('First number').fill('42');
     // A number the save would refuse doesn't change the preview: it shows the saved 4 digits.
@@ -71,6 +82,32 @@ test('the numbering preview matches the numbers the server makes', async ({
     await expect(page.getByTestId('preview-package-number')).toHaveText(
         'PKG/BP1/ELE/0042',
     );
+    // The same for numbers out of the save's range (PackageNumberFormat's limits), at both ends.
+    for (const refused of ['9', '0']) {
+        await page.getByLabel('Digits', { exact: true }).fill(refused);
+        await expect(page.getByTestId('preview-package-number')).toHaveText(
+            'PKG/BP1/ELE/0042',
+        );
+    }
+    // The save refuses the 9 the preview ignored.
+    await page.getByLabel('Digits', { exact: true }).fill('9');
+    await page.getByRole('button', { name: 'Save numbering' }).click();
+    await expect(
+        page.getByText('Digits must be a whole number from 1 to 8.'),
+    ).toBeVisible();
+    await page.getByLabel('Digits', { exact: true }).fill('8');
+    await expect(page.getByTestId('preview-package-number')).toHaveText(
+        'PKG/BP1/ELE/00000042',
+    );
+    await page.getByLabel('Sub-package digits').fill('5');
+    await expect(page.getByTestId('preview-sub-package-number')).toHaveText(
+        'PKG/BP1/ELE/00000042.01',
+    );
+    await page.getByLabel('First number').fill('1000000');
+    await expect(page.getByTestId('preview-package-number')).toHaveText(
+        'PKG/BP1/ELE/00000001',
+    );
+    await page.getByLabel('First number').fill('42');
     await page.getByLabel('Digits', { exact: true }).fill('3');
     await page.getByLabel('Sub-package separator').selectOption('hyphen');
     await page.getByLabel('Sub-package digits').fill('3');

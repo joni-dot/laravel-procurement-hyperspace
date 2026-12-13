@@ -5,6 +5,7 @@ namespace App\Modules\Ppr\Http\Requests\Projects;
 use App\Concerns\AcceptsWholeNumbers;
 use App\Modules\Ppr\Concerns\ProjectValidationRules;
 use App\Modules\Ppr\Enums\NumberSeparator;
+use App\Modules\Ppr\Numbering\PackageNumberFormat;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -23,10 +24,10 @@ class UpdateProjectNumberingRequest extends FormRequest
             'number_includes_project_code' => ['required', 'boolean'],
             'number_includes_category' => ['required', 'boolean'],
             'number_separator' => ['required', Rule::enum(NumberSeparator::class)],
-            'number_padding' => ['required', 'integer', 'between:1,8'],
-            'number_start' => ['required', 'integer', 'between:1,999999'],
+            'number_padding' => ['required', 'integer', 'between:1,'.PackageNumberFormat::MAX_DIGITS],
+            'number_start' => ['required', 'integer', 'between:1,'.PackageNumberFormat::MAX_FIRST_NUMBER],
             'sub_number_separator' => ['required', Rule::enum(NumberSeparator::class)->only(NumberSeparator::forSubNumbers())],
-            'sub_number_padding' => ['required', 'integer', 'between:1,4'],
+            'sub_number_padding' => ['required', 'integer', 'between:1,'.PackageNumberFormat::MAX_SUB_DIGITS],
         ];
     }
 
@@ -53,9 +54,9 @@ class UpdateProjectNumberingRequest extends FormRequest
     {
         return [
             'number_prefix.regex' => __('Use only the letters A–Z and digits in the prefix.'),
-            ...$this->wholeNumberMessages('number_padding', __('Digits'), 1, 8),
-            ...$this->wholeNumberMessages('number_start', __('First number'), 1, 999999),
-            ...$this->wholeNumberMessages('sub_number_padding', __('Sub-package digits'), 1, 4),
+            ...$this->wholeNumberMessages('number_padding', __('Digits'), 1, PackageNumberFormat::MAX_DIGITS),
+            ...$this->wholeNumberMessages('number_start', __('First number'), 1, PackageNumberFormat::MAX_FIRST_NUMBER),
+            ...$this->wholeNumberMessages('sub_number_padding', __('Sub-package digits'), 1, PackageNumberFormat::MAX_SUB_DIGITS),
         ];
     }
 
