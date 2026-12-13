@@ -7,7 +7,10 @@ use App\Models\Company;
 use App\Modules\Srm\Actions\Contracts\SaveContract;
 use App\Modules\Srm\Enums\ContractStatus;
 use App\Modules\Srm\Models\Contract;
+use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Goes through the companies one at a time; a contract can only be read and saved inside its own company.
@@ -27,22 +30,16 @@ class RenewContracts extends Command
 
     private function renewFor(Company $company, SaveContract $saveContract): void
     {
+        $today = today();
         $renewedCount = 0;
 
-        Contract::query()
-            ->where('status', ContractStatus::Active)
-            ->where('auto_renews', true)
-            ->where('ends_on', '<', today())
-            ->with('reminders:id,contract_id,days_before')
+        $this->dueForRenewal($today)
+            ->select('id')
             ->lazyById()
-            ->each(function (Contract $contract) use ($saveContract, &$renewedCount) {
-                $saveContract->handle(
-                    $contract,
-                    ['ends_on' => $this->nextEndDate($contract)],
-                    array_values($contract->reminders->map(fn ($reminder) => $reminder->days_before)->all()),
-                );
-
-                $renewedCount++;
+            ->each(function (Contract $contract) use ($saveContract, $today, &$renewedCount) {
+                if ($this->renewIfStillDue($contract->id, $saveContract, $today)) {
+                    $renewedCount++;
+                }
             });
 
         if ($renewedCount > 0) {
@@ -51,13 +48,47 @@ class RenewContracts extends Command
     }
 
     /**
+     * Someone may have ended, changed or deleted the contract since the list was read, so it is read
+     * again under a lock, and a save from the edit form waits for the renewal or is waited for.
+     */
+    private function renewIfStillDue(int $contractId, SaveContract $saveContract, CarbonInterface $today): bool
+    {
+        return DB::transaction(function () use ($contractId, $saveContract, $today): bool {
+            $contract = $this->dueForRenewal($today)->whereKey($contractId)->lockForUpdate()->first();
+
+            if ($contract === null) {
+                return false;
+            }
+
+            $saveContract->handle(
+                $contract,
+                ['ends_on' => $this->nextEndDate($contract, $today)],
+                array_values(array_map(intval(...), $contract->reminders()->pluck('days_before')->all())),
+            );
+
+            return true;
+        });
+    }
+
+    /**
+     * @return Builder<Contract>
+     */
+    private function dueForRenewal(CarbonInterface $today): Builder
+    {
+        return Contract::query()
+            ->where('status', ContractStatus::Active)
+            ->where('auto_renews', true)
+            ->where('ends_on', '<', $today);
+    }
+
+    /**
      * A contract may have ended more than one term ago, for example after downtime.
      */
-    private function nextEndDate(Contract $contract): string
+    private function nextEndDate(Contract $contract, CarbonInterface $today): string
     {
         $endsOn = $contract->ends_on;
 
-        while ($endsOn->isBefore(today())) {
+        while ($endsOn->isBefore($today)) {
             $endsOn = $endsOn->addMonthsNoOverflow((int) $contract->renewal_term_months);
         }
 

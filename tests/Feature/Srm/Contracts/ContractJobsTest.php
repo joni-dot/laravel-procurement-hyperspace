@@ -5,6 +5,7 @@ namespace Tests\Feature\Srm\Contracts;
 use App\Models\Notification as BellNotification;
 use App\Models\Setting;
 use App\Models\User;
+use App\Modules\Srm\Actions\Contracts\SaveContract;
 use App\Modules\Srm\Enums\ContractStatus;
 use App\Modules\Srm\Enums\SettingKey;
 use App\Modules\Srm\Models\Contract;
@@ -194,6 +195,57 @@ class ContractJobsTest extends TestCase
         $this->assertSame(today()->subDay()->toDateString(), $ended->refresh()->ends_on?->toDateString());
         $this->assertSame(today()->subDay()->toDateString(), $terminated->refresh()->ends_on?->toDateString());
         $this->assertSame(today()->addDays(10)->toDateString(), $running->refresh()->ends_on?->toDateString());
+    }
+
+    public function test_a_contract_terminated_while_renewals_run_is_not_renewed()
+    {
+        $contract = Contract::factory()->autoRenewing(termMonths: 12)->create(['ends_on' => today()->subDay()]);
+
+        $this->whenRenewalsFirstReadAContract(fn () => app(SaveContract::class)->handle(
+            Contract::query()->findOrFail($contract->id),
+            ['status' => ContractStatus::Terminated],
+            [14],
+        ));
+
+        $this->artisan('app:renew-contracts')->assertSuccessful();
+
+        $contract->refresh();
+        $this->assertSame(ContractStatus::Terminated, $contract->status);
+        $this->assertSame(today()->subDay()->toDateString(), $contract->ends_on?->toDateString());
+    }
+
+    public function test_an_end_date_and_reminders_saved_while_renewals_run_are_kept()
+    {
+        $contract = Contract::factory()->autoRenewing(termMonths: 12)->create(['ends_on' => today()->subDay()]);
+        $contract->reminders()->create(['days_before' => 14, 'remind_on' => today()->subDays(15)]);
+        $newEndDate = today()->addMonthsNoOverflow(2)->toDateString();
+
+        $this->whenRenewalsFirstReadAContract(fn () => app(SaveContract::class)->handle(
+            Contract::query()->findOrFail($contract->id),
+            ['ends_on' => $newEndDate],
+            [30],
+        ));
+
+        $this->artisan('app:renew-contracts')->assertSuccessful();
+
+        $contract->refresh();
+        $this->assertSame($newEndDate, $contract->ends_on?->toDateString());
+        $this->assertSame([30], $contract->reminders()->pluck('days_before')->all());
+    }
+
+    /**
+     * Runs a person's save right after the renewal job first reads a contract, the moment the race happens in.
+     */
+    private function whenRenewalsFirstReadAContract(callable $save): void
+    {
+        $saved = false;
+
+        Contract::retrieved(function () use ($save, &$saved): void {
+            if (! $saved) {
+                $saved = true;
+                $save();
+            }
+        });
     }
 
     /**
