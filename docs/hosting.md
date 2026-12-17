@@ -139,6 +139,8 @@ docker compose run --rm --no-deps --user root --cap-add CHOWN --entrypoint chown
 
 Without it the proxy can't read its certificate and the site doesn't answer over HTTPS.
 
+**Coming from a version before the migrations were combined** (December 2026): each part of the app now builds its tables with one migration. A database that ran all the older ones keeps its tables and data, and the new ones only record themselves. One that ran only some of them is refused with "ran only some of the older migrations": update to the commit that message names first, run `docker compose run --rm migrate`, then update to the new version.
+
 **If the database keeps restarting** with "there appears to be PostgreSQL data in" in its logs, the release moves to a new PostgreSQL version: see [Moving to a new PostgreSQL version](#moving-to-a-new-postgresql-version).
 
 **If the migration fails**, the old version keeps running: nothing was switched. See why with the output of `run`, then go back to the code you came from so that a later `up -d` doesn't start the new image:
