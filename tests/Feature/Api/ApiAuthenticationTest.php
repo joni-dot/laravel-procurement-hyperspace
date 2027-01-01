@@ -57,11 +57,19 @@ class ApiAuthenticationTest extends TestCase
     {
         $client = $this->createApiClient();
 
-        $this->requestToken($client->id, $client->plainSecret)
-            ->assertOk()
+        $askedAt = time();
+        $response = $this->requestToken($client->id, $client->plainSecret);
+        $secondsTaken = time() - $askedAt;
+
+        $response->assertOk()
             ->assertJsonPath('token_type', 'Bearer')
-            ->assertJsonPath('expires_in', ApiServiceProvider::ACCESS_TOKEN_MINUTES * 60)
             ->assertJsonMissingPath('refresh_token');
+
+        // The seconds left are counted from the real clock after the token is made, so one that passes
+        // meanwhile is already gone from the answer.
+        $lifetime = ApiServiceProvider::ACCESS_TOKEN_MINUTES * 60;
+        $this->assertLessThanOrEqual($lifetime, $response->json('expires_in'));
+        $this->assertGreaterThanOrEqual($lifetime - $secondsTaken, $response->json('expires_in'));
 
         $this->getJson(route('api.v1.suppliers.index'), ['Authorization' => 'Bearer '.$this->accessTokenFor($client)])
             ->assertOk();
