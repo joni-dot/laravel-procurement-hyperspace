@@ -245,9 +245,11 @@ test('a press on a message over a dialog does not reach the button under it', as
     await page.keyboard.type(', and after it');
     await expect(name).toHaveValue('Typed before the press, and after it');
 
-    // Once the message is gone, the button works again.
-    await page.mouse.move(5, 5);
-    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+    // The mouse still rests there, but this message can't be closed, so it goes away all the same. Then the
+    // button works again.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, {
+        timeout: 6000,
+    });
     await close.click();
     await expect(dialog).toHaveCount(0);
 });
@@ -289,6 +291,52 @@ test('a press on any of several messages over a dialog does not reach its button
             }).length,
     );
     expect(reachable).toBe(0);
+});
+
+test('a press between two messages over a dialog keeps it open', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Pressed Between Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    await waitUntilInPlace(dialog);
+    await showMessage(page, 'error', 'Lower');
+    await showMessage(page, 'error', 'Upper');
+    const upper = (await (await messageInPlace(page, 'Upper')).boundingBox())!;
+    const lower = (await (await messageInPlace(page, 'Lower')).boundingBox())!;
+
+    await page.mouse.click(
+        lower.x + lower.width / 2,
+        (upper.y + upper.height + lower.y) / 2,
+    );
+    await expectToStayOpen(dialog);
+});
+
+test('a message pressed while it goes away does not keep later ones', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Pressed While Leaving Supplier');
+    await showMessage(page, 'success', 'Leaves while pressed');
+    const message = await messageInPlace(page, 'Leaves while pressed');
+    await message.evaluate(async (leaving) => {
+        while (leaving.getAttribute('data-removed') !== 'true') {
+            await new Promise(requestAnimationFrame);
+        }
+
+        leaving.parentElement!.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true }),
+        );
+    });
+    await expect(message).toHaveCount(0);
+    // The finger or button is let go where the message was.
+    await page
+        .getByRole('heading', { level: 1 })
+        .dispatchEvent('pointerup', { bubbles: true });
+
+    await showMessage(page, 'success', 'Comes later');
+    await expect(await messageInPlace(page, 'Comes later')).toHaveCount(0, {
+        timeout: 6000,
+    });
 });
 
 test('a press on a message over a dialog keeps the place where someone is typing', async ({
@@ -338,6 +386,22 @@ test('the side menu of a phone lies over a message, so its buttons stay in sight
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await layer('[data-sonner-toaster]')).toBeGreaterThan(50);
+});
+
+test('a press beside the side menu closes it, also where a message lies under it', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 700, height: 700 });
+    await createSupplier(page, 'Beside Side Menu Supplier');
+    await showMessage(page, 'error', 'Under the side menu');
+    const message = await messageInPlace(page, 'Under the side menu');
+    const box = (await message.boundingBox())!;
+    await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+    const menu = page.getByRole('dialog');
+    await waitUntilInPlace(menu);
+
+    await page.mouse.click(box.x + box.width - 20, box.y + box.height / 2);
+    await expect(menu).toHaveCount(0);
 });
 
 test('a message that arrives while the side menu of a phone is open is seen', async ({

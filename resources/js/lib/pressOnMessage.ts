@@ -26,7 +26,11 @@ export function initializePressOnMessage(): void {
     document.addEventListener(
         'pointerdown',
         (event) => {
-            lastPressWasOnMessage = isWhereMessageWas(event);
+            // The space between two messages is part of the lower one, but outside its place.
+            lastPressWasOnMessage =
+                (event.target instanceof Element &&
+                    event.target.closest('[data-sonner-toast]') !== null) ||
+                isWhereMessageWas(event);
         },
         { capture: true },
     );

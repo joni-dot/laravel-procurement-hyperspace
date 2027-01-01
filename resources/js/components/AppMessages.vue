@@ -24,7 +24,7 @@ watch(
 
 const place = computed(() => {
     if (isMobile.value) {
-        return isUnderSideMenu.value ? 'z-40!' : undefined;
+        return isUnderSideMenu.value ? 'under-side-menu z-40!' : undefined;
     }
 
     return state.value === 'collapsed'

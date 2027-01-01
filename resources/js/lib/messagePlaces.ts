@@ -4,6 +4,10 @@
  */
 const MOVING_MS = 1000;
 
+/** Not those that lie under a phone's side menu (AppMessages.vue). */
+const VISIBLE_MESSAGES =
+    '[data-sonner-toaster]:not(.under-side-menu) [data-sonner-toast][data-visible="true"]';
+
 type Places = Map<Element, DOMRect>;
 
 /** Where the messages last stood still, and while they move also every place they just left. */
@@ -13,11 +17,10 @@ let settling: ReturnType<typeof setTimeout> | undefined;
 
 function currentPlaces(): Places {
     return new Map(
-        [
-            ...document.querySelectorAll(
-                '[data-sonner-toast][data-visible="true"]',
-            ),
-        ].map((message) => [message, message.getBoundingClientRect()]),
+        [...document.querySelectorAll(VISIBLE_MESSAGES)].map((message) => [
+            message,
+            message.getBoundingClientRect(),
+        ]),
     );
 }
 
@@ -57,16 +60,20 @@ function hasMessages(): boolean {
     return settledPlaces.size > 0 || leftPlaces.length > 0;
 }
 
-export function isOnMessage(event: MouseEvent): boolean {
-    return (
-        hasMessages() &&
-        [...currentPlaces().values()].some((place) => isWithin(place, event))
-    );
+export function messageAt(event: MouseEvent): Element | undefined {
+    if (!hasMessages()) {
+        return undefined;
+    }
+
+    return [...currentPlaces()].find(([, place]) =>
+        isWithin(place, event),
+    )?.[0];
 }
 
 /** Also where a message was a moment ago: it went away, or moved, just as someone pressed it. */
 export function isWhereMessageWas(event: MouseEvent): boolean {
     return (
-        isOnMessage(event) || leftPlaces.some((place) => isWithin(place, event))
+        messageAt(event) !== undefined ||
+        leftPlaces.some((place) => isWithin(place, event))
     );
 }
