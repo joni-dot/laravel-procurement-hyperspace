@@ -18,6 +18,7 @@ import { initializePrefetchCache } from '@/lib/prefetchCache';
 import { initializeMessagePlaces } from '@/lib/messagePlaces';
 import { initializePressOnMessage } from '@/lib/pressOnMessage';
 import { initializeRestOnMessage } from '@/lib/restOnMessage';
+import { initializeTapsOutside } from '@/lib/tapsOutside';
 import { setUrlDefaults } from '@/wayfinder';
 
 const appName = builtInAppName;
@@ -83,6 +84,8 @@ initializePressOnMessage();
 initializeRestOnMessage();
 
 initializeMessageKeyboard();
+
+initializeTapsOutside();
 
 initializeNavigationState();
 
