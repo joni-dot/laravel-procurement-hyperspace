@@ -7,6 +7,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* While a dialog or a phone's side menu is open: the library turns the mouse off for everything behind it. */
+@custom-variant behind-dialog (body[style*='pointer-events: none'] &);
+
 @theme inline {
     --font-sans:
         Instrument Sans, ui-sans-serif, system-ui, sans-serif,

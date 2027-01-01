@@ -215,7 +215,7 @@ test('a tap on a message that goes away before the finger lifts keeps the dialog
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('a message over an open dialog blocks none of its buttons', async ({
+test('a press on a message over a dialog does not reach the button under it', async ({
     page,
 }) => {
     // So low that the dialog fills the window, with its Close button behind the message.
@@ -235,8 +235,60 @@ test('a message over an open dialog blocks none of its buttons', async ({
     expect(button.x + button.width).toBeLessThan(message.x + message.width);
     expect(button.y + button.height).toBeLessThan(message.y + message.height);
 
-    await close.click({ timeout: 1000 });
+    const name = dialog.getByLabel('Name', { exact: true });
+    await name.fill('Typed before the press');
+    await page.mouse.click(
+        button.x + button.width / 2,
+        button.y + button.height / 2,
+    );
+    await expectToStayOpen(dialog);
+    await page.keyboard.type(', and after it');
+    await expect(name).toHaveValue('Typed before the press, and after it');
+
+    // Once the message is gone, the button works again.
+    await page.mouse.move(5, 5);
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+    await close.click();
     await expect(dialog).toHaveCount(0);
+});
+
+test('a press on any of several messages over a dialog does not reach its buttons', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await createSupplier(page, 'Covered Dialog Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    await waitUntilInPlace(dialog);
+
+    for (const text of ['First', 'Second', 'Third']) {
+        await showMessage(
+            page,
+            'error',
+            `${text}: this couldn't be done. It was changed or removed meanwhile.`,
+        );
+    }
+
+    await messageInPlace(page, 'Third');
+    await messageInPlace(page, 'First');
+    const reachable = await page.evaluate(
+        () =>
+            [
+                ...document.querySelectorAll(
+                    '[data-sonner-toast][data-visible="true"]',
+                ),
+            ].filter((message) => {
+                const box = message.getBoundingClientRect();
+
+                return !document
+                    .elementFromPoint(
+                        box.x + box.width / 2,
+                        box.y + box.height / 2,
+                    )
+                    ?.closest('[data-sonner-toast]');
+            }).length,
+    );
+    expect(reachable).toBe(0);
 });
 
 test('a press on a message over a dialog keeps the place where someone is typing', async ({

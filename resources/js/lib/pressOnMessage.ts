@@ -1,37 +1,26 @@
 import type { PointerDownOutsideEvent } from 'reka-ui';
-import { isOnMessage, isWhereMessageWas } from '@/lib/messagePlaces';
-
-const USABLE =
-    'a, button, input, select, textarea, label, summary, [contenteditable], [role="option"], [role="combobox"]';
+import { isWhereMessageWas } from '@/lib/messagePlaces';
 
 let lastPressWasOnMessage = false;
 
 /**
- * A press on a message doesn't take the focus from the field someone is typing in. Its close button would: an
- * open dialog takes the focus back with the whole text selected, and the next key would replace it. So would
- * the dialog under a message, unless the press lands on something there that is meant to be used.
+ * A press on a message doesn't take the focus from the field someone is typing in, with a dialog open or on the
+ * close button: the dialog would take it back with the whole text selected, and the next key would replace it.
  */
-function wouldLoseFocus(event: MouseEvent): boolean {
-    if (!(event.target instanceof Element)) {
-        return false;
-    }
-
-    if (event.target.closest('[data-sonner-toast]')) {
-        return event.target.closest('[data-close-button]') !== null;
-    }
+function wouldLoseFocus({ target }: MouseEvent): boolean {
+    const message =
+        target instanceof Element && target.closest('[data-sonner-toast]');
 
     return (
-        event.target.closest('[role="dialog"]') !== null &&
-        event.target.closest(USABLE) === null &&
-        isOnMessage(event)
+        !!message &&
+        (target.closest('[data-close-button]') !== null ||
+            document.querySelector('[role="dialog"]') !== null)
     );
 }
 
 /**
  * Notes where each press begins: with a touch screen the dialog hears of it only when the finger lifts, and
- * the message may be gone by then. A dialog turns the mouse off for the messages, so a press on one lands on
- * the dark background behind it, and only its place tells that it was meant for the message. They stay that
- * way on purpose, all but their close button: a message never blocks a button of the dialog under it.
+ * the message may be gone by then, or have moved. Then only its place tells that the press was meant for it.
  */
 export function initializePressOnMessage(): void {
     document.addEventListener(

@@ -19,15 +19,16 @@ const props = withDefaults(defineProps<ToasterProps>(), {
   mobileOffset: () => ({ top: "0.25rem", left: "4rem", right: "4rem" }),
 })
 
-// The close button sits at the end of the text, 24px square, instead of half outside the top corner. It is the
-// one part of a message that takes the mouse while a dialog is open, unless newer messages hide the whole message.
-// Messages below the newest reach into the page, so there too only their close button takes the mouse: a button of
-// the page under one still gets its click.
+// The close button sits at the end of the text, 24px square, instead of half outside the top corner.
+//
+// Messages below the newest reach into the page, so only their close button takes the mouse: a button of the page
+// under one still gets its click. Over a dialog every message takes it: a press on one closed the dialog, or
+// saved it half filled in, by a button nobody could see.
 const toastOptions = computed(() => ({
   closeButtonAriaLabel: trans("Close message"),
   classes: {
     // "!": the library turns animations off for people who want less motion, and this one moves nothing.
-    toast: "data-[front=false]:pointer-events-none data-[front=true]:data-[swipe-out=false]:animate-message-moves-up!",
+    toast: "data-[front=false]:pointer-events-none data-[front=true]:data-[swipe-out=false]:animate-message-moves-up! behind-dialog:data-[visible=true]:animate-none! behind-dialog:data-[visible=true]:pointer-events-auto",
     closeButton:
       "[[data-visible=true]_&]:pointer-events-auto static! order-last ml-auto size-6! shrink-0 transform-none! border-0! bg-transparent! text-inherit! [&_svg]:pointer-events-none",
   },
