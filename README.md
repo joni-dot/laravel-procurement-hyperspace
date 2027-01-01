@@ -539,11 +539,11 @@ Tip: add `alias sail='./vendor/bin/sail'` to your shell config to type less.
 A folder can hold only one branch at a time. To work on a second change while the first is still going on (yourself, or another Claude session or agent), give it a **workspace**: a second checkout of the repository (a git worktree) on a branch of its own, in `../procurement-hyperspace-workspaces/<name>`, with its own containers, database, Redis, Mailpit and ports. Everything in this README works inside a workspace as in the main folder, and nothing done there reaches the main folder or another workspace.
 
 ```bash
-bin/workspace new export feat/csv-export       # a new branch from origin/main (or an existing branch)
-bin/workspace new export feat/csv-export --demo-data   # also the large demo data, a few minutes more
-bin/workspace list                             # every workspace, its branch, address and whether it runs
-bin/workspace stop export                      # stop its containers to free memory; start brings them back
-bin/workspace remove export                    # remove it after the merge (the branch stays)
+bin/agents/workspace new export feat/csv-export       # a new branch from origin/main (or an existing branch)
+bin/agents/workspace new export feat/csv-export --demo-data   # also the large demo data, a few minutes more
+bin/agents/workspace list                             # every workspace, its branch, address and whether it runs
+bin/agents/workspace stop export                      # stop its containers to free memory; start brings them back
+bin/agents/workspace remove export                    # remove it after the merge (the branch stays)
 ```
 
 `new` copies `vendor/` and `node_modules/` from the main folder, starts the containers, makes the workspace its own app key and database (with the Demo Company from `db:seed`), builds the frontend, and prints the folder and the app's address. Each workspace's ports are the main folder's plus 10 per workspace, and its app answers at `http://<name>.localhost:<port>`, so its sign-in stays apart from the main app's in the same browser. Open the folder in its own editor window and run every command there. `remove` refuses while there are uncommitted changes or commits that aren't on GitHub.
@@ -576,10 +576,10 @@ Browser tests check what someone thought of; QA testing tries what nobody did. A
 Each tester gets a copy of the app of their own, filled with the browser test data on a database of its own (`qa_<name>`). Its emails go to Mailpit (http://localhost:8025 by default).
 
 ```bash
-bin/qa-app start q1                              # build the frontend and start copy "q1"
-bin/qa-app run q1 tests/Qa/.work/q1/script.ts    # run a Playwright script against it
-bin/qa-app logs q1                               # the server's errors
-bin/qa-app stop q1                               # remove the copy and its database
+bin/agents/qa-app start q1                              # build the frontend and start copy "q1"
+bin/agents/qa-app run q1 tests/Qa/.work/q1/script.ts    # run a Playwright script against it
+bin/agents/qa-app logs q1                               # the server's errors
+bin/agents/qa-app stop q1                               # remove the copy and its database
 ```
 
 Two things a copy can't show: rate limits (it keeps its cache in memory, so limits don't hold between requests) and which copy sent an email to a seeded address (the copies share Mailpit, so testers invite addresses of their own). Expiry of links needs the clock moved by hand.
@@ -596,7 +596,7 @@ Scripts go in `tests/Qa/.work/<name>/` (ignored by git) and use the helpers in `
 
 ### Keeping companies apart
 
-- **A new company table** gets its company column, row-level security and company links in its migration with `App\Companies\CompanyIsolation` (see `2026_11_21_100100_add_companies_to_supplier_tables.php` and `2026_11_21_100200_add_companies_to_project_tables.php`), and its model uses `BelongsToCompany`. `CompanyIsolationTest` fails if a table with a `company_id` has no row-level security.
+- **A new company table** gets its company column, row-level security and company links in its migration with `App\Companies\CompanyIsolation` (see `0001_01_01_000100_create_supplier_tables.php` and `0001_01_01_000200_create_project_tables.php`), and its model uses `BelongsToCompany`. `CompanyIsolationTest` fails if a table with a `company_id` has no row-level security.
 - **A new company page** goes under `/{company}/...` (the `company` middleware) and, if it takes a record, into `CrossCompanyAccessTest`. Pages outside companies (account, invitations, platform) never read company data, except a person's own counts in the menu worked out in their home company (`App\Companies\NavigationCompany`); their first path segment must be in `App\Rules\CompanySlug::RESERVED`, which `CompanySlugTest` checks. Company routes use `Company::routePattern()`, which never matches a reserved word, so `/settings/notifications` can't be taken for a company called "settings".
 - **Work outside a request** (commands, timed jobs) opens each company with `CurrentCompany::runAs()` or `EveryActiveCompany`; without a company nothing is visible.
 - **Tables without row-level security on purpose:** `memberships`, `company_slugs` and `oauth_clients` (the token endpoint looks clients up before any company is known). Queries on them always name the company.

@@ -12,7 +12,7 @@ class PrepareBrowserTests extends Command
 
     protected $description = 'Empty the testing database (or a QA database) and fill it with the browser test data';
 
-    /** The browser tests' database, or a QA tester's own copy (bin/qa-app). */
+    /** The browser tests' database, or a QA tester's own copy (bin/agents/qa-app). */
     private const ERASABLE_DATABASE = '/^(testing|qa_[a-z0-9]{1,20})$/D';
 
     public function handle(): int

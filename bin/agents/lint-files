@@ -2,10 +2,10 @@
 # Formats and lints only the given files, so an agent never reformats files another agent is editing.
 # PHP files go through Pint, frontend files through `vp check --fix`.
 #
-#   bin/lint-files <files...>
+#   bin/agents/lint-files <files...>
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 if [ $# -eq 0 ]; then
     sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//' >&2
