@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Actions\Fortify\ConfirmTwoFactorAuthentication;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Auth\FailedSignIns;
+use App\Auth\SignInAttemptCounter;
 use App\Auth\SignInVersion;
 use App\Auth\StrongSignIn;
 use App\Http\CheckRouteIds;
@@ -37,6 +38,7 @@ use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\LoginRateLimiter;
 use Laravel\Passkeys\Http\Requests\PasskeyRegistrationRequest as PackagePasskeyRegistrationRequest;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
@@ -57,6 +59,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(FailedPasswordConfirmationResponse::class, FailedPasswordConfirmResponse::class);
         $this->app->bind(FortifyConfirmTwoFactorAuthentication::class, ConfirmTwoFactorAuthentication::class);
         $this->app->bind(PackagePasskeyRegistrationRequest::class, PasskeyRegistrationRequest::class);
+        $this->app->bind(LoginRateLimiter::class, SignInAttemptCounter::class);
     }
 
     /**

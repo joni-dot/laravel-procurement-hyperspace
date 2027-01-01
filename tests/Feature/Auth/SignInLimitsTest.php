@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Auth\FailedSignIns;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Tests\Concerns\ReadsSecurityLog;
@@ -27,6 +28,22 @@ class SignInLimitsTest extends TestCase
             $this->assertGreaterThanOrEqual(0.3, microtime(true) - $started, $email);
         }
         $this->assertGuest();
+    }
+
+    /** A second lookup would come after the padded time, where it tells a known address from an unknown one. */
+    public function test_a_failed_sign_in_looks_the_address_up_once_within_the_padded_time()
+    {
+        $user = User::factory()->create();
+
+        foreach ([$user->email, 'nobody@example.com'] as $email) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->post(route('login.store'), ['email' => $email, 'password' => 'wrong-password'])
+                ->assertSessionHasErrors('email');
+
+            $lookups = array_filter(DB::getQueryLog(), fn (array $query) => in_array($email, $query['bindings'], true));
+            $this->assertCount(1, $lookups, $email);
+        }
     }
 
     public function test_a_correct_password_is_not_held_back()
@@ -62,6 +79,18 @@ class SignInLimitsTest extends TestCase
             ->assertSessionHasErrors('password');
         $this->assertStringStartsWith('Too many attempts.', session('errors')->first('password'));
         $this->assertNull(session('auth.password_confirmed_at'));
+    }
+
+    /** Fortify has a limit of its own on this form; it must not answer first, with an error page. */
+    public function test_guessing_on_past_the_limit_keeps_telling_how_long_to_wait()
+    {
+        $user = User::factory()->create();
+
+        foreach (range(1, 12) as $ignored) {
+            $this->actingAs($user)->post(route('password.confirm.store'), ['password' => 'wrong'])
+                ->assertRedirect()
+                ->assertSessionHasErrors('password');
+        }
     }
 
     public function test_confirming_the_password_is_also_limited_per_hour()
