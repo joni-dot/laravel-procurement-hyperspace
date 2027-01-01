@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { createSupplier, expect, test } from '../support/test';
 
 // The short messages after a save ("Supplier created.") lie over the page for a few seconds. In the bottom
@@ -35,17 +35,30 @@ function controlsUnderMessages(page: Page): Promise<string[]> {
     );
 }
 
-/** The message in its final place: it slides in, and the mouse over it keeps it from closing meanwhile. */
-async function waitForMessage(page: Page, text: string): Promise<void> {
-    const message = page
-        .locator('[data-sonner-toast]')
-        .filter({ hasText: text });
-    await message.hover();
-    await message.evaluate((element) =>
+/** Waits until a message or dialog has stopped moving: measured while it slides in, its place is wrong. */
+async function waitUntilInPlace(element: Locator): Promise<void> {
+    await element.evaluate((moving) =>
         Promise.all(
-            element.getAnimations().map((animation) => animation.finished),
+            moving.getAnimations().map((animation) => animation.finished),
         ),
     );
+}
+
+/** The message in its final place. */
+async function messageInPlace(page: Page, text: string): Promise<Locator> {
+    const message = page
+        .locator('[data-sonner-toast][data-mounted="true"]')
+        .filter({ hasText: text });
+    await expect(message).toBeVisible();
+    await waitUntilInPlace(message);
+
+    return message;
+}
+
+/** The message in its final place, with the mouse over it, which keeps it from closing meanwhile. */
+async function waitForMessage(page: Page, text: string): Promise<void> {
+    const message = await messageInPlace(page, text);
+    await message.hover();
 }
 
 /** How far the middle of the message is from the middle of the page beside the sidebar, in pixels. */
@@ -113,4 +126,78 @@ test('a message stays over the middle of the page when the sidebar is collapsed'
         .poll(() => distanceFromPageCentre(page))
         .toBeLessThanOrEqual(CENTRED_WITHIN);
     expect(await controlsUnderMessages(page)).toEqual([]);
+});
+
+test('a click on a message keeps an open dialog and what was typed in it', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Dialog Message Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    const name = dialog.getByLabel('Name', { exact: true });
+    await name.fill('Typed before the click');
+
+    const message = await messageInPlace(page, 'Supplier created.');
+    const box = (await message.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    // The message is still there, so the click was on it. Typing goes on where it was.
+    await expect(message).toBeVisible();
+    await page.keyboard.type(', and after it');
+    await expect(name).toHaveValue('Typed before the click, and after it');
+
+    // A click beside both still closes the dialog.
+    await page.mouse.click(5, 5);
+    await expect(dialog).toHaveCount(0);
+});
+
+test('a tap on a message that goes away before the finger lifts keeps the dialog open', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Tapped Message Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const name = page.getByRole('dialog').getByLabel('Name', { exact: true });
+    await name.fill('Typed before the tap');
+
+    const message = await messageInPlace(page, 'Supplier created.');
+    const box = (await message.boundingBox())!;
+    const place = {
+        clientX: box.x + box.width / 2,
+        clientY: box.y + box.height / 2,
+        pointerType: 'touch',
+        bubbles: true,
+    };
+    const background = page.locator('[data-slot="dialog-overlay"]');
+    await background.dispatchEvent('pointerdown', place);
+    await expect(message).toHaveCount(0);
+    await background.dispatchEvent('click', place);
+
+    // The next tap beside the message closes the dialog, so the one before was seen and refused.
+    await expect(name).toHaveValue('Typed before the tap');
+    await page.mouse.click(5, 5);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a message over an open dialog blocks none of its buttons', async ({
+    page,
+}) => {
+    // So low that the dialog fills the window, with its Close button behind the message.
+    await page.setViewportSize({ width: 1280, height: 320 });
+    await createSupplier(page, 'Low Window Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    const close = dialog.getByRole('button', { name: 'Close' });
+    await expect(close).toBeVisible();
+
+    await waitUntilInPlace(dialog);
+    const message = (await (
+        await messageInPlace(page, 'Supplier created.')
+    ).boundingBox())!;
+    const button = (await close.boundingBox())!;
+    expect(button.x).toBeGreaterThan(message.x);
+    expect(button.x + button.width).toBeLessThan(message.x + message.width);
+    expect(button.y + button.height).toBeLessThan(message.y + message.height);
+
+    await close.click({ timeout: 1000 });
+    await expect(dialog).toHaveCount(0);
 });
