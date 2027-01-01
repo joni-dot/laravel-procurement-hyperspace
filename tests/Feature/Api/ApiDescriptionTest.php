@@ -32,6 +32,7 @@ use App\Modules\Srm\Models\RatingCriterion;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Models\SupplierRating;
 use App\Modules\Srm\Models\SupplierSpend;
+use App\Providers\ApiServiceProvider;
 use BackedEnum;
 use cebe\openapi\Reader;
 use cebe\openapi\spec\OpenApi;
@@ -293,6 +294,30 @@ class ApiDescriptionTest extends TestCase
             } catch (ValidationException) {
                 $this->addToAssertionCount(1);
             }
+        }
+    }
+
+    public function test_the_described_token_lifetime_counts_the_seconds_left()
+    {
+        $client = $this->createApiClient();
+        $answer = $this->requestToken($client->id, $client->plainSecret)->assertOk();
+        $lifetime = ApiServiceProvider::ACCESS_TOKEN_MINUTES * 60;
+
+        // A second that passes while the token is made is already gone from the answer.
+        foreach ([$lifetime, $lifetime - 1, $lifetime - 5] as $secondsLeft) {
+            $this->assertDescribed($this->withSecondsLeft($answer, $secondsLeft), '/api/oauth/token', 'post');
+        }
+
+        foreach ([$lifetime + 1, 0] as $secondsLeft) {
+            try {
+                $this->validator()->validate($this->withSecondsLeft($answer, $secondsLeft)->baseResponse, '/api/oauth/token', 'post');
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+
+                continue;
+            }
+
+            $this->fail("The description let a token with {$secondsLeft} seconds left through.");
         }
     }
 
@@ -786,6 +811,18 @@ class ApiDescriptionTest extends TestCase
     private function headersFor(array $scopes): array
     {
         return ['Authorization' => 'Bearer '.$this->accessTokenFor($this->createApiClient($scopes))];
+    }
+
+    /**
+     * @param  TestResponse<Response>  $answer
+     * @return TestResponse<Response>
+     */
+    private function withSecondsLeft(TestResponse $answer, int $secondsLeft): TestResponse
+    {
+        $response = clone $answer->baseResponse;
+        $response->setContent((string) json_encode([...$answer->json(), 'expires_in' => $secondsLeft]));
+
+        return new TestResponse($response);
     }
 
     /**
