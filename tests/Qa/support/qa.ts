@@ -61,7 +61,12 @@ export type BackgroundProblems = { console: string[]; requests: string[] };
 const backgroundProblems = new WeakMap<Page, BackgroundProblems>();
 
 /** The requests a page is waiting for, and when one last started or ended (see settled). */
-type Traffic = { open: Set<Request>; changedAt: number };
+type Traffic = {
+    open: Set<Request>;
+    // Requests of the document a visit is leaving: browsers don't always say when those end.
+    left: Set<Request>;
+    changedAt: number;
+};
 
 const traffic = new WeakMap<Page, Traffic>();
 
@@ -93,7 +98,10 @@ export async function newPage(
         delete contextOptions.isMobile;
     }
 
-    const page = await (await browser.newContext(contextOptions)).newPage();
+    const context = await browser.newContext(contextOptions);
+    // Every tab, also one the script or the app opens later, so settled() works on it.
+    context.on('page', watchTraffic);
+    const page = await context.newPage();
     const problems: BackgroundProblems = { console: [], requests: [] };
 
     page.on('console', (message) => {
@@ -112,24 +120,35 @@ export async function newPage(
         }
     });
     backgroundProblems.set(page, problems);
-    watchTraffic(page);
 
     return page;
 }
 
 function watchTraffic(page: Page): void {
-    const state: Traffic = { open: new Set(), changedAt: Date.now() };
+    const state: Traffic = {
+        open: new Set(),
+        left: new Set(),
+        changedAt: Date.now(),
+    };
     const ended = (request: Request) => {
         state.open.delete(request);
         state.changedAt = Date.now();
     };
 
     page.on('request', (request) => {
+        if (request.isNavigationRequest()) {
+            state.open.forEach((earlier) => state.left.add(earlier));
+        }
+
         state.open.add(request);
         state.changedAt = Date.now();
     });
     page.on('requestfinished', ended);
     page.on('requestfailed', ended);
+    page.on('domcontentloaded', () => {
+        state.left.forEach((request) => state.open.delete(request));
+        state.left.clear();
+    });
     traffic.set(page, state);
 }
 
@@ -141,12 +160,13 @@ export async function settled(page: Page): Promise<void> {
     const started = Date.now();
     const state = traffic.get(page);
 
-    // A page the app opened itself (a new tab) wasn't watched from its start.
     if (!state) {
-        await page.waitForLoadState('networkidle');
-
-        return;
+        throw new Error(
+            'settled() only knows pages of newPage and signedInPage, and tabs opened from them.',
+        );
     }
+
+    await page.waitForLoadState('load', { timeout: SETTLE_LIMIT_MS });
 
     while (
         state.open.size > 0 ||
@@ -221,14 +241,37 @@ export async function signedInPage(
         await send(page, '/user/confirm-password', { password });
     }
 
-    await page.goto(
+    const address =
         options.openAt ??
-            (account === 'platform' ? '/platform/companies' : '/'),
-    );
+        (account === 'platform' ? '/platform/companies' : '/');
+    await page.goto(address);
+
+    // Some pages ask for the password first, such as Security settings and API clients.
+    if (pathOf(page) === '/user/confirm-password') {
+        await send(page, '/user/confirm-password', {
+            password: accountPassword,
+        });
+        await page.goto(address);
+    }
+
+    if (
+        /^\/(login|two-factor-challenge|user\/confirm-password)$/.test(
+            pathOf(page),
+        )
+    ) {
+        throw new Error(
+            `${email} signed in, but ${address} led to ${pathOf(page)}.`,
+        );
+    }
+
     // Lets the page finish, so the script's next visit doesn't cut it off mid-load.
     await settled(page);
 
     return page;
+}
+
+function pathOf(page: Page): string {
+    return new URL(page.url()).pathname;
 }
 
 /** Sends a form of the app the way its own pages do, and returns the answer. */
