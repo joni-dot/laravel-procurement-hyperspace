@@ -9,9 +9,9 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Fortify registers "confirm your password" without a rate limit. Whoever holds a signed-in session
- * (a few minutes at an unlocked computer) could otherwise guess the password there, and with it open
- * the security settings. Every form that checks the current password shares these counters, so none
+ * Whoever holds a signed-in session (a few minutes at an unlocked computer) could otherwise guess the
+ * password on "confirm your password", and with it open the security settings. Fortify's own limit there
+ * counts only that form and per minute, and answers with an error page (config/fortify.php). Every form that checks the current password shares these counters, so none
  * of them can be used to guess it instead. Limited per account, whichever session or address the
  * guesses come from.
  */

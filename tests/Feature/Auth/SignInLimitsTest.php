@@ -64,6 +64,18 @@ class SignInLimitsTest extends TestCase
         $this->assertNull(session('auth.password_confirmed_at'));
     }
 
+    /** Fortify has a limit of its own on this form; it must not answer first, with an error page. */
+    public function test_guessing_on_past_the_limit_keeps_telling_how_long_to_wait()
+    {
+        $user = User::factory()->create();
+
+        foreach (range(1, 12) as $ignored) {
+            $this->actingAs($user)->post(route('password.confirm.store'), ['password' => 'wrong'])
+                ->assertRedirect()
+                ->assertSessionHasErrors('password');
+        }
+    }
+
     public function test_confirming_the_password_is_also_limited_per_hour()
     {
         $user = User::factory()->create();
