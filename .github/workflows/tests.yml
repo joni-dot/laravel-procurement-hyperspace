@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 
-# The checks and the three parts of the browser tests run at the same time, each on a machine and
-# databases of its own. A pull request that changes only documentation (.github/docs-only.sh) gets a
+# The checks and the six parts of the browser tests run at the same time, each on a machine and
+# database of its own. A pull request that changes only documentation (.github/docs-only.sh) gets a
 # Markdown format check instead of them; the separate image workflow still runs for it. Pushes to main
 # always run everything. Branch protection requires only `ci`, which passes when every job the change
 # needed passed.
@@ -189,7 +189,7 @@ jobs:
           retention-days: 30
 
   browser:
-    name: browser (${{ matrix.shard }}/3)
+    name: browser (${{ matrix.shard }}/6)
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
@@ -198,7 +198,7 @@ jobs:
       # Every part runs to the end, so one failure doesn't hide another.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
 
     services:
       pgsql:
@@ -228,8 +228,8 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_DATABASE: testing
       REDIS_HOST: 127.0.0.1
-      # Two test files at once in each part, each on a copy of the app of its own (tests/Browser/serve.sh).
-      BROWSER_APP_COPIES: 2
+      # One test at a time: two at once slowed each other down so much here that more parts are faster.
+      BROWSER_APP_COPIES: 1
 
     steps:
       - name: Checkout code
@@ -257,7 +257,7 @@ jobs:
           --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true --env PAGE_MAP_FILE --env BROWSER_APP_COPIES
           --volume "$PWD":/app --workdir /app
           mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
-          node_modules/.bin/playwright test --shard="$SHARD/3"
+          node_modules/.bin/playwright test --shard="$SHARD/6"
 
       # Only a part that passed is kept: a failing test stops early and records fewer of the pages it opens.
       - name: Keep the Page Map
