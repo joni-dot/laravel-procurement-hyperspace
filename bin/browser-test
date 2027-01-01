@@ -127,11 +127,24 @@ run_everything() {
 # Runs the spec files this branch changed or added since it left main, committed or not. Git's answers are
 # read into variables first: a failure inside <(...) would be lost and look like "nothing edited".
 run_edited() {
-    local base changed new specs
+    local base changed new edited specs=() shared=() file
     base="$(main_base)"
-    changed="$(git diff --name-only --no-renames --diff-filter=d "$base")"
+    changed="$(git diff --name-only --no-renames "$base")"
     new="$(git ls-files --others --exclude-standard)"
-    mapfile -t specs < <(printf '%s\n' "$changed" "$new" | grep -E '^tests/Browser/.+\.spec\.ts$' | sort -u)
+    mapfile -t edited < <(printf '%s\n' "$changed" "$new" | sort -u)
+
+    for file in "${edited[@]}"; do
+        case "$file" in
+            tests/Browser/*.spec.ts) [ ! -f "$file" ] || specs+=("$file") ;;
+            tests/Browser/support/* | tests/Browser/*.setup.ts | tests/Browser/*.sh | playwright.config.ts) shared+=("$file") ;;
+        esac
+    done
+
+    if [ ${#shared[@]} -gt 0 ]; then
+        printf 'NOT TESTED HERE, other browser tests use it: %s\n' "${shared[@]}" >&2
+        echo 'GitHub runs them all; bin/browser-test --changed runs them here.' >&2
+    fi
+
     if [ ${#specs[@]} -eq 0 ]; then
         echo 'This branch edits no browser test file.' >&2
         return 0
