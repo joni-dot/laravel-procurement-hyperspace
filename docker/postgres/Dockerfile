@@ -1,7 +1,7 @@
 # PostgreSQL 19 for production, with pgBackRest (MIT licence) for continuous, encrypted backups to
 # S3-compatible storage. See docs/backups.md. Built from the docker/ folder:
 #   docker build -f docker/postgres/Dockerfile docker
-FROM postgres:19-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+FROM postgres:19-trixie@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
 
 # pgBackRest comes from the PostgreSQL project's own signed package repository, already set up in
 # the official image. tini (MIT) runs as process 1: pgBackRest uploads change files from a background
