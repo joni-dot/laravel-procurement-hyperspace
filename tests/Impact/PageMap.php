@@ -5,7 +5,7 @@ namespace Tests\Impact;
 /**
  * The Inertia pages each browser test spec opened, as the browser tests wrote them down with PAGE_MAP_FILE
  * set (tests/Browser/support/test.ts): one JSON line per test, {"spec": ..., "pages": [...]}. A full run
- * writes one file; the three parts of a run on GitHub write one each, so the files are read together.
+ * writes one file; the parts of a run on GitHub write one each, so the files are read together.
  */
 final class PageMap
 {

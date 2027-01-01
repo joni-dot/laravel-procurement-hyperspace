@@ -72,6 +72,37 @@ class PrepareBrowserTestsCommandTest extends TestCase
         $this->assertModelExists($user);
     }
 
+    public function test_it_refuses_an_impossible_number_of_copies(): void
+    {
+        $user = User::factory()->create();
+        config(['database.connections.pgsql.database' => 'testing']);
+        // Nothing listens there, so nothing real could be erased even if the check failed.
+        config(['database.connections.owner.url' => 'pgsql://nobody@127.0.0.1:1/testing']);
+        $this->forgetOwnerConnection();
+
+        foreach (['0', '10', '-1', '2; drop', ''] as $copies) {
+            $this->artisan('app:prepare-browser-tests', ['--copies' => $copies])
+                ->expectsOutputToContain('--copies is a number from 1 to 9')
+                ->assertFailed();
+        }
+
+        $this->assertModelExists($user);
+    }
+
+    public function test_it_makes_no_copies_of_a_qa_database(): void
+    {
+        $user = User::factory()->create();
+        config(['database.connections.pgsql.database' => 'qa_probe']);
+        config(['database.connections.owner.url' => 'pgsql://nobody@127.0.0.1:1/qa_probe']);
+        $this->forgetOwnerConnection();
+
+        $this->artisan('app:prepare-browser-tests', ['--copies' => 2])
+            ->expectsOutputToContain('only the "testing" database can have copies')
+            ->assertFailed();
+
+        $this->assertModelExists($user);
+    }
+
     public function test_it_refuses_to_run_outside_the_testing_environment(): void
     {
         $user = User::factory()->create();

@@ -6,6 +6,9 @@ import { expectSoundPageStructure } from '../support/accessibility';
 // Every page has one main heading, its visible title, and a screen reader user can jump between its
 // landmarks: the menu, the page itself and nothing outside them. An admin opens every kind of page.
 
+// These tests only read pages, so they may share out over the workers; together they take longest by far.
+test.describe.configure({ mode: 'parallel' });
+
 const packageUrl = `${company}/projects/${projects.packages.id}/packages/${seededPackage.id}`;
 
 // Address, and the page's main heading (null where it depends on what happened before, such as a password check).
