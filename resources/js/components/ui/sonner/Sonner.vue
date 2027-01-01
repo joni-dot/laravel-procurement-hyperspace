@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<ToasterProps>(), {
 const toastOptions = computed(() => ({
   closeButtonAriaLabel: trans("Close message"),
   classes: {
-    toast: "data-[front=false]:pointer-events-none",
+    toast: "data-[front=false]:pointer-events-none data-[front=true]:animate-message-moves-up",
     closeButton:
       "[[data-visible=true]_&]:pointer-events-auto static! order-last ml-auto size-6! shrink-0 transform-none! border-0! bg-transparent! text-inherit! [&_svg]:pointer-events-none",
   },
