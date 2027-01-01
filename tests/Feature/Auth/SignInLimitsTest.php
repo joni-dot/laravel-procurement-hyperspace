@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Auth\FailedSignIns;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Tests\Concerns\ReadsSecurityLog;
@@ -27,6 +28,22 @@ class SignInLimitsTest extends TestCase
             $this->assertGreaterThanOrEqual(0.3, microtime(true) - $started, $email);
         }
         $this->assertGuest();
+    }
+
+    /** A second lookup would come after the padded time, where it tells a known address from an unknown one. */
+    public function test_a_failed_sign_in_looks_the_address_up_once_within_the_padded_time()
+    {
+        $user = User::factory()->create();
+
+        foreach ([$user->email, 'nobody@example.com'] as $email) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->post(route('login.store'), ['email' => $email, 'password' => 'wrong-password'])
+                ->assertSessionHasErrors('email');
+
+            $lookups = array_filter(DB::getQueryLog(), fn (array $query) => in_array($email, $query['bindings'], true));
+            $this->assertCount(1, $lookups, $email);
+        }
     }
 
     public function test_a_correct_password_is_not_held_back()
