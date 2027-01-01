@@ -288,6 +288,52 @@ test('the side menu of a phone lies over a message, so its buttons stay in sight
     expect(await layer('[data-sonner-toaster]')).toBeGreaterThan(50);
 });
 
+test('a message that arrives while the side menu of a phone is open is seen', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await createSupplier(page, 'Open Side Menu Supplier');
+    await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    await showMessage(page, 'error', 'Refused meanwhile');
+    await messageInPlace(page, 'Refused meanwhile');
+    expect(
+        await page
+            .locator('[data-sonner-toaster]')
+            .evaluate((element) => Number(getComputedStyle(element).zIndex)),
+    ).toBeGreaterThan(50);
+});
+
+test.describe('with a touch screen', () => {
+    test.use({ hasTouch: true });
+
+    test('a message over a dialog still goes away by itself after a tap on it', async ({
+        page,
+    }) => {
+        await createSupplier(page, 'Tapped Once Supplier');
+        await page.getByRole('button', { name: 'Add contact' }).click();
+        const dialog = page.getByRole('dialog');
+        await waitUntilInPlace(dialog);
+        await showMessage(page, 'success', 'Tapped once');
+        const message = await messageInPlace(page, 'Tapped once');
+        const box = (await message.boundingBox())!;
+
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.touchscreen.tap(x, y);
+        // Safari on an iPhone also sends this after a tap, as if a mouse rested there. Its emulation doesn't.
+        await page
+            .locator('[data-slot="dialog-overlay"]')
+            .dispatchEvent('mousemove', {
+                clientX: x,
+                clientY: y,
+                bubbles: true,
+            });
+        await expect(message).toHaveCount(0, { timeout: 6000 });
+        await expect(dialog).toBeVisible();
+    });
+});
+
 test('a message uses the typeface of the app', async ({ page }) => {
     await createSupplier(page, 'Typeface Supplier');
     const message = await messageInPlace(page, 'Supplier created.');

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useVueSonner } from 'vue-sonner';
 import { useSidebar } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 
@@ -7,10 +8,23 @@ import { Toaster } from '@/components/ui/sonner';
 // Follows the sidebar's state rather than a window width, so both always switch at the same width.
 const { isMobile, openMobile, state } = useSidebar();
 
+// A message that was there before the phone's side menu opened lies under it: over it, the message covered half of
+// the company switcher. One that arrives while the menu is open shows over it, or it would go away unseen.
+const { activeToasts } = useVueSonner();
+const isUnderSideMenu = ref(false);
+watch(openMobile, (isOpen) => (isUnderSideMenu.value = isOpen));
+watch(
+    () => activeToasts.value.length,
+    (now, before) => {
+        if (now > before) {
+            isUnderSideMenu.value = false;
+        }
+    },
+);
+
 const place = computed(() => {
     if (isMobile.value) {
-        // Under the phone's side menu: over it, a message covered half of the company switcher.
-        return openMobile.value ? 'z-40!' : undefined;
+        return isUnderSideMenu.value ? 'z-40!' : undefined;
     }
 
     return state.value === 'collapsed'
