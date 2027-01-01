@@ -83,8 +83,7 @@ const calculatedLevelSentence = computed(() =>
                 {{ calculatedLevelSentence[0]
                 }}<span class="font-medium">{{
                     calculatedLevelNames[risk.calculated_level]()
-                }}</span
-                >{{ calculatedLevelSentence[1] }}
+                }}</span>{{ calculatedLevelSentence[1] }}
             </p>
             <p class="wrap-break-word whitespace-pre-line">
                 {{ risk.reason }}

@@ -211,6 +211,17 @@ class RouteProtectionTest extends TestCase
         }
     }
 
+    /** Unnamed limits share one counter per person or address, also those a package adds to its own routes. */
+    public function test_every_rate_limit_has_a_name()
+    {
+        $unnamed = $this->routes()
+            ->flatMap(fn (Route $route) => collect($route->gatherMiddleware())
+                ->filter(fn (mixed $middleware) => is_string($middleware) && preg_match('/^throttle(:\d+(,\d+)?)?$/D', $middleware) === 1)
+                ->map(fn (string $middleware) => "{$route->uri()}: {$middleware}"));
+
+        $this->assertSame([], $unnamed->values()->all());
+    }
+
     public function test_a_crash_answers_without_its_details()
     {
         config(['app.debug' => false]);

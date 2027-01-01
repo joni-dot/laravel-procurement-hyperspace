@@ -118,6 +118,9 @@ return [
         'login' => 'login',
         'two-factor' => 'two-factor',
         'passkeys' => 'passkeys',
+        // With a name, so it shares no counter, and looser than LimitPasswordConfirmations, which answers
+        // on the form how long to wait; this one answers with an error page.
+        'confirm-password' => '30,1,confirm-password',
     ],
 
     /*

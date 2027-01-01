@@ -272,10 +272,22 @@ class SupplierImportFileTest extends TestCase
     public function test_a_workbook_whose_rows_run_far_past_the_suppliers_is_refused()
     {
         $file = $this->xlsxFile([['Name', 'Country'], ['Nordic Steel Oy', 'FI']]);
-        $this->rewriteSheet($file->getPathname(), fn (string $xml) => str_replace(['r="2"', 'A2', 'B2'], ['r="1048577"', 'A1048577', 'B1048577'], $xml));
+        $this->rewriteSheet($file->getPathname(), fn (string $xml) => str_replace(['r="2"', 'A2', 'B2'], ['r="1048576"', 'A1048576', 'B1048576'], $xml));
 
         $this->post(route('suppliers.import.preview'), ['file' => $file])
             ->assertSessionHasErrors(['file' => 'The file has more than 20,000 rows. Remove the empty rows or split it into smaller files.']);
+    }
+
+    /** The reader takes a row number Excel can't have as the next row, so it never counts up to it. */
+    public function test_a_row_number_past_the_last_excel_row_is_read_as_the_next_row()
+    {
+        $file = $this->xlsxFile([['Name', 'Country'], ['Nordic Steel Oy', 'FI']]);
+        $this->rewriteSheet($file->getPathname(), fn (string $xml) => str_replace(['r="2"', 'A2', 'B2'], ['r="999999999"', 'A999999999', 'B999999999'], $xml));
+
+        $preview = $this->preview($file);
+
+        $this->assertSame(['add' => 1, 'skipped' => 0, 'errors' => 0], $preview['counts']);
+        $this->assertSame([], $preview['problems']);
     }
 
     public function test_a_csv_file_of_empty_lines_is_refused_without_reading_them_all()
