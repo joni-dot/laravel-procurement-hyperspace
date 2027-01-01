@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 # The checks and the three parts of the browser tests run at the same time, each on a machine and
-# database of its own. A pull request that changes only documentation (.github/docs-only.sh) gets a
+# databases of its own. A pull request that changes only documentation (.github/docs-only.sh) gets a
 # Markdown format check instead of them; the separate image workflow still runs for it. Pushes to main
 # always run everything. Branch protection requires only `ci`, which passes when every job the change
 # needed passed.
@@ -228,6 +228,8 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_DATABASE: testing
       REDIS_HOST: 127.0.0.1
+      # Two test files at once in each part, each on a copy of the app of its own (tests/Browser/serve.sh).
+      BROWSER_APP_COPIES: 2
 
     steps:
       - name: Checkout code
@@ -252,7 +254,7 @@ jobs:
         run: >-
           mkdir -p tests/Browser/.page-map &&
           docker run --rm --network host
-          --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true --env PAGE_MAP_FILE
+          --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true --env PAGE_MAP_FILE --env BROWSER_APP_COPIES
           --volume "$PWD":/app --workdir /app
           mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
           node_modules/.bin/playwright test --shard="$SHARD/3"

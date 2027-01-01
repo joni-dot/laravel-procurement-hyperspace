@@ -114,6 +114,7 @@ services:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
             XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+            BROWSER_APP_COPIES: '${BROWSER_APP_COPIES:-1}'
         volumes:
             - '.:/var/www/html'
         networks:
@@ -144,6 +145,7 @@ services:
         network_mode: 'service:browser-app'
         environment:
             HOME: /tmp
+            BROWSER_APP_COPIES: '${BROWSER_APP_COPIES:-1}'
         volumes:
             - '.:/app'
     # Used only by bin/agents/qa-app: one copy of the app per QA tester, each on a database of its own
