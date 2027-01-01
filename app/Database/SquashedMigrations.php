@@ -13,7 +13,7 @@ use RuntimeException;
 final class SquashedMigrations
 {
     /** The last commit with the separate migrations that the squashed ones replace. */
-    public const string LAST_COMMIT_WITH_OLD_MIGRATIONS = 'e786eb2f06817e59010f8c20d7c116dbf5c6640e';
+    public const string LAST_COMMIT_WITH_OLD_MIGRATIONS = '60fc94e819ed732695962d8d84fcfb52a523aef9';
 
     /**
      * Whether this database already ran every migration in $replaced.
