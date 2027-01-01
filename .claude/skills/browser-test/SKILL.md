@@ -9,6 +9,7 @@ Run from the project root on the host, not inside Sail:
 
 ```bash
 bin/browser-test --changed             # only the specs this branch's changes can affect (--list: which, and why)
+bin/browser-test --edited              # only the spec files this branch edits (bin/check-changed runs these)
 bin/browser-test                       # everything; also refreshes the local page map
 bin/browser-test <text>                # only files matching <text>, for example: viewer
 ```
