@@ -6,6 +6,7 @@ const CHECK_MS = 200;
 /** Where the mouse is. Unknown while someone uses a finger, or has the mouse outside the window. */
 let mouse: Point | undefined;
 let isPressing = false;
+let pressBeganOnMessage = false;
 let checking: ReturnType<typeof setInterval> | undefined;
 
 /**
@@ -30,8 +31,10 @@ function tellWhetherToStay(): void {
         return;
     }
 
-    if (!isPressing) {
-        // It also keeps them during a press, and misses the end of one that ends elsewhere or is cancelled.
+    if (pressBeganOnMessage && !isPressing) {
+        // The library also keeps them during a press, and misses the end of one that ends elsewhere or is
+        // cancelled. Once is enough: an open list (Select) takes it for the end of its own press.
+        pressBeganOnMessage = false;
         messages.dispatchEvent(new PointerEvent('pointerup'));
     }
 
@@ -63,7 +66,16 @@ export function initializeRestOnMessage(): void {
         );
     }
 
-    document.addEventListener('pointerdown', () => (isPressing = true), early);
+    document.addEventListener(
+        'pointerdown',
+        ({ target }) => {
+            isPressing = true;
+            pressBeganOnMessage ||=
+                target instanceof Element &&
+                target.closest('[data-sonner-toaster]') !== null;
+        },
+        early,
+    );
 
     for (const type of ['pointerup', 'pointercancel'] as const) {
         document.addEventListener(type, () => (isPressing = false), early);

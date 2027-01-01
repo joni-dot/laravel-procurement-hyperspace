@@ -339,6 +339,24 @@ test('a message pressed while it goes away does not keep later ones', async ({
     });
 });
 
+test('a message sends no made-up end of a press, which would close an open list', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Quiet Message Supplier');
+    await showMessage(page, 'success', 'Shown quietly');
+    await messageInPlace(page, 'Shown quietly');
+
+    const heard = await page.evaluate(
+        () =>
+            new Promise<number>((resolve) => {
+                let count = 0;
+                document.addEventListener('pointerup', () => count++, true);
+                setTimeout(() => resolve(count), 1000);
+            }),
+    );
+    expect(heard).toBe(0);
+});
+
 test('a message goes away after a press that ended beside it', async ({
     page,
 }) => {
