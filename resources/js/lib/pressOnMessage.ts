@@ -1,4 +1,5 @@
 import type { PointerDownOutsideEvent } from 'reka-ui';
+import { isWhereMessageWas } from '@/lib/messagePlaces';
 
 let lastPressWasOnMessage = false;
 
@@ -11,19 +12,8 @@ let lastPressWasOnMessage = false;
 export function initializePressOnMessage(): void {
     document.addEventListener(
         'pointerdown',
-        ({ clientX, clientY }) => {
-            lastPressWasOnMessage = [
-                ...document.querySelectorAll('[data-sonner-toast]'),
-            ].some((message) => {
-                const box = message.getBoundingClientRect();
-
-                return (
-                    clientX >= box.left &&
-                    clientX <= box.right &&
-                    clientY >= box.top &&
-                    clientY <= box.bottom
-                );
-            });
+        (event) => {
+            lastPressWasOnMessage = isWhereMessageWas(event);
         },
         { capture: true },
     );

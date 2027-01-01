@@ -68,6 +68,16 @@
             opacity: 0;
         }
     }
+
+    /* A message below another one becomes the newest 0.7 seconds before it has moved up, off the page's buttons. */
+    --animate-message-moves-up: message-moves-up 0.8s step-end;
+
+    @keyframes message-moves-up {
+        from,
+        to {
+            pointer-events: none;
+        }
+    }
 }
 
 /*

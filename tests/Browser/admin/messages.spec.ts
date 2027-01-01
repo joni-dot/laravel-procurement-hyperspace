@@ -7,7 +7,8 @@ import { createSupplier, expect, test } from '../support/test';
 
 /**
  * The buttons, links and fields whose middle is under a message, where a click would land on it. The
- * breadcrumbs are left out: on a phone the message lies over them, between the menu button and the bell.
+ * breadcrumbs are left out: on a phone the message lies over them, between the menu button and the bell. So
+ * are the messages' own buttons.
  */
 function controlsUnderMessages(page: Page): Promise<string[]> {
     return page.evaluate(() =>
@@ -16,7 +17,12 @@ function controlsUnderMessages(page: Page): Promise<string[]> {
                 'a, button, input, select, textarea',
             ),
         ]
-            .filter((control) => !control.closest('[data-slot="breadcrumb"]'))
+            .filter(
+                (control) =>
+                    !control.closest(
+                        '[data-slot="breadcrumb"], [data-sonner-toast]',
+                    ),
+            )
             .filter((control) => {
                 const box = control.getBoundingClientRect();
 
@@ -39,7 +45,7 @@ function controlsUnderMessages(page: Page): Promise<string[]> {
 /** Waits until a message or dialog has stopped moving: measured while it slides in, its place is wrong. */
 async function waitUntilInPlace(element: Locator): Promise<void> {
     await element.evaluate((moving) =>
-        Promise.all(
+        Promise.allSettled(
             moving.getAnimations().map((animation) => animation.finished),
         ),
     );
@@ -54,6 +60,35 @@ async function messageInPlace(page: Page, text: string): Promise<Locator> {
     await waitUntilInPlace(message);
 
     return message;
+}
+
+/** A dialog that is closing stays on the page for a moment, with what was typed in it. */
+async function expectToStayOpen(dialog: Locator): Promise<void> {
+    await dialog.evaluate(
+        () =>
+            new Promise((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            ),
+    );
+    await expect(dialog).toHaveAttribute('data-state', 'open');
+}
+
+/** Shows a message the way one from the server arrives. */
+function showMessage(
+    page: Page,
+    type: 'success' | 'error',
+    message: string,
+): Promise<void> {
+    return page.evaluate(
+        (toast) => {
+            document.dispatchEvent(
+                new CustomEvent('inertia:flash', {
+                    detail: { flash: { toast } },
+                }),
+            );
+        },
+        { type, message },
+    );
 }
 
 /** The message in its final place, with the mouse over it, which keeps it from closing meanwhile. */
@@ -172,6 +207,7 @@ test('a tap on a message that goes away before the finger lifts keeps the dialog
     await background.dispatchEvent('pointerdown', place);
     await expect(message).toHaveCount(0);
     await background.dispatchEvent('click', place);
+    await expectToStayOpen(page.getByRole('dialog'));
 
     // The next tap beside the message closes the dialog, so the one before was seen and refused.
     await expect(name).toHaveValue('Typed before the tap');
@@ -273,27 +309,262 @@ test.describe('a message that is not a success', () => {
         await expect(restore).toBeFocused();
     });
 
-    test('catches no click with its button while a newer message hides it', async ({
+    test('stays readable under a newer message, and can be closed over an open dialog', async ({
         page,
     }) => {
         const message = await messageInPlace(page, text);
         await page.getByRole('link', { name: 'Categories' }).first().click();
         await page.getByRole('button', { name: 'Add category' }).click();
         const dialog = page.getByRole('dialog');
-        await dialog.getByLabel('Name').fill(`Behind ${Date.now()}`);
+        await dialog.getByLabel('Name').fill(`Newer ${Date.now()}`);
         await dialog.getByRole('button', { name: /^(Save|Add)/ }).click();
-        await messageInPlace(page, 'Category added.');
-        await page.getByRole('button', { name: 'Add category' }).click();
-        await waitUntilInPlace(dialog);
+        const newer = await messageInPlace(page, 'Category added.');
+        await page.mouse.move(5, 5);
+        await waitUntilInPlace(message);
 
-        const box = (await message
-            .getByRole('button', { name: 'Close message' })
-            .boundingBox())!;
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await expect(message).toBeVisible();
+        const [above, below] = [
+            (await newer.boundingBox())!,
+            (await message.boundingBox())!,
+        ];
+        expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+
+        await page.getByRole('button', { name: 'Add category' }).click();
+        await expect(dialog).toBeVisible();
+        await message.getByRole('button', { name: 'Close message' }).click();
+        await expect(message).toHaveCount(0);
         await expect(dialog).toBeVisible();
     });
+
+    test('is gone for the mouse once three newer ones hide it', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 1280, height: 1100 });
+        const message = await messageInPlace(page, text);
+        await page.getByRole('link', { name: 'Categories' }).first().click();
+        await page.getByRole('button', { name: 'Add category' }).click();
+        const dialog = page.getByRole('dialog');
+        await waitUntilInPlace(dialog);
+
+        for (const text of ['One', 'Two', 'Three']) {
+            await showMessage(page, 'success', text);
+        }
+
+        await messageInPlace(page, 'Three');
+
+        expect(
+            await message
+                .getByRole('button', { name: 'Close message' })
+                .evaluate((button) => getComputedStyle(button).pointerEvents),
+        ).toBe('none');
+
+        // A press where it was laid out, which nobody can see, is a press beside the dialog and closes it.
+        await waitUntilInPlace(message);
+        const box = (await message.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(dialog).toHaveCount(0);
+    });
 });
+
+test('messages below the newest one catch no click meant for the page', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await createSupplier(page, 'Several Messages Supplier');
+
+    for (const text of ['First', 'Second', 'Third']) {
+        await showMessage(
+            page,
+            'error',
+            `${text}: this couldn't be done. It was changed or removed meanwhile, or you no longer have access.`,
+        );
+    }
+
+    await messageInPlace(page, 'Third');
+    const first = await messageInPlace(page, 'First');
+    const edit = (await page
+        .getByRole('link', { name: 'Edit', exact: true })
+        .boundingBox())!;
+    const lowest = (await first.boundingBox())!;
+    expect(lowest.y + lowest.height).toBeGreaterThan(edit.y + edit.height);
+    expect(await controlsUnderMessages(page)).toEqual([]);
+
+    // Their own close button still works.
+    await first.getByRole('button', { name: 'Close message' }).click();
+    await expect(first).toHaveCount(0);
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`a message catches no click meant for the page while it moves up (motion: ${reducedMotion})`, async ({
+        page,
+    }) => {
+        await page.emulateMedia({ reducedMotion });
+        await page.setViewportSize({ width: 375, height: 800 });
+        await createSupplier(page, 'Rising Message Supplier');
+
+        for (const text of ['Lower', 'Upper']) {
+            await showMessage(
+                page,
+                'error',
+                `${text}: ${'it was changed or removed meanwhile. '.repeat(4)}`,
+            );
+        }
+
+        const upper = await messageInPlace(page, 'Upper');
+        const lower = await messageInPlace(page, 'Lower');
+        const edit = (await page
+            .getByRole('link', { name: 'Edit', exact: true })
+            .boundingBox())!;
+        await expect
+            .poll(async () => {
+                const { y, height } = (await lower.boundingBox())!;
+
+                return y < edit.y && y + height > edit.y + edit.height;
+            })
+            .toBe(true);
+
+        await upper.getByRole('button', { name: 'Close message' }).click();
+        const caught = new Set<string>();
+
+        while ((await lower.boundingBox())!.y > 5) {
+            for (const control of await controlsUnderMessages(page)) {
+                caught.add(control);
+            }
+        }
+
+        expect([...caught]).toEqual([]);
+    });
+}
+
+test('a message below another one stays while the mouse rests on it', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Resting Mouse Supplier');
+    await showMessage(page, 'error', 'Still being read');
+    await showMessage(page, 'error', 'Newer error');
+    const message = await messageInPlace(page, 'Still being read');
+    const box = (await message.boundingBox())!;
+    // One move from the newest message onto the one below it, where the mouse stops.
+    await (await messageInPlace(page, 'Newer error')).hover();
+    await page.mouse.move(box.x + 60, box.y + box.height / 2);
+
+    // Longer than the 10 seconds it would stay by itself.
+    await page.waitForTimeout(11_000);
+    await expect(message).toBeVisible();
+
+    await page.mouse.move(5, 400);
+    await expect(message).toHaveCount(0, { timeout: 12_000 });
+});
+
+test('a message stays while the mouse rests on it, also when a newer one arrives there', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Interrupted Reading Supplier');
+    await showMessage(page, 'error', 'Still being read');
+    const message = await messageInPlace(page, 'Still being read');
+    await message.hover();
+    await showMessage(page, 'error', 'Newer error');
+
+    await page.waitForTimeout(11_000);
+    await expect(message).toBeVisible();
+});
+
+test('a message that left with its page keeps no dialog open', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Left Page Supplier');
+    await showMessage(page, 'error', 'Left with its page');
+    const message = await messageInPlace(page, 'Left with its page');
+    const box = (await message.boundingBox())!;
+    // Long enough for its place to be remembered.
+    await page.waitForTimeout(1_200);
+    await page.evaluate(() =>
+        document.querySelector('[data-sonner-toaster]')!.remove(),
+    );
+
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    await waitUntilInPlace(dialog);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(dialog).toHaveCount(0);
+});
+
+test('a second press on the close button of a message keeps the dialog open', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Twice Pressed Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    await waitUntilInPlace(dialog);
+    await showMessage(page, 'error', 'Closed at once');
+    const message = page
+        .locator('[data-sonner-toast]')
+        .filter({ hasText: 'Closed at once' });
+    const close = message.getByRole('button', { name: 'Close message' });
+    await expect
+        .poll(async () => (await message.boundingBox())!.y)
+        .toBeGreaterThan(0);
+    const box = (await close.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.click(x, y);
+    await expect(message).toHaveCount(0);
+    await page.mouse.click(x, y);
+
+    await expectToStayOpen(dialog);
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`a press on a message that has just moved up keeps the dialog open (motion: ${reducedMotion})`, async ({
+        page,
+    }) => {
+        await page.emulateMedia({ reducedMotion });
+        await createSupplier(page, 'Moving Message Supplier');
+        await page.getByRole('button', { name: 'Add contact' }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog
+            .getByLabel('Name', { exact: true })
+            .fill('Typed before the press');
+        await expect(
+            page.getByText('Supplier created.', { exact: true }),
+        ).toHaveCount(0);
+
+        await showMessage(page, 'error', 'Still being read');
+        await showMessage(page, 'success', 'Goes away first');
+        await messageInPlace(page, 'Goes away first');
+        const message = await messageInPlace(page, 'Still being read');
+        const box = (await message.boundingBox())!;
+
+        // The press comes just after the message left its place, sliding up to that of the one that went away.
+        await message.evaluate(
+            async (moving, place) => {
+                while (moving.getBoundingClientRect().bottom >= place.clientY) {
+                    await new Promise(requestAnimationFrame);
+                }
+
+                document
+                    .querySelector('[data-slot="dialog-overlay"]')!
+                    .dispatchEvent(
+                        new PointerEvent('pointerdown', {
+                            ...place,
+                            pointerType: 'mouse',
+                            bubbles: true,
+                        }),
+                    );
+            },
+            {
+                clientX: box.x + box.width / 2,
+                clientY: box.y + box.height / 2,
+            },
+        );
+
+        await expectToStayOpen(dialog);
+        // A press beside the messages closes the dialog, so the one before was seen and refused.
+        await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue(
+            'Typed before the press',
+        );
+        await page.mouse.click(5, 5);
+        await expect(dialog).toHaveCount(0);
+    });
+}
 
 test('a message reached with the keyboard still goes away by itself', async ({
     page,

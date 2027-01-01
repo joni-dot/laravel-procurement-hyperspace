@@ -15,7 +15,9 @@ import { initializeFocusInvalidField } from '@/lib/focusInvalidField';
 import { initializeNotificationsAfterBack } from '@/lib/notificationsAfterBack';
 import { builtInAppName } from '@/lib/appName';
 import { initializePrefetchCache } from '@/lib/prefetchCache';
+import { initializeMessagePlaces } from '@/lib/messagePlaces';
 import { initializePressOnMessage } from '@/lib/pressOnMessage';
+import { initializeRestOnMessage } from '@/lib/restOnMessage';
 import { setUrlDefaults } from '@/wayfinder';
 
 const appName = builtInAppName;
@@ -76,7 +78,9 @@ initializeTheme();
 // This will listen for flash toast data from the server...
 initializeFlashToast();
 
+initializeMessagePlaces();
 initializePressOnMessage();
+initializeRestOnMessage();
 
 initializeMessageKeyboard();
 
