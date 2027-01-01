@@ -12,7 +12,7 @@
 # from a clean PHP state, like php-fpm. Worker mode (Octane) would keep the app in memory between
 # requests, and the app keeps per-request state such as the open company.
 
-ARG FRANKENPHP_IMAGE=dunglas/frankenphp:1-php8.5-trixie@sha256:0b21a2960d1a2e146d283f1e3ee7ef64b3c27781e372f13457f1c41d2419be75
+ARG FRANKENPHP_IMAGE=dunglas/frankenphp:1-php8.5-trixie@sha256:844173728f930a0d5ce86a2b75255b32966b57842f2a302c63fa2c13db687ffb
 ARG COMPOSER_IMAGE=composer:2@sha256:50ea4d33fdcde1adb0f045547295faa1548b33872e5f789dae5b02ce2fb5de93
 ARG NODE_IMAGE=node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
 
