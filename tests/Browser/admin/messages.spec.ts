@@ -339,6 +339,49 @@ test('a message pressed while it goes away does not keep later ones', async ({
     });
 });
 
+test('a message goes away after a press that ended beside it', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Dragged Off Supplier');
+    await showMessage(page, 'success', 'Dragged off');
+    const message = await messageInPlace(page, 'Dragged off');
+    const box = (await message.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await message.hover();
+    await page.mouse.move(box.x + 60, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 60, y + 100, { steps: 5 });
+    await page.mouse.up();
+
+    await expect(message).toHaveCount(0, { timeout: 6000 });
+});
+
+test('a message goes away after a press that the browser cancelled', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Cancelled Press Supplier');
+    await showMessage(page, 'success', 'Press cancelled');
+    const message = await messageInPlace(page, 'Press cancelled');
+    const messages = page.locator('[data-sonner-toaster]');
+    await messages.dispatchEvent('pointerdown', { bubbles: true });
+    await messages.dispatchEvent('pointercancel', { bubbles: true });
+
+    await expect(message).toHaveCount(0, { timeout: 6000 });
+});
+
+test('a resting mouse does not keep a message over a dialog opened with the keyboard', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Keyboard Dialog Supplier');
+    await showMessage(page, 'success', 'Under a resting mouse');
+    const message = await messageInPlace(page, 'Under a resting mouse');
+    await message.hover();
+    await page.getByRole('button', { name: 'Add contact' }).press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    await expect(message).toHaveCount(0, { timeout: 6000 });
+});
+
 test('a press on a message over a dialog keeps the place where someone is typing', async ({
     page,
 }) => {
@@ -399,6 +442,25 @@ test('a press beside the side menu closes it, also where a message lies under it
     await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
     const menu = page.getByRole('dialog');
     await waitUntilInPlace(menu);
+
+    await page.mouse.click(box.x + box.width - 20, box.y + box.height / 2);
+    await expect(menu).toHaveCount(0);
+});
+
+test('a press beside the side menu closes it, also where a message under it just went away', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 700, height: 700 });
+    await createSupplier(page, 'Just Gone Supplier');
+    await showMessage(page, 'success', 'Gone under the menu');
+    const message = await messageInPlace(page, 'Gone under the menu');
+    const box = (await message.boundingBox())!;
+    // Long enough for its place to be remembered.
+    await page.waitForTimeout(1_200);
+    await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+    const menu = page.getByRole('dialog');
+    await waitUntilInPlace(menu);
+    await expect(message).toHaveCount(0, { timeout: 6000 });
 
     await page.mouse.click(box.x + box.width - 20, box.y + box.height / 2);
     await expect(menu).toHaveCount(0);

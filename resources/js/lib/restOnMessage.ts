@@ -1,29 +1,12 @@
-import { messageAt } from '@/lib/messagePlaces';
+import { messageAt, onMessagesChange } from '@/lib/messagePlaces';
+import type { Point } from '@/lib/messagePlaces';
 
-const MESSAGES = '[data-sonner-toaster]';
+const CHECK_MS = 200;
 
-let isResting = false;
-let isTouching = false;
-let isTelling = false;
-
-/** The library pauses and restarts the messages when it hears these. */
-function tellMessages(event: Event): void {
-    isTelling = true;
-    document.querySelector(MESSAGES)?.dispatchEvent(event);
-    isTelling = false;
-}
-
-function rest(): void {
-    isResting = true;
-    tellMessages(new MouseEvent('mouseenter'));
-}
-
-function stopResting(): void {
-    if (isResting) {
-        isResting = false;
-        tellMessages(new MouseEvent('mouseleave'));
-    }
-}
+/** Where the mouse is. Unknown while someone uses a finger, or has the mouse outside the window. */
+let mouse: Point | undefined;
+let isPressing = false;
+let checking: ReturnType<typeof setInterval> | undefined;
 
 /**
  * A message without a close button may cover a button of the dialog under it. Someone who pressed there leaves
@@ -36,36 +19,35 @@ function mayStay(message: Element): boolean {
     );
 }
 
-function followMouse(event: MouseEvent): void {
-    if (isTelling) {
+/** The library pauses the messages on "mouseenter" and lets them go on with "mouseleave". */
+function tellWhetherToStay(): void {
+    const messages = document.querySelector('[data-sonner-toaster]');
+
+    if (!messages?.querySelector('[data-sonner-toast]')) {
+        clearInterval(checking);
+        checking = undefined;
+
         return;
     }
 
-    if (event.target instanceof Element && event.target.closest(MESSAGES)) {
-        // Only this file decides when messages stay, or the library would do it for a tap as well.
-        event.stopPropagation();
+    if (!isPressing) {
+        // It also keeps them during a press, and misses the end of one that ends elsewhere or is cancelled.
+        messages.dispatchEvent(new PointerEvent('pointerup'));
     }
 
-    // After a tap the browser also sends mouse events, which would keep the message until the next tap elsewhere.
-    const message = isTouching ? undefined : messageAt(event);
-
-    if (message && mayStay(message)) {
-        rest();
-    } else {
-        stopResting();
-    }
-}
-
-/** A press that begins on a message and ends elsewhere, because it went away: the library kept waiting for it. */
-function endPress({ target }: PointerEvent): void {
-    if (!(target instanceof Element && target.closest(MESSAGES))) {
-        tellMessages(new PointerEvent('pointerup'));
-    }
+    const message = mouse && messageAt(mouse);
+    messages.dispatchEvent(
+        new MouseEvent(
+            message && mayStay(message) ? 'mouseenter' : 'mouseleave',
+        ),
+    );
 }
 
 /**
  * Messages stay while the mouse rests on one, so that it can be read to the end: also on those below the newest,
- * which don't take the mouse (Sonner.vue).
+ * which don't take the mouse (Sonner.vue). The library alone keeps them after a tap too, and for good when it
+ * misses an event, for example because the message under the mouse went away. So while there are messages this
+ * looks where the mouse is, a few times a second, instead of counting on each event.
  */
 export function initializeRestOnMessage(): void {
     const early = { capture: true, passive: true };
@@ -73,35 +55,26 @@ export function initializeRestOnMessage(): void {
     for (const type of ['pointerdown', 'pointermove'] as const) {
         document.addEventListener(
             type,
-            ({ pointerType }) => {
-                isTouching = pointerType === 'touch';
+            ({ pointerType, clientX, clientY }) => {
+                mouse =
+                    pointerType === 'touch' ? undefined : { clientX, clientY };
             },
             early,
         );
     }
 
-    // A message that arrives under a resting mouse sends only "mouseover".
-    for (const type of ['mousemove', 'mouseover'] as const) {
-        document.addEventListener(type, followMouse, early);
+    document.addEventListener('pointerdown', () => (isPressing = true), early);
+
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+        document.addEventListener(type, () => (isPressing = false), early);
     }
 
-    for (const type of ['mouseenter', 'mouseleave'] as const) {
-        document.addEventListener(
-            type,
-            (event) => {
-                if (
-                    !isTelling &&
-                    event.target instanceof Element &&
-                    event.target.matches(MESSAGES)
-                ) {
-                    event.stopPropagation();
-                }
-            },
-            early,
-        );
-    }
+    document.documentElement.addEventListener(
+        'mouseleave',
+        () => (mouse = undefined),
+    );
 
-    document.addEventListener('pointerup', endPress, early);
-    document.addEventListener('pointercancel', endPress, early);
-    document.documentElement.addEventListener('mouseleave', stopResting);
+    onMessagesChange(() => {
+        checking ??= setInterval(tellWhetherToStay, CHECK_MS);
+    });
 }

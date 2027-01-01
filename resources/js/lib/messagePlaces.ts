@@ -4,9 +4,10 @@
  */
 const MOVING_MS = 1000;
 
-/** Not those that lie under a phone's side menu (AppMessages.vue). */
-const VISIBLE_MESSAGES =
-    '[data-sonner-toaster]:not(.under-side-menu) [data-sonner-toast][data-visible="true"]';
+/** Messages that were there before a phone's side menu opened lie under it (AppMessages.vue). */
+const UNDER_SIDE_MENU = '.under-side-menu';
+
+export type Point = Pick<MouseEvent, 'clientX' | 'clientY'>;
 
 type Places = Map<Element, DOMRect>;
 
@@ -15,19 +16,26 @@ let settledPlaces: Places = new Map();
 let leftPlaces: DOMRect[] = [];
 let settling: ReturnType<typeof setTimeout> | undefined;
 
+/** Not one that left together with its page, such as after signing in. */
+function isInSight(message: Element): boolean {
+    return message.isConnected && !message.closest(UNDER_SIDE_MENU);
+}
+
 function currentPlaces(): Places {
     return new Map(
-        [...document.querySelectorAll(VISIBLE_MESSAGES)].map((message) => [
-            message,
-            message.getBoundingClientRect(),
-        ]),
+        [
+            ...document.querySelectorAll(
+                '[data-sonner-toast][data-visible="true"]',
+            ),
+        ]
+            .filter(isInSight)
+            .map((message) => [message, message.getBoundingClientRect()]),
     );
 }
 
 function rememberLeftPlaces(): void {
-    // Messages that left together with their page, such as after signing in, are no longer connected.
     const settled = [...settledPlaces]
-        .filter(([message]) => message.isConnected)
+        .filter(([message]) => isInSight(message))
         .map(([, place]) => place);
 
     leftPlaces.push(...settled, ...currentPlaces().values());
@@ -39,15 +47,20 @@ function rememberLeftPlaces(): void {
     }, MOVING_MS);
 }
 
-export function initializeMessagePlaces(): void {
-    new MutationObserver(rememberLeftPlaces).observe(document.body, {
+/** Runs each time a message arrives or starts to go away. */
+export function onMessagesChange(listener: () => void): void {
+    new MutationObserver(listener).observe(document.body, {
         subtree: true,
         // Only messages have these. The rows of the package list have "data-index", which changes on every scroll.
         attributeFilter: ['data-mounted', 'data-removed'],
     });
 }
 
-function isWithin(place: DOMRect, { clientX, clientY }: MouseEvent): boolean {
+export function initializeMessagePlaces(): void {
+    onMessagesChange(rememberLeftPlaces);
+}
+
+function isWithin(place: DOMRect, { clientX, clientY }: Point): boolean {
     return (
         clientX >= place.left &&
         clientX <= place.right &&
@@ -56,24 +69,16 @@ function isWithin(place: DOMRect, { clientX, clientY }: MouseEvent): boolean {
     );
 }
 
-function hasMessages(): boolean {
-    return settledPlaces.size > 0 || leftPlaces.length > 0;
-}
-
-export function messageAt(event: MouseEvent): Element | undefined {
-    if (!hasMessages()) {
-        return undefined;
-    }
-
+export function messageAt(point: Point): Element | undefined {
     return [...currentPlaces()].find(([, place]) =>
-        isWithin(place, event),
+        isWithin(place, point),
     )?.[0];
 }
 
 /** Also where a message was a moment ago: it went away, or moved, just as someone pressed it. */
-export function isWhereMessageWas(event: MouseEvent): boolean {
+export function isWhereMessageWas(point: Point): boolean {
     return (
-        messageAt(event) !== undefined ||
-        leftPlaces.some((place) => isWithin(place, event))
+        messageAt(point) !== undefined ||
+        leftPlaces.some((place) => isWithin(place, point))
     );
 }
