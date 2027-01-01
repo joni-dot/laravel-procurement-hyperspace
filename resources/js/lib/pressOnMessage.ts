@@ -1,6 +1,38 @@
 import type { PointerDownOutsideEvent } from 'reka-ui';
 
+/**
+ * How long the messages keep moving after one arrives or starts to go away: those below follow about half a
+ * second later and slide for 0.4 seconds.
+ */
+const MOVING_MS = 1000;
+
 let lastPressWasOnMessage = false;
+let settledPlaces: DOMRect[] = [];
+let lastChange = -Infinity;
+let settling: ReturnType<typeof setTimeout> | undefined;
+
+function placesOfMessages(): DOMRect[] {
+    return [
+        ...document.querySelectorAll(
+            '[data-sonner-toast][data-visible="true"]',
+        ),
+    ].map((message) => message.getBoundingClientRect());
+}
+
+/** A message that goes away, or moves up, just as someone presses it: the press was meant for it. */
+function rememberPlacesOfMessages(): void {
+    new MutationObserver(() => {
+        lastChange = performance.now();
+        clearTimeout(settling);
+        settling = setTimeout(() => {
+            settledPlaces = placesOfMessages();
+        }, MOVING_MS);
+    }).observe(document.body, {
+        subtree: true,
+        // Only messages have these. The rows of the package list have "data-index", which changes on every scroll.
+        attributeFilter: ['data-mounted', 'data-removed'],
+    });
+}
 
 /**
  * Notes where each press begins: with a touch screen the dialog hears of it only when the finger lifts, and
@@ -9,21 +41,23 @@ let lastPressWasOnMessage = false;
  * way on purpose, all but their close button: a message never blocks a button of the dialog under it.
  */
 export function initializePressOnMessage(): void {
+    rememberPlacesOfMessages();
+
     document.addEventListener(
         'pointerdown',
         ({ clientX, clientY }) => {
-            lastPressWasOnMessage = [
-                ...document.querySelectorAll('[data-sonner-toast]'),
-            ].some((message) => {
-                const box = message.getBoundingClientRect();
+            const isMoving = performance.now() - lastChange < MOVING_MS;
 
-                return (
-                    clientX >= box.left &&
-                    clientX <= box.right &&
-                    clientY >= box.top &&
-                    clientY <= box.bottom
-                );
-            });
+            lastPressWasOnMessage = [
+                ...placesOfMessages(),
+                ...(isMoving ? settledPlaces : []),
+            ].some(
+                (place) =>
+                    clientX >= place.left &&
+                    clientX <= place.right &&
+                    clientY >= place.top &&
+                    clientY <= place.bottom,
+            );
         },
         { capture: true },
     );

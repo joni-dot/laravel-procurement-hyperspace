@@ -13,18 +13,22 @@ import 'vue-sonner/style.css';
 // between the menu button and the notification bell.
 const props = withDefaults(defineProps<ToasterProps>(), {
   position: "top-center",
+  // Below each other, newest first: a newer "saved" would otherwise lie on top of an error still being read.
+  expand: true,
   offset: () => ({ top: "0.25rem" }),
   mobileOffset: () => ({ top: "0.25rem", left: "4rem", right: "4rem" }),
 })
 
 // The close button sits at the end of the text, 24px square, instead of half outside the top corner. It is the
-// one part of a message that takes the mouse while a dialog is open, on the front message only: on those behind it
-// the button can't be seen.
+// one part of a message that takes the mouse while a dialog is open, unless newer messages hide the whole message.
+// Messages below the newest reach into the page, so there too only their close button takes the mouse: a button of
+// the page under one still gets its click.
 const toastOptions = computed(() => ({
   closeButtonAriaLabel: trans("Close message"),
   classes: {
+    toast: "data-[front=false]:pointer-events-none",
     closeButton:
-      "[[data-front=true]_&]:pointer-events-auto static! order-last ml-auto size-6! shrink-0 transform-none! border-0! bg-transparent! text-inherit! [&_svg]:pointer-events-none",
+      "[[data-visible=true]_&]:pointer-events-auto static! order-last ml-auto size-6! shrink-0 transform-none! border-0! bg-transparent! text-inherit! [&_svg]:pointer-events-none",
   },
   ...props.toastOptions,
 }))
