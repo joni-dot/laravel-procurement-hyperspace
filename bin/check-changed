@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # The local checks before a pull request: every quick check (frontend style and lint, TypeScript, Pint,
-# PHPStan) and the tests this branch's changes can affect, PHP and browser. GitHub runs every test on the
-# pull request, and only a passing run can be merged. Run from the host.
+# PHPStan), the PHP tests this branch's changes can affect and the browser test files it edits. GitHub runs
+# every test on the pull request, and only a passing run can be merged. Run from the host.
 #
 #   bin/check-changed [--agent <name>]   --agent runs the PHP tests on that agent's own databases
+#
+# Browser tests of other files aren't run here: they take longest and wait for other runs on this computer,
+# while GitHub runs them all within minutes of a draft pull request. To run those the changes can affect here:
+# bin/browser-test --changed.
 #
 # Every check runs even when one fails, so one run shows everything to fix. The quick checks run beside the
 # PHP tests; the browser tests come after them, because all three at once can run out of memory.
@@ -13,7 +17,7 @@ cd "$(dirname "$0")/.."
 
 agent=()
 if [ "${1:-}" = --agent ]; then
-    [ $# -ge 2 ] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+    [ $# -ge 2 ] || { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
     agent=(--agent "$2")
 fi
 
@@ -54,11 +58,11 @@ quick_checks() {
     return "$status"
 }
 check 'quick checks (ran beside the PHP tests)' quick_checks
-check 'browser tests' bin/browser-test --changed
+check 'edited browser tests' bin/browser-test --edited
 
 if [ ${#failed[@]} -gt 0 ]; then
     echo "Failed: $(IFS=,; echo "${failed[*]}" | sed 's/,/, /g')" >&2
     exit 1
 fi
 
-echo 'Every check passed. GitHub runs every test on the pull request.' >&2
+echo 'Every check passed. GitHub runs every test on the pull request, the other browser tests included.' >&2

@@ -4,6 +4,7 @@
 #
 #   bin/browser-test                       every browser test; also writes down the pages each test opens
 #   bin/browser-test --changed [--list]    only the specs this branch's changes can affect (--list: which, and why)
+#   bin/browser-test --edited              only the spec files this branch edits or adds (bin/check-changed runs these)
 #   bin/browser-test <Playwright options>  as tests/Browser/run.sh, for example: bin/browser-test viewer
 #
 # --changed compares the branch with the main it started from. Which pages each spec opens comes from the
@@ -21,7 +22,7 @@ maps=tests/Browser/.page-map
 local_map="$maps/local.jsonl"
 
 usage() {
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -123,8 +124,26 @@ run_everything() {
     return "$status"
 }
 
+# Runs the spec files this branch changed or added since it left main, committed or not. Git's answers are
+# read into variables first: a failure inside <(...) would be lost and look like "nothing edited".
+run_edited() {
+    local base changed new specs
+    base="$(main_base)"
+    changed="$(git diff --name-only --no-renames --diff-filter=d "$base")"
+    new="$(git ls-files --others --exclude-standard)"
+    mapfile -t specs < <(printf '%s\n' "$changed" "$new" | grep -E '^tests/Browser/.+\.spec\.ts$' | sort -u)
+    if [ ${#specs[@]} -eq 0 ]; then
+        echo 'This branch edits no browser test file.' >&2
+        return 0
+    fi
+
+    printf 'Runs %s\n' "${specs[@]}" >&2
+    run_locked "${specs[@]}" "$@"
+}
+
 case "${1:-}" in
     -h | --help) usage ;;
+    --edited) shift; run_edited "$@"; exit ;;
     '') run_everything; exit ;;
     --changed) shift ;;
     *) run_locked "$@"; exit ;;
