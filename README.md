@@ -555,7 +555,7 @@ Docker Desktop's memory (Settings > Resources) decides how many can work at once
 The tests in `tests/Browser` use a real Chrome browser to sign in as each role, click through the main features of both modules and check that viewers never receive contract or spend data and never see projects they don't belong to. Every test also fails on a JavaScript error or a blocked script.
 
 ```bash
-bin/browser-test                     # run all of them (about 5 minutes)
+bin/browser-test                     # run all of them (under 10 minutes on a 4-core laptop)
 bin/browser-test viewer              # run only the files matching "viewer"
 bin/browser-test --changed --list    # which ones your changes can affect, and why
 bin/browser-test --changed           # run only those
@@ -563,9 +563,9 @@ bin/browser-test --changed           # run only those
 
 `--changed` knows which pages each test opens from a page map: the tests write it down as they run (on every push to `main` on GitHub, and on every full run here). A changed component runs the tests of the pages that show it, a changed text the tests of the pages that show that text, and a change to something every page uses (the layout, CSS, routes, middleware, test setup) runs them all. GitHub runs every browser test on every pull request anyway.
 
-They run on a separate copy of the app that erases and refills the `testing` database, so your development data, files and emails are not touched. Don't run them at the same time as `sail artisan test`, which uses the same database. Stop `pnpm run dev` first.
+Three test files run at once, each worker on a copy of the app of its own (`tests/Browser/serve.sh`): copy 1 erases and refills the `testing` database, the others get a copy of it (`testing_browser_2` and so on), so tests never see each other's changes, and your development data, files and emails are not touched. `BROWSER_APP_COPIES=1 bin/browser-test` runs them one at a time, which helps to find out whether a failure comes from the computer being busy; 2 uses less memory. Don't run them at the same time as `sail artisan test`, which uses the same database. Stop `pnpm run dev` first.
 
-If a test fails, the screenshot and a step-by-step trace are in `tests/Browser/.output`. On GitHub, they are attached to the failed run.
+If a test fails, its screenshot and what was on the page are in `tests/Browser/.output`. Add `--trace retain-on-failure` for a step-by-step recording too (it makes every test about a fifth slower). On GitHub, all of them are attached to the failed run.
 
 The Playwright version is set in three places that must match: `package.json`, `compose.yaml` and `.github/workflows/tests.yml`.
 
