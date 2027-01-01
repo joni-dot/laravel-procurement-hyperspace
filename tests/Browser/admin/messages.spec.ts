@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { company, projects } from '../support/test-data';
 import { createSupplier, expect, test } from '../support/test';
 
 // The short messages after a save ("Supplier created.") lie over the page for a few seconds. In the bottom
@@ -200,4 +201,166 @@ test('a message over an open dialog blocks none of its buttons', async ({
 
     await close.click({ timeout: 1000 });
     await expect(dialog).toHaveCount(0);
+});
+
+test('a message uses the typeface of the app', async ({ page }) => {
+    await createSupplier(page, 'Typeface Supplier');
+    const message = await messageInPlace(page, 'Supplier created.');
+    const typeface = (element: Element) => getComputedStyle(element).fontFamily;
+
+    expect(await message.evaluate(typeface)).toContain('Instrument Sans');
+    // A success needs only a glance, so it goes away by itself and has no button.
+    await expect(
+        message.getByRole('button', { name: 'Close message' }),
+    ).toHaveCount(0);
+});
+
+test.describe('a message that is not a success', () => {
+    const text = 'This supplier is archived. Restore it to make changes.';
+
+    test.beforeEach(async ({ page }) => {
+        await createSupplier(page, 'Archived Message Supplier');
+        const address = page.url();
+        await page.getByRole('button', { name: 'Archive' }).click();
+        await page
+            .getByRole('dialog')
+            .getByRole('button', { name: 'Archive' })
+            .click();
+        await expect(
+            page.getByRole('button', { name: 'Restore' }),
+        ).toBeVisible();
+        await page.goto(`${address}/edit`);
+    });
+
+    test('stays long enough to read, then goes away', async ({ page }) => {
+        const message = await messageInPlace(page, text);
+
+        // The time itself is what is tested: a success is gone after 4 seconds.
+        await page.waitForTimeout(6000);
+        await expect(message).toBeVisible();
+        await expect(message).toHaveCount(0, { timeout: 8000 });
+    });
+
+    test('can be closed over an open dialog, which keeps what was typed', async ({
+        page,
+    }) => {
+        const message = await messageInPlace(page, text);
+        await page.getByRole('link', { name: 'Categories' }).first().click();
+        await page.getByRole('button', { name: 'Add category' }).click();
+        const name = page.getByRole('dialog').getByLabel('Name');
+        await name.fill('Typed before');
+
+        await message.getByRole('button', { name: 'Close message' }).click();
+        await expect(message).toHaveCount(0);
+        await page.keyboard.type(' and after');
+        await expect(name).toHaveValue('Typed before and after');
+    });
+
+    test('is reached and closed with the keyboard, which then goes back to where it was', async ({
+        page,
+    }) => {
+        const message = await messageInPlace(page, text);
+        const restore = page.getByRole('button', { name: 'Restore' });
+        await restore.focus();
+
+        await page.keyboard.press('Alt+KeyT');
+        await expect(
+            message.getByRole('button', { name: 'Close message' }),
+        ).toBeFocused();
+        await page.keyboard.press('Enter');
+
+        await expect(message).toHaveCount(0);
+        await expect(restore).toBeFocused();
+    });
+
+    test('catches no click with its button while a newer message hides it', async ({
+        page,
+    }) => {
+        const message = await messageInPlace(page, text);
+        await page.getByRole('link', { name: 'Categories' }).first().click();
+        await page.getByRole('button', { name: 'Add category' }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByLabel('Name').fill(`Behind ${Date.now()}`);
+        await dialog.getByRole('button', { name: /^(Save|Add)/ }).click();
+        await messageInPlace(page, 'Category added.');
+        await page.getByRole('button', { name: 'Add category' }).click();
+        await waitUntilInPlace(dialog);
+
+        const box = (await message
+            .getByRole('button', { name: 'Close message' })
+            .boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(message).toBeVisible();
+        await expect(dialog).toBeVisible();
+    });
+});
+
+test('a message reached with the keyboard still goes away by itself', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Keyboard Message Supplier');
+    const comment = page.getByLabel('New comment');
+    await comment.focus();
+    const message = await messageInPlace(page, 'Supplier created.');
+
+    await page.keyboard.press('Alt+KeyT');
+    await expect(message).toBeFocused();
+    await expect(message).toHaveCount(0);
+    await expect(comment).toBeFocused();
+});
+
+test('a message pressed with the mouse does not pull the page back when it goes away', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Pressed Message Supplier');
+    const comment = page.getByLabel('New comment');
+    await comment.focus();
+    const message = await messageInPlace(page, 'Supplier created.');
+    await message.click();
+    await page.mouse.move(5, 5);
+
+    await expect(message).toHaveCount(0);
+    await expect(comment).not.toBeFocused();
+});
+
+test('a message the server sends twice is shown once', async ({ page }) => {
+    await page.goto(`${company}/suppliers`);
+    const send = (id: string) =>
+        page.evaluate(
+            (toast) =>
+                document.dispatchEvent(
+                    new CustomEvent('inertia:flash', {
+                        detail: { flash: { toast } },
+                    }),
+                ),
+            { type: 'warning', message: 'You were signed out.', id },
+        );
+
+    await send('first');
+    await send('first');
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
+    await send('second');
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(2);
+});
+
+test('a change refused as a whole shows its message once', async ({ page }) => {
+    await page.goto(`${company}/projects/${projects.milestones.id}/milestones`);
+    const name = `Removed elsewhere ${Date.now()}`;
+    await page.getByLabel('Name of the new milestone').fill(name);
+    await page.getByRole('button', { name: 'Add milestone' }).click();
+    await expect(page.getByTestId('milestone-name').last()).toHaveText(name);
+
+    const otherTab = await page.context().newPage();
+    await otherTab.goto(page.url());
+    await otherTab.getByRole('button', { name: `Remove ${name}` }).click();
+    await otherTab
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Remove' })
+        .click();
+    await expect(otherTab.getByText(name)).toHaveCount(0);
+    await otherTab.close();
+
+    await page.getByRole('button', { name: `Move ${name} up` }).click();
+    await messageInPlace(page, "This couldn't be done.");
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
 });

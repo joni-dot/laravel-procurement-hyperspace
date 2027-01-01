@@ -1,7 +1,9 @@
 <script lang="ts" setup>
 import type { ToasterProps } from "vue-sonner"
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from "@lucide/vue"
+import { computed } from "vue"
 import { Toaster as Sonner } from "vue-sonner"
+import { trans } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 import 'vue-sonner/style.css';
@@ -14,11 +16,23 @@ const props = withDefaults(defineProps<ToasterProps>(), {
   offset: () => ({ top: "0.25rem" }),
   mobileOffset: () => ({ top: "0.25rem", left: "4rem", right: "4rem" }),
 })
+
+// The close button sits at the end of the text, 24px square, instead of half outside the top corner. It is the
+// one part of a message that takes the mouse while a dialog is open, on the front message only: on those behind it
+// the button can't be seen.
+const toastOptions = computed(() => ({
+  closeButtonAriaLabel: trans("Close message"),
+  classes: {
+    closeButton:
+      "[[data-front=true]_&]:pointer-events-auto static! order-last ml-auto size-6! shrink-0 transform-none! border-0! bg-transparent! text-inherit! [&_svg]:pointer-events-none",
+  },
+  ...props.toastOptions,
+}))
 </script>
 
 <template>
   <Sonner
-    :class="cn('toaster group', props.class)"
+    :class="cn('toaster group font-sans!', props.class)"
     :style="{
       '--normal-bg': 'var(--popover)',
       '--normal-text': 'var(--popover-foreground)',
@@ -26,6 +40,7 @@ const props = withDefaults(defineProps<ToasterProps>(), {
       '--border-radius': 'var(--radius)',
     }"
     v-bind="props"
+    :toast-options="toastOptions"
   >
     <template #success-icon>
       <CircleCheckIcon class="size-4" />
