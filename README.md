@@ -584,7 +584,7 @@ bin/agents/qa-app stop q1                               # remove the copy and it
 
 Two things a copy can't show: rate limits (it keeps its cache in memory, so limits don't hold between requests) and which copy sent an email to a seeded address (the copies share Mailpit, so testers invite addresses of their own). Expiry of links needs the clock moved by hand.
 
-Scripts go in `tests/Qa/.work/<name>/` (ignored by git) and use the helpers in `tests/Qa/support/qa.ts`: signing in as any role, screenshots, the accessibility check and emails. Pull requests that change a page or a user flow get a QA pass before they open (docs/standards.md "Review").
+Scripts go in `tests/Qa/.work/<name>/` (ignored by git) and use the helpers in `tests/Qa/support/qa.ts`: signing in as any role, screenshots, the accessibility check and emails. Three habits keep a script fast: `await settled(page)` after a step instead of a fixed wait (it waits until the page has finished, a search box's pause included), `signedInPage(browser, 'admin', { openAt: '/browser-test/suppliers' })` to start on the page you test, and `Promise.all` for roles that don't change each other's data. Pull requests that change a page or a user flow get a QA pass before they open (docs/standards.md "Review").
 
 ## Security rules for developers
 
