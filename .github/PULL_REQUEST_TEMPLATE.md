@@ -22,7 +22,7 @@
 
 **Checks**
 
-<!-- bin/check-changed: quick checks pass; PHP tests N/N of the affected; browser tests N/N of the affected. GitHub's ci runs every test. -->
+<!-- bin/check-changed: quick checks pass; PHP tests N/N of the affected; browser test files edited here N/N. GitHub's ci runs every test. -->
 
 **Definition of done** (short form; the full list is in docs/standards.md)
 

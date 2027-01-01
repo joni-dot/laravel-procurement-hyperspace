@@ -559,6 +559,7 @@ bin/browser-test                     # run all of them (under 10 minutes on a 4-
 bin/browser-test viewer              # run only the files matching "viewer"
 bin/browser-test --changed --list    # which ones your changes can affect, and why
 bin/browser-test --changed           # run only those
+bin/browser-test --edited            # only the test files you edited (part of bin/check-changed)
 ```
 
 `--changed` knows which pages each test opens from a page map: the tests write it down as they run (on every push to `main` on GitHub, and on every full run here). A changed component runs the tests of the pages that show it, a changed text the tests of the pages that show that text, and a change to something every page uses (the layout, CSS, routes, middleware, test setup) runs them all. GitHub runs every browser test on every pull request anyway.
