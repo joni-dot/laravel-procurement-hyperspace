@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Runs the browser tests from the host. Extra arguments go to Playwright,
 # for example: tests/Browser/run.sh viewer-access
+#
+# Several test files run at once, each worker on a copy of the app with a database of its own
+# (tests/Browser/serve.sh). BROWSER_APP_COPIES sets how many: 1 runs the tests one at a time.
 set -euo pipefail
+
+export BROWSER_APP_COPIES="${BROWSER_APP_COPIES:-3}"
 
 cd "$(dirname "$0")/../.."
 
@@ -26,4 +31,9 @@ flock --unlock 8
 trap 'compose rm --force --stop browser-app' EXIT
 compose up --detach --wait --force-recreate browser-app
 # With PAGE_MAP_FILE set (bin/browser-test does for a full run), each test writes down the pages it opens.
-compose run --rm --no-deps ${PAGE_MAP_FILE:+--env PAGE_MAP_FILE} playwright node_modules/.bin/playwright test "$@"
+compose run --rm --no-deps ${PAGE_MAP_FILE:+--env PAGE_MAP_FILE} playwright node_modules/.bin/playwright test "$@" || {
+    status=$?
+    echo 'Screenshots and page contents of failed tests: tests/Browser/.output. For a step-by-step recording too, run the' >&2
+    echo 'failed file again: bin/browser-test <file> --trace retain-on-failure' >&2
+    exit "$status"
+}

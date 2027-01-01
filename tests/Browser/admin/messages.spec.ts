@@ -325,6 +325,10 @@ test('a message pressed with the mouse does not pull the page back when it goes 
 
 test('a message the server sends twice is shown once', async ({ page }) => {
     await page.goto(`${company}/suppliers`);
+    // A message sent before the app has drawn the page has nowhere to show.
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Suppliers' }),
+    ).toBeVisible();
     const send = (id: string) =>
         page.evaluate(
             (toast) =>

@@ -1,3 +1,4 @@
+# Every service with the app's image sets XDEBUG_MODE: without it Xdebug runs and doubles the time of each request.
 services:
     laravel.test:
         build:
@@ -31,6 +32,7 @@ services:
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         volumes:
             - '.:/var/www/html'
         networks:
@@ -43,6 +45,7 @@ services:
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         volumes:
             - '.:/var/www/html'
         networks:
@@ -110,6 +113,8 @@ services:
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+            BROWSER_APP_COPIES: '${BROWSER_APP_COPIES:-1}'
         volumes:
             - '.:/var/www/html'
         networks:
@@ -140,6 +145,7 @@ services:
         network_mode: 'service:browser-app'
         environment:
             HOME: /tmp
+            BROWSER_APP_COPIES: '${BROWSER_APP_COPIES:-1}'
         volumes:
             - '.:/app'
     # Used only by bin/agents/qa-app: one copy of the app per QA tester, each on a database of its own
@@ -152,6 +158,7 @@ services:
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         volumes:
             - '.:/var/www/html'
         networks:

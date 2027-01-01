@@ -5,7 +5,8 @@
 #
 #   bin/check-changed [--agent <name>]   --agent runs the PHP tests on that agent's own databases
 #
-# Every check runs even when one fails, so one run shows everything to fix.
+# Every check runs even when one fails, so one run shows everything to fix. The quick checks run beside the
+# PHP tests; the browser tests come after them, because all three at once can run out of memory.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -27,8 +28,32 @@ check() {
 # Docker Desktop sometimes misses a quick edit, and the checks would read an old copy of the file.
 bin/sync-check --fix >/dev/null || echo 'Some files still differ inside the container; see bin/sync-check.' >&2
 
-check 'quick checks' ./vendor/bin/sail composer check:static
+in_app() {
+    docker compose exec -T -u sail laravel.test "$@"
+}
+
+# A background command doesn't notice Ctrl-C, and ending `docker compose exec` leaves its command running in
+# the container. So the quick checks get a process group of their own there, which stop_quick_checks ends.
+quick_log="$(mktemp)"
+quick_group="/tmp/check-changed-$$.pid"
+stop_quick_checks() {
+    in_app sh -c 'kill -- "-$(cat "$1")"' _ "$quick_group" 2>/dev/null || true
+}
+trap 'rm -f "$quick_log"; in_app rm -f "$quick_group"' EXIT
+trap 'stop_quick_checks; exit 130' INT TERM
+in_app setsid --wait bash -c 'echo $$ >"$1"; composer check:static' _ "$quick_group" >"$quick_log" 2>&1 </dev/null &
+quick=$!
+
 check 'PHP tests' bin/test-changed "${agent[@]}"
+
+# Shown in one piece once it is done, so the two outputs never mix.
+quick_checks() {
+    local status=0
+    wait "$quick" || status=$?
+    cat "$quick_log"
+    return "$status"
+}
+check 'quick checks (ran beside the PHP tests)' quick_checks
 check 'browser tests' bin/browser-test --changed
 
 if [ ${#failed[@]} -gt 0 ]; then
