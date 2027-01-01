@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Audit\AuditEntry;
+use App\Auth\SignedOutMessage;
 use App\Companies\NavigationCompany;
 use App\Models\ApiClient;
 use App\Models\Company;
@@ -14,9 +15,11 @@ use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\CertificateType;
 use App\Modules\Srm\Models\ContractType;
 use App\Modules\Srm\Models\RatingCriterion;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use Symfony\Component\HttpFoundation\Response;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -30,6 +33,14 @@ class HandleInertiaRequests extends Middleware
     protected $rootView = 'app';
 
     public function __construct(private readonly NavigationCompany $navigationCompany) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $response = parent::handle($request, $next);
+        SignedOutMessage::keepIfLoadedAhead($request);
+
+        return $response;
+    }
 
     /**
      * Determines the current asset version.

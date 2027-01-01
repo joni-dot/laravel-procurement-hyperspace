@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Actions\Fortify\ConfirmTwoFactorAuthentication;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Auth\FailedSignIns;
+use App\Auth\SignedOutMessage;
 use App\Auth\SignInAttemptCounter;
 use App\Auth\SignInVersion;
 use App\Auth\StrongSignIn;
@@ -72,6 +73,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         StrongSignIn::listen();
         SignInVersion::listen();
+        SignedOutMessage::listen();
         $this->findOnlyOwnPasskeys();
     }
 

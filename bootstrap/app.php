@@ -1,9 +1,11 @@
 <?php
 
+use App\Auth\SignedOutMessage;
 use App\Http\Middleware\AddContentSecurityPolicy;
 use App\Http\Middleware\AddRequestContext;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\EndOutdatedSessions;
+use App\Http\Middleware\EndSessionsWithOldPassword;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnterCompany;
@@ -24,7 +26,6 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
-use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Sentry\Laravel\Integration;
@@ -61,8 +62,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // The dashboard lives inside a company, so signed-in people start at / which opens one.
         $middleware->redirectUsersTo('/');
 
-        $middleware->redirectGuestsTo(function (): string {
+        $middleware->redirectGuestsTo(function (Request $request): string {
             Inertia::clearHistory();
+            SignedOutMessage::keepForSignInPage($request);
 
             return route('login');
         });
@@ -83,7 +85,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             // Signs out every other session once the password changes.
-            AuthenticateSession::class,
+            EndSessionsWithOldPassword::class,
             // Signs out every other session once two-factor sign-in or a passkey changes.
             EndOutdatedSessions::class,
             EnsureUserIsActive::class,

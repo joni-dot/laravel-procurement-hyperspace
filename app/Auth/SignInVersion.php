@@ -15,7 +15,7 @@ use Laravel\Passkeys\Events\PasskeyRegistered;
  * Ends a person's other sessions when the ways to sign in to their account change: two-factor sign-in
  * turned on or off, a passkey added or removed. A session signed in before then, perhaps with a
  * password someone else had learned, would otherwise stay signed in and could add a sign-in method of
- * its own. (A new password ends other sessions through Laravel's AuthenticateSession.)
+ * its own. (A new password ends other sessions through EndSessionsWithOldPassword.)
  *
  * Each session remembers the account's version from when it signed in; EndOutdatedSessions ends a
  * session whose version is older. The session that made the change moves to the new version, and
