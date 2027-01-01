@@ -21,12 +21,12 @@ function stopResting(): void {
  * a message that takes the mouse, and those below the newest don't (Sonner.vue).
  */
 export function initializeRestOnMessage(): void {
-    // After a tap the browser also sends a "mousemove", which would keep the message until the next tap elsewhere.
+    // After a tap the browser also sends mouse events, which would keep the message until the next tap elsewhere.
     for (const type of ['pointerdown', 'pointermove'] as const) {
         document.addEventListener(
             type,
             ({ pointerType }) => {
-                isTouching = pointerType !== 'mouse';
+                isTouching = pointerType === 'touch';
             },
             { capture: true, passive: true },
         );
@@ -36,7 +36,10 @@ export function initializeRestOnMessage(): void {
     document.addEventListener(
         'mousemove',
         (event) => {
-            if (!isTouching && isOnMessage(event)) {
+            if (isTouching) {
+                isResting = false;
+                tellMessages('mouseleave');
+            } else if (isOnMessage(event)) {
                 isResting = true;
                 tellMessages('mouseenter');
             } else {

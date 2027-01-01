@@ -305,8 +305,38 @@ test('a message that arrives while the side menu of a phone is open is seen', as
     ).toBeGreaterThan(50);
 });
 
+test('closing a message over the side menu of a phone leaves the menu open', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await createSupplier(page, 'Closed Over Menu Supplier');
+    await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+    const menu = page.getByRole('dialog');
+    await waitUntilInPlace(menu);
+
+    await showMessage(page, 'error', 'Closed over the menu');
+    const message = await messageInPlace(page, 'Closed over the menu');
+    await message.getByRole('button', { name: 'Close message' }).click();
+    await expect(message).toHaveCount(0);
+    await expectToStayOpen(menu);
+});
+
 test.describe('with a touch screen', () => {
     test.use({ hasTouch: true });
+
+    test('a message goes away by itself after a tap on it', async ({
+        page,
+    }) => {
+        await createSupplier(page, 'Tapped Without Dialog Supplier');
+        await showMessage(page, 'success', 'Tapped once');
+        const message = await messageInPlace(page, 'Tapped once');
+
+        await message.tap();
+        // What Safari on an iPhone also sends after a tap, as if a mouse rested there. Its emulation doesn't.
+        await page.locator('[data-sonner-toaster]').dispatchEvent('mouseenter');
+        await message.dispatchEvent('mousemove', { bubbles: true });
+        await expect(message).toHaveCount(0, { timeout: 6000 });
+    });
 
     test('a message over a dialog still goes away by itself after a tap on it', async ({
         page,
