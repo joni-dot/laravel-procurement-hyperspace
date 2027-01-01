@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs one QA tester's own copy of the app (started by bin/qa-app). Like the browser tests' copy
+# Runs one QA tester's own copy of the app (started by bin/agents/qa-app). Like the browser tests' copy
 # (tests/Browser/serve.sh), it fills its database with the browser test data, but the database is
 # qa_<name> and emails go to Mailpit, so the tester can follow invitation and password links.
 set -euo pipefail
@@ -11,7 +11,7 @@ if ! [[ "${QA_NAME:-}" =~ ^[a-z0-9]{1,20}$ ]]; then
     exit 2
 fi
 
-# bin/qa-app's app_env repeats these for artisan commands; keep the two lists equal.
+# bin/agents/qa-app's app_env repeats these for artisan commands; keep the two lists equal.
 export APP_ENV=testing
 export APP_DEBUG=false
 export APP_URL=http://localhost:8001
