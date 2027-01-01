@@ -5,12 +5,12 @@
 # main folder's or another workspace's, and every script in bin/ works inside it as in the main folder.
 # Run from the host, in the main folder or in any workspace.
 #
-#   bin/workspace new <name> <branch> [--demo-data]   creates it: an existing branch, or a new one from origin/main
-#   bin/workspace list                                every workspace: branch, address, whether it runs
-#   bin/workspace start <name>                        starts its containers (after stop, or after Docker restarted)
-#   bin/workspace stop <name>                         stops its containers to free memory; files and database stay
-#   bin/workspace remove <name> [--force]             removes its containers, database and folder (the branch stays)
-#   bin/workspace path <name>                         prints its folder
+#   bin/agents/workspace new <name> <branch> [--demo-data]   creates it: an existing branch, or a new one from origin/main
+#   bin/agents/workspace list                                every workspace: branch, address, whether it runs
+#   bin/agents/workspace start <name>                        starts its containers (after stop, or after Docker restarted)
+#   bin/agents/workspace stop <name>                         stops its containers to free memory; files and database stay
+#   bin/agents/workspace remove <name> [--force]             removes its containers, database and folder (the branch stays)
+#   bin/agents/workspace path <name>                         prints its folder
 #
 # new is safe to run again: it picks up where an interrupted run stopped. --demo-data also adds the large
 # demo data (about 2,000 suppliers and a project of 3,000 packages; a few minutes). remove refuses while
@@ -62,7 +62,7 @@ if [ "$action" = list ]; then
         fi
         printf '%-20s %-8s %-40s %s\n' "$name" "$state" "$branch" "${url:-(not set up)}"
     done < <(workspaces)
-    [ "$found" = true ] || echo "No workspaces yet. Start one with: bin/workspace new <name> <branch>"
+    [ "$found" = true ] || echo "No workspaces yet. Start one with: bin/agents/workspace new <name> <branch>"
     exit 0
 fi
 
@@ -85,7 +85,7 @@ is_workspace() {
 
 require_workspace() {
     if ! is_workspace; then
-        echo "There is no workspace '$name'. bin/workspace list shows them." >&2
+        echo "There is no workspace '$name'. bin/agents/workspace list shows them." >&2
         exit 1
     fi
 }
@@ -129,7 +129,7 @@ free_slot() {
     for slot in $(seq 1 "$max_slots"); do
         grep -qx "$slot" <<<"$used" || { echo "$slot"; return; }
     done
-    echo "All $max_slots workspace slots are taken; remove one first (bin/workspace list)." >&2
+    echo "All $max_slots workspace slots are taken; remove one first (bin/agents/workspace list)." >&2
     exit 1
 }
 
@@ -240,7 +240,7 @@ add_demo_data() {
 
 build_frontend() {
     echo 'Building the frontend...'
-    # The same lock tests/Browser/run.sh and bin/qa-app take, in this workspace's own git folder.
+    # The same lock tests/Browser/run.sh and bin/agents/qa-app take, in this workspace's own git folder.
     (
         exec 8>"$(git -C "$dir" rev-parse --path-format=absolute --git-dir)/frontend-build.lock"
         flock 8
@@ -312,7 +312,7 @@ case "$action" in
     stop)
         require_workspace
         quietly in_workspace docker compose stop
-        echo "Stopped workspace '$name'. bin/workspace start $name starts it again."
+        echo "Stopped workspace '$name'. bin/agents/workspace start $name starts it again."
         ;;
     remove)
         require_workspace
@@ -334,7 +334,7 @@ case "$action" in
                 exit 1
             fi
         fi
-        # Containers started with `compose run` (bin/qa-app's testers) aren't services; remove them too.
+        # Containers started with `compose run` (bin/agents/qa-app's testers) aren't services; remove them too.
         docker ps --all --quiet --filter "label=com.docker.compose.project=${compose_name}" | xargs -r docker rm --force >/dev/null
         in_workspace docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
         git -C "$main" worktree remove --force "$dir"

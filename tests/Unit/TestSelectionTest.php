@@ -141,7 +141,7 @@ class TestSelectionTest extends TestCase
 
     public function test_docs_and_browser_tests_pick_nothing(): void
     {
-        $selection = $this->select(['README.md', 'docs/hosting.md', '.github/workflows/tests.yml', 'tests/Browser/viewer/home.spec.ts', 'bin/agent-test']);
+        $selection = $this->select(['README.md', 'docs/hosting.md', '.github/workflows/tests.yml', 'tests/Browser/viewer/home.spec.ts', 'bin/agents/agent-test']);
 
         $this->assertTrue($selection->isEmpty());
     }

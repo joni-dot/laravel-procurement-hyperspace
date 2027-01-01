@@ -2,16 +2,16 @@
 # Gives each QA tester (a person or an agent) a copy of the app of its own: the built frontend, the
 # browser test data on a database of its own (qa_<name>), emails in Mailpit. Run from the host.
 #
-#   bin/qa-app start <name>                  builds the frontend and starts (or restarts) that copy
-#   bin/qa-app run <name> <script> [args]    runs a Playwright script from tests/Qa/.work/<name>/ against it
-#   bin/qa-app reset <name>                  restarts the copy, which fills its database again
-#   bin/qa-app logs <name>                   the end of that copy's Laravel log
-#   bin/qa-app artisan <name> <command...>   an artisan command on that copy, for example schedule:run
-#   bin/qa-app stop <name>                   removes the copy and its database (tests/Qa/.work stays)
-#   bin/qa-app list                          the copies that are running
+#   bin/agents/qa-app start <name>                  builds the frontend and starts (or restarts) that copy
+#   bin/agents/qa-app run <name> <script> [args]    runs a Playwright script from tests/Qa/.work/<name>/ against it
+#   bin/agents/qa-app reset <name>                  restarts the copy, which fills its database again
+#   bin/agents/qa-app logs <name>                   the end of that copy's Laravel log
+#   bin/agents/qa-app artisan <name> <command...>   an artisan command on that copy, for example schedule:run
+#   bin/agents/qa-app stop <name>                   removes the copy and its database (tests/Qa/.work stays)
+#   bin/agents/qa-app list                          the copies that are running
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 usage() {
     sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -66,7 +66,7 @@ refuse_while_scripts_run() {
 
 require_running() {
     if [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" != 'true' ]; then
-        echo "The QA copy '$name' isn't running: bin/qa-app start $name" >&2
+        echo "The QA copy '$name' isn't running: bin/agents/qa-app start $name" >&2
         exit 1
     fi
 }
@@ -79,7 +79,7 @@ wait_until_ready() {
             exit 1
         fi
         if docker exec "$container" curl --silent --fail --output /dev/null http://localhost:8001/login; then
-            echo "QA copy '$name' is ready. Scripts go in ${work}/; run them with: bin/qa-app run $name <script>"
+            echo "QA copy '$name' is ready. Scripts go in ${work}/; run them with: bin/agents/qa-app run $name <script>"
             return
         fi
         sleep 1

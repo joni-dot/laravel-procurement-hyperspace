@@ -3,11 +3,11 @@
 # the same time without emptying each other's database or faked file disks. The plain `testing` database stays for ci:check and the
 # browser tests. Run from the host.
 #
-#   bin/agent-test <name> [artisan test options]   for example: bin/agent-test a --filter=SupplierRiskTest, or --parallel
-#   bin/agent-test --drop <name>                   removes that agent's database and storage when its work is done
+#   bin/agents/agent-test <name> [artisan test options]   for example: bin/agents/agent-test a --filter=SupplierRiskTest, or --parallel
+#   bin/agents/agent-test --drop <name>                   removes that agent's database and storage when its work is done
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 usage() {
     sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2

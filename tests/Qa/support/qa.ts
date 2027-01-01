@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Helpers for QA scripts run with bin/qa-app. A QA tester explores the app the way a person
+// Helpers for QA scripts run with bin/agents/qa-app. A QA tester explores the app the way a person
 // would; these only take care of signing in, screenshots, the accessibility check and emails.
 import { mkdirSync } from 'node:fs';
 
