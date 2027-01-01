@@ -20,10 +20,11 @@ function stopResting(): void {
  * a message that takes the mouse, and those below the newest don't (Sonner.vue).
  */
 export function initializeRestOnMessage(): void {
+    // Not "pointermove": a browser may send it before telling the library that the mouse left the newest message.
     document.addEventListener(
-        'pointermove',
+        'mousemove',
         (event) => {
-            if (event.pointerType === 'mouse' && isOnMessage(event)) {
+            if (isOnMessage(event)) {
                 isResting = true;
                 tellMessages('mouseenter');
             } else {

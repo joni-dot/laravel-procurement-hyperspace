@@ -393,44 +393,47 @@ test('messages below the newest one catch no click meant for the page', async ({
     await expect(first).toHaveCount(0);
 });
 
-test('a message catches no click meant for the page while it moves up', async ({
-    page,
-}) => {
-    await page.setViewportSize({ width: 375, height: 800 });
-    await createSupplier(page, 'Rising Message Supplier');
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`a message catches no click meant for the page while it moves up (motion: ${reducedMotion})`, async ({
+        page,
+    }) => {
+        await page.emulateMedia({ reducedMotion });
+        await page.setViewportSize({ width: 375, height: 800 });
+        await createSupplier(page, 'Rising Message Supplier');
 
-    for (const text of ['Lower', 'Upper']) {
-        await showMessage(
-            page,
-            'error',
-            `${text}: ${'it was changed or removed meanwhile. '.repeat(4)}`,
-        );
-    }
-
-    const upper = await messageInPlace(page, 'Upper');
-    const lower = await messageInPlace(page, 'Lower');
-    const edit = (await page
-        .getByRole('link', { name: 'Edit', exact: true })
-        .boundingBox())!;
-    await expect
-        .poll(async () => {
-            const { y, height } = (await lower.boundingBox())!;
-
-            return y < edit.y && y + height > edit.y + edit.height;
-        })
-        .toBe(true);
-
-    await upper.getByRole('button', { name: 'Close message' }).click();
-    const caught = new Set<string>();
-
-    while ((await lower.boundingBox())!.y > 5) {
-        for (const control of await controlsUnderMessages(page)) {
-            caught.add(control);
+        for (const text of ['Lower', 'Upper']) {
+            await showMessage(
+                page,
+                'error',
+                `${text}: ${'it was changed or removed meanwhile. '.repeat(4)}`,
+            );
         }
-    }
 
-    expect([...caught]).toEqual([]);
-});
+        const upper = await messageInPlace(page, 'Upper');
+        const lower = await messageInPlace(page, 'Lower');
+        const edit = (await page
+            .getByRole('link', { name: 'Edit', exact: true })
+            .boundingBox())!;
+        await expect
+            .poll(async () => {
+                const { y, height } = (await lower.boundingBox())!;
+
+                return y < edit.y && y + height > edit.y + edit.height;
+            })
+            .toBe(true);
+
+        await upper.getByRole('button', { name: 'Close message' }).click();
+        const caught = new Set<string>();
+
+        while ((await lower.boundingBox())!.y > 5) {
+            for (const control of await controlsUnderMessages(page)) {
+                caught.add(control);
+            }
+        }
+
+        expect([...caught]).toEqual([]);
+    });
+}
 
 test('a message below another one stays while the mouse rests on it', async ({
     page,
@@ -440,8 +443,9 @@ test('a message below another one stays while the mouse rests on it', async ({
     await showMessage(page, 'error', 'Newer error');
     const message = await messageInPlace(page, 'Still being read');
     const box = (await message.boundingBox())!;
+    // One move from the newest message onto the one below it, where the mouse stops.
+    await (await messageInPlace(page, 'Newer error')).hover();
     await page.mouse.move(box.x + 60, box.y + box.height / 2);
-    await page.mouse.move(box.x + 70, box.y + box.height / 2);
 
     // Longer than the 10 seconds it would stay by itself.
     await page.waitForTimeout(11_000);
@@ -449,6 +453,39 @@ test('a message below another one stays while the mouse rests on it', async ({
 
     await page.mouse.move(5, 400);
     await expect(message).toHaveCount(0, { timeout: 12_000 });
+});
+
+test('a message stays while the mouse rests on it, also when a newer one arrives there', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Interrupted Reading Supplier');
+    await showMessage(page, 'error', 'Still being read');
+    const message = await messageInPlace(page, 'Still being read');
+    await message.hover();
+    await showMessage(page, 'error', 'Newer error');
+
+    await page.waitForTimeout(11_000);
+    await expect(message).toBeVisible();
+});
+
+test('a message that left with its page keeps no dialog open', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Left Page Supplier');
+    await showMessage(page, 'error', 'Left with its page');
+    const message = await messageInPlace(page, 'Left with its page');
+    const box = (await message.boundingBox())!;
+    // Long enough for its place to be remembered.
+    await page.waitForTimeout(1_200);
+    await page.evaluate(() =>
+        document.querySelector('[data-sonner-toaster]')!.remove(),
+    );
+
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    await waitUntilInPlace(dialog);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(dialog).toHaveCount(0);
 });
 
 test('a second press on the close button of a message keeps the dialog open', async ({

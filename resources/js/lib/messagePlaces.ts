@@ -4,26 +4,40 @@
  */
 const MOVING_MS = 1000;
 
-/** Where the messages are, and while they move also where they were. Empty once the last one is gone. */
-let recentPlaces: DOMRect[] = [];
+type Places = Map<Element, DOMRect>;
+
+/** Where the messages last stood still, and while they move also every place they just left. */
+let settledPlaces: Places = new Map();
+let leftPlaces: DOMRect[] = [];
 let settling: ReturnType<typeof setTimeout> | undefined;
 
-function currentPlaces(): DOMRect[] {
-    return [
-        ...document.querySelectorAll(
-            '[data-sonner-toast][data-visible="true"]',
-        ),
-    ].map((message) => message.getBoundingClientRect());
+function currentPlaces(): Places {
+    return new Map(
+        [
+            ...document.querySelectorAll(
+                '[data-sonner-toast][data-visible="true"]',
+            ),
+        ].map((message) => [message, message.getBoundingClientRect()]),
+    );
+}
+
+function rememberLeftPlaces(): void {
+    // Messages that left together with their page, such as after signing in, are no longer connected.
+    const settled = [...settledPlaces]
+        .filter(([message]) => message.isConnected)
+        .map(([, place]) => place);
+
+    leftPlaces.push(...settled, ...currentPlaces().values());
+    settledPlaces.clear();
+    clearTimeout(settling);
+    settling = setTimeout(() => {
+        leftPlaces = [];
+        settledPlaces = currentPlaces();
+    }, MOVING_MS);
 }
 
 export function initializeMessagePlaces(): void {
-    new MutationObserver(() => {
-        recentPlaces.push(...currentPlaces());
-        clearTimeout(settling);
-        settling = setTimeout(() => {
-            recentPlaces = currentPlaces();
-        }, MOVING_MS);
-    }).observe(document.body, {
+    new MutationObserver(rememberLeftPlaces).observe(document.body, {
         subtree: true,
         // Only messages have these. The rows of the package list have "data-index", which changes on every scroll.
         attributeFilter: ['data-mounted', 'data-removed'],
@@ -39,17 +53,20 @@ function isWithin(place: DOMRect, { clientX, clientY }: MouseEvent): boolean {
     );
 }
 
+function hasMessages(): boolean {
+    return settledPlaces.size > 0 || leftPlaces.length > 0;
+}
+
 export function isOnMessage(event: MouseEvent): boolean {
     return (
-        recentPlaces.length > 0 &&
-        currentPlaces().some((place) => isWithin(place, event))
+        hasMessages() &&
+        [...currentPlaces().values()].some((place) => isWithin(place, event))
     );
 }
 
 /** Also where a message was a moment ago: it went away, or moved, just as someone pressed it. */
 export function isWhereMessageWas(event: MouseEvent): boolean {
     return (
-        isOnMessage(event) ||
-        recentPlaces.some((place) => isWithin(place, event))
+        isOnMessage(event) || leftPlaces.some((place) => isWithin(place, event))
     );
 }
