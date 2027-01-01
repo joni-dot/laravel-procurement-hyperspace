@@ -46,7 +46,7 @@ final class ErrorAnswers
     {
         if ($this->isRedirectAfterChange($request, $response)) {
             // The browser must follow with GET, not repeat the method. HandleInertiaRequests does this for normal
-            // answers, but an exception thrown by middleware that runs before it (AuthenticateSession) would get a 302.
+            // answers, but an exception thrown by middleware that runs before it (EndSessionsWithOldPassword) would get a 302.
             return $response->setStatusCode(Response::HTTP_SEE_OTHER);
         }
 

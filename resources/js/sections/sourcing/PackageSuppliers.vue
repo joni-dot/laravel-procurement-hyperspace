@@ -18,7 +18,6 @@ import {
     useTemplateRef,
     watch,
 } from 'vue';
-import { toast } from 'vue-sonner';
 import PackageSupplierController from '@/actions/App/Modules/Sourcing/Http/Controllers/PackageSupplierController';
 import SupplierController from '@/actions/App/Modules/Srm/Http/Controllers/Suppliers/SupplierController';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
@@ -35,6 +34,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { trans } from '@/lib/i18n';
 import { riskReasonInWords } from '@/lib/ppr/packageRisk';
+import { showMessage } from '@/lib/showMessage';
 import type {
     PackageCandidate,
     PackageSuppliersSection,
@@ -161,8 +161,14 @@ function add(match: SupplierMatch): void {
                     searchInput.value = '';
                 }
             },
-            onError: (errors) =>
-                toast.error(errors.supplier_id ?? errors.status),
+            onError: (errors) => {
+                // A change refused as a whole brings its own message and no error of a field.
+                const message = errors.supplier_id ?? errors.status;
+
+                if (message) {
+                    showMessage({ type: 'error', message });
+                }
+            },
             onFinish: () => {
                 isAdding = false;
                 // The Add button that had focus is gone with its match, so the search takes focus back.
@@ -196,7 +202,7 @@ function save(
                 }
 
                 if (errors.status) {
-                    toast.error(errors.status);
+                    showMessage({ type: 'error', message: errors.status });
                 }
 
                 statusSelectsVersion.value++;

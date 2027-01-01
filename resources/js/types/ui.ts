@@ -6,4 +6,6 @@ export type AppVariant = 'header' | 'sidebar';
 export type FlashToast = {
     type: 'success' | 'info' | 'warning' | 'error';
     message: string;
+    /** Set on a message the server may send twice; it is shown once (SignedOutMessage). */
+    id?: string;
 };

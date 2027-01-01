@@ -10,6 +10,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { loadLanguage, pageLocale, trans } from '@/lib/i18n';
+import { initializeMessageKeyboard } from '@/lib/messageKeyboard';
 import { initializeFocusInvalidField } from '@/lib/focusInvalidField';
 import { initializeNotificationsAfterBack } from '@/lib/notificationsAfterBack';
 import { builtInAppName } from '@/lib/appName';
@@ -76,6 +77,8 @@ initializeTheme();
 initializeFlashToast();
 
 initializePressOnMessage();
+
+initializeMessageKeyboard();
 
 initializeNavigationState();
 

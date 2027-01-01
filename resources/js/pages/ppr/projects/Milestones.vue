@@ -3,7 +3,6 @@ import HorizontalScroll from '@/components/HorizontalScroll.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { ArrowDown, ArrowUp, Flag, Pencil, Plus, Trash2 } from '@lucide/vue';
 import { computed, ref, useTemplateRef } from 'vue';
-import { toast } from 'vue-sonner';
 import MoveProjectMilestoneController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/MoveProjectMilestoneController';
 import ProjectMilestoneController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectMilestoneController';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
@@ -18,6 +17,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { addResultOfVisit, useAddQueue } from '@/composables/useAddQueue';
 import { trans } from '@/lib/i18n';
 import { projectBreadcrumbs } from '@/lib/ppr/projectBreadcrumbs';
+import { showMessage } from '@/lib/showMessage';
 import type { ManagedMilestone, ProjectHeader } from '@/types/ppr';
 
 defineOptions({
@@ -84,8 +84,9 @@ function add(): void {
 function showFirstError(errors: Record<string, string>): void {
     const message = Object.values(errors)[0];
 
-    if (message) {
-        toast.error(message);
+    // A change refused as a whole brings its own message.
+    if (message && !errors.refused) {
+        showMessage({ type: 'error', message });
     }
 }
 

@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 
 /**
  * Whether this request's session has passed the checks that sign out an account: a new password elsewhere
- * (AuthenticateSession), new ways to sign in (EndOutdatedSessions) and a deactivated account
+ * (EndSessionsWithOldPassword), new ways to sign in (EndOutdatedSessions) and a deactivated account
  * (EnsureUserIsActive, which runs last of them and marks the request).
  *
  * An answer drawn before then (a throttled request, say) must not show the account: its session may be one

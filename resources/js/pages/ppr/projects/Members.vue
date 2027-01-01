@@ -2,7 +2,6 @@
 import { Head, router } from '@inertiajs/vue3';
 import { Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import { toast } from 'vue-sonner';
 import ProjectMemberController from '@/actions/App/Modules/Ppr/Http/Controllers/Projects/ProjectMemberController';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog.vue';
 import { DataTable, DataTableColumnMenu } from '@/components/data-table';
@@ -15,6 +14,7 @@ import { useClientSort } from '@/composables/useClientSort';
 import { useColumnSettings } from '@/composables/useColumnSettings';
 import { trans } from '@/lib/i18n';
 import { projectBreadcrumbs } from '@/lib/ppr/projectBreadcrumbs';
+import { showMessage } from '@/lib/showMessage';
 import type { DataTableColumn } from '@/types';
 import type {
     PersonOption,
@@ -90,7 +90,7 @@ function changeRole(member: ProjectMember, role: ProjectRole): void {
             preserveScroll: true,
             onError: (errors) => {
                 if (errors.role) {
-                    toast.error(errors.role);
+                    showMessage({ type: 'error', message: errors.role });
                 }
 
                 roleSelectsVersion.value++;

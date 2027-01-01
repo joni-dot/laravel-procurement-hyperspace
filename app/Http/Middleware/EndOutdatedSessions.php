@@ -2,12 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\SignedOutMessage;
 use App\Auth\SignInVersion;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -34,7 +34,7 @@ class EndOutdatedSessions
             abort(401);
         }
 
-        Inertia::flash('toast', ['type' => 'warning', 'message' => __('You were signed out because the sign-in settings of your account changed. Sign in again.')]);
+        SignedOutMessage::show(__('You were signed out because the sign-in settings of your account changed. Sign in again.'));
 
         return to_route('login');
     }
