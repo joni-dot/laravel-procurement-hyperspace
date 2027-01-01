@@ -142,7 +142,7 @@ services:
             HOME: /tmp
         volumes:
             - '.:/app'
-    # Used only by bin/qa-app: one copy of the app per QA tester, each on a database of its own
+    # Used only by bin/agents/qa-app: one copy of the app per QA tester, each on a database of its own
     # (qa_<name>). Started with `compose run --name`, so several can run at once. No ports published.
     qa-app:
         image: 'sail-8.5/app'

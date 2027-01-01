@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/Browser/run.sh behind a lock, so only one browser test run happens at a time on this computer,
-# even when several agents or workspaces (bin/workspace) are working. Run from the host.
+# even when several agents or workspaces (bin/agents/workspace) are working. Run from the host.
 #
 #   bin/browser-test                       every browser test; also writes down the pages each test opens
 #   bin/browser-test --changed [--list]    only the specs this branch's changes can affect (--list: which, and why)

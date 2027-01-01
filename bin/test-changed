@@ -9,7 +9,7 @@
 # builds one on every push to main, and this takes the one for the commit the branch started from (a few
 # seconds). Without it (no gh, or main moved on since) the map is built here instead, about two minutes.
 # --list shows what would run and why. --agent runs the tests on
-# that agent's own databases (see bin/agent-test); without it they use the same ones as composer ci:check
+# that agent's own databases (see bin/agents/agent-test); without it they use the same ones as composer ci:check
 # (`testing_1` and so on), so don't run both at once. The map is always built on databases of its own.
 set -euo pipefail
 
@@ -26,7 +26,7 @@ map=.phpunit.cache/test-map.json
 # two runs at once don't overwrite each other's.
 selected_config=".phpunit.cache/test-changed-$$.xml"
 trap 'rm -f "$selected_config"' EXIT
-# The map lives in this checkout, so each workspace (bin/workspace) builds its own under its own lock.
+# The map lives in this checkout, so each workspace (bin/agents/workspace) builds its own under its own lock.
 lock="$(git rev-parse --git-dir)/test-map.lock"
 
 agent=''
@@ -53,7 +53,7 @@ in_app() {
 
 run_tests() {
     if [ -n "$agent" ]; then
-        bin/agent-test "$agent" --parallel "$@"
+        bin/agents/agent-test "$agent" --parallel "$@"
     else
         in_app php artisan test --parallel "$@"
     fi
@@ -87,7 +87,7 @@ build_map() {
     echo 'Building the test map: every test runs once while pcov records the code it runs...' >&2
     # In parallel each process runs the migrations once, so they are credited to several first tests
     # instead of one; TestSelection already runs every test for them and the code they use.
-    bin/agent-test testmap --parallel --coverage-php="$coverage" --coverage-filter=database || status=$?
+    bin/agents/agent-test testmap --parallel --coverage-php="$coverage" --coverage-filter=database || status=$?
 
     # After a failure the uncommitted changes don't count as seen, so the next runs test them again.
     if [ "$status" -ne 0 ]; then
