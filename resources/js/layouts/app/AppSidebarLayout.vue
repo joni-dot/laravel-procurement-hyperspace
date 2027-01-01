@@ -2,10 +2,10 @@
 import { usePage } from '@inertiajs/vue3';
 import { computed, useTemplateRef } from 'vue';
 import AppContent from '@/components/AppContent.vue';
+import AppMessages from '@/components/AppMessages.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
-import { Toaster } from '@/components/ui/sonner';
 import { useNavigationState } from '@/composables/useNavigationState';
 import type { BreadcrumbItem } from '@/types';
 
@@ -77,6 +77,6 @@ function skipToContent(): void {
                 <slot />
             </div>
         </AppContent>
-        <Toaster />
+        <AppMessages />
     </AppShell>
 </template>
