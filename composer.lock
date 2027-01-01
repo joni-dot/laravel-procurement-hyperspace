@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8293dabe8cd31659a5a5cdddbe9ea4b0",
+    "content-hash": "832fd078c248346a9104a5a138f71e5d",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2059,16 +2059,16 @@
         },
         {
             "name": "laravel/passport",
-            "version": "v13.14.0",
+            "version": "v13.15.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/passport.git",
-                "reference": "4c7b4545b675a6120b19924ba706726559f3e69f"
+                "reference": "7cda164b7879d05797eea87bcedd440ae8da83c5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/passport/zipball/4c7b4545b675a6120b19924ba706726559f3e69f",
-                "reference": "4c7b4545b675a6120b19924ba706726559f3e69f",
+                "url": "https://api.github.com/repos/laravel/passport/zipball/7cda164b7879d05797eea87bcedd440ae8da83c5",
+                "reference": "7cda164b7879d05797eea87bcedd440ae8da83c5",
                 "shasum": ""
             },
             "require": {
@@ -2132,7 +2132,7 @@
                 "issues": "https://github.com/laravel/passport/issues",
                 "source": "https://github.com/laravel/passport"
             },
-            "time": "2026-12-14T15:22:56+00:00"
+            "time": "2026-12-27T02:21:42+00:00"
         },
         {
             "name": "laravel/prompts",
@@ -3962,8 +3962,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-31T08:19:21+00:00",
-            "published-time": "2026-12-31T08:28:00+00:00"
+            "time": "2026-12-31T08:19:21+00:00"
         },
         {
             "name": "paragonie/constant_time_encoding",
@@ -13142,8 +13141,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-30T10:03:12+00:00",
-            "published-time": "2026-12-30T11:12:13+00:00"
+            "time": "2026-12-30T10:03:12+00:00"
         },
         {
             "name": "symfony/cache-contracts",
@@ -13445,5 +13443,5 @@
         "php": "^8.3"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
