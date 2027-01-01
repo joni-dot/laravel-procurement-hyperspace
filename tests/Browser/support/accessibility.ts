@@ -40,10 +40,28 @@ function problemLines(
 }
 
 /**
+ * Waits until nothing fades or moves any more. A new page fades in, and half-faded text measures as too
+ * little contrast. Animations without an end, such as a spinner, are not waited for.
+ */
+async function waitForAnimations(page: Page): Promise<void> {
+    await page.evaluate(async () => {
+        const ending = document
+            .getAnimations()
+            .filter(
+                (animation) =>
+                    animation.effect?.getComputedTiming().endTime !== Infinity,
+            );
+        // One that is cancelled, because its element went away, is over too.
+        await Promise.allSettled(ending.map((animation) => animation.finished));
+    });
+}
+
+/**
  * What the accessibility checker (axe-core) finds against WCAG 2.1 AA and the page structure rules on the
  * page as it is now, as "rule: element" lines, so a failure names both.
  */
 export async function accessibilityProblems(page: Page): Promise<string[]> {
+    await waitForAnimations(page);
     const results = await new AxeBuilder({ page })
         // Rules switched on by name run besides those of the tags.
         .options({
