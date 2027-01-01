@@ -106,8 +106,11 @@ paths:
                                         enum: [Bearer]
                                     expires_in:
                                         type: integer
-                                        enum: [900]
-                                        description: Seconds until the token stops working.
+                                        minimum: 1
+                                        maximum: 900
+                                        description: |
+                                            Seconds until the token stops working. Normally 900, or a second less when one passes
+                                            while the token is made, so count from this value.
                                     access_token:
                                         type: string
                             example:
