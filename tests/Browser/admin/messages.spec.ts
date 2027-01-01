@@ -114,3 +114,81 @@ test('a message stays over the middle of the page when the sidebar is collapsed'
         .toBeLessThanOrEqual(CENTRED_WITHIN);
     expect(await controlsUnderMessages(page)).toEqual([]);
 });
+
+test('a click on a message keeps an open dialog and what was typed in it', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Dialog Message Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    const name = dialog.getByLabel('Name', { exact: true });
+    await name.fill('Typed before the click');
+
+    const message = page
+        .locator('[data-sonner-toast]')
+        .filter({ hasText: 'Supplier created.' });
+    const box = (await message.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    // The message is still there, so the click was on it. Typing goes on where it was.
+    await expect(message).toBeVisible();
+    await page.keyboard.type(', and after it');
+    await expect(name).toHaveValue('Typed before the click, and after it');
+
+    // A click beside both still closes the dialog.
+    await page.mouse.click(5, 5);
+    await expect(dialog).toHaveCount(0);
+});
+
+test('a tap on a message that goes away before the finger lifts keeps the dialog open', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Tapped Message Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const name = page.getByRole('dialog').getByLabel('Name', { exact: true });
+    await name.fill('Typed before the tap');
+
+    const message = page
+        .locator('[data-sonner-toast]')
+        .filter({ hasText: 'Supplier created.' });
+    const box = (await message.boundingBox())!;
+    const place = {
+        clientX: box.x + box.width / 2,
+        clientY: box.y + box.height / 2,
+        pointerType: 'touch',
+        bubbles: true,
+    };
+    const background = page.locator('[data-slot="dialog-overlay"]');
+    await background.dispatchEvent('pointerdown', place);
+    await expect(message).toHaveCount(0);
+    await background.dispatchEvent('click', place);
+
+    // The next tap beside the message closes the dialog, so the one before was seen and refused.
+    await expect(name).toHaveValue('Typed before the tap');
+    await page.mouse.click(5, 5);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a message over an open dialog blocks none of its buttons', async ({
+    page,
+}) => {
+    // So low that the dialog fills the window, with its Close button behind the message.
+    await page.setViewportSize({ width: 1280, height: 320 });
+    await createSupplier(page, 'Low Window Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    const close = dialog.getByRole('button', { name: 'Close' });
+    await expect(close).toBeVisible();
+
+    const message = (await page
+        .locator('[data-sonner-toast]')
+        .filter({ hasText: 'Supplier created.' })
+        .boundingBox())!;
+    const button = (await close.boundingBox())!;
+    expect(button.x).toBeGreaterThan(message.x);
+    expect(button.x + button.width).toBeLessThan(message.x + message.width);
+    expect(button.y + button.height).toBeLessThan(message.y + message.height);
+
+    await close.click({ timeout: 1000 });
+    await expect(dialog).toHaveCount(0);
+});
