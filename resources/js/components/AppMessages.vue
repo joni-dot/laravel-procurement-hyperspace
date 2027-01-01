@@ -5,11 +5,12 @@ import { Toaster } from '@/components/ui/sonner';
 
 // Centred over the page, not the window, where the messages covered the sidebar's own buttons on a tablet.
 // Follows the sidebar's state rather than a window width, so both always switch at the same width.
-const { isMobile, state } = useSidebar();
+const { isMobile, openMobile, state } = useSidebar();
 
-const besideSidebar = computed(() => {
+const place = computed(() => {
     if (isMobile.value) {
-        return undefined;
+        // Under the phone's side menu: over it, a message covered half of the company switcher.
+        return openMobile.value ? 'z-40!' : undefined;
     }
 
     return state.value === 'collapsed'
@@ -19,5 +20,5 @@ const besideSidebar = computed(() => {
 </script>
 
 <template>
-    <Toaster :class="besideSidebar" />
+    <Toaster :class="place" />
 </template>

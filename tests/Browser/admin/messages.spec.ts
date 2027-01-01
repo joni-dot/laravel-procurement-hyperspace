@@ -239,6 +239,55 @@ test('a message over an open dialog blocks none of its buttons', async ({
     await expect(dialog).toHaveCount(0);
 });
 
+test('a press on a message over a dialog keeps the place where someone is typing', async ({
+    page,
+}) => {
+    // So low that the dialog fills the window, and the message lies over it.
+    await page.setViewportSize({ width: 1280, height: 320 });
+    await createSupplier(page, 'Typing Supplier');
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    const dialog = page.getByRole('dialog');
+    await waitUntilInPlace(dialog);
+    const name = dialog.getByLabel('Name', { exact: true });
+    await name.fill('Typed before the press');
+
+    await showMessage(page, 'error', 'Lies over the dialog');
+    const message = await messageInPlace(page, 'Lies over the dialog');
+    const [over, under] = [
+        (await message.boundingBox())!,
+        (await dialog.boundingBox())!,
+    ];
+    const y = over.y + over.height - 4;
+    expect(y).toBeGreaterThan(under.y);
+    await page.mouse.click(over.x + 20, y);
+
+    await page.keyboard.type(', and after it');
+    await expect(name).toHaveValue('Typed before the press, and after it');
+});
+
+test('the side menu of a phone lies over a message, so its buttons stay in sight', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await createSupplier(page, 'Side Menu Supplier');
+    const layer = (selector: string) =>
+        page
+            .locator(selector)
+            .evaluate((element) => Number(getComputedStyle(element).zIndex));
+
+    await showMessage(page, 'error', 'Under the side menu');
+    await messageInPlace(page, 'Under the side menu');
+    await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await layer('[data-sonner-toaster]')).toBeLessThan(
+        await layer('[data-slot="sheet-overlay"]'),
+    );
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await layer('[data-sonner-toaster]')).toBeGreaterThan(50);
+});
+
 test('a message uses the typeface of the app', async ({ page }) => {
     await createSupplier(page, 'Typeface Supplier');
     const message = await messageInPlace(page, 'Supplier created.');

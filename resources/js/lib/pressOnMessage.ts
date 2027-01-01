@@ -1,7 +1,31 @@
 import type { PointerDownOutsideEvent } from 'reka-ui';
-import { isWhereMessageWas } from '@/lib/messagePlaces';
+import { isOnMessage, isWhereMessageWas } from '@/lib/messagePlaces';
+
+const USABLE =
+    'a, button, input, select, textarea, label, summary, [contenteditable], [role="option"], [role="combobox"]';
 
 let lastPressWasOnMessage = false;
+
+/**
+ * A press on a message doesn't take the focus from the field someone is typing in. Its close button would: an
+ * open dialog takes the focus back with the whole text selected, and the next key would replace it. So would
+ * the dialog under a message, unless the press lands on something there that is meant to be used.
+ */
+function wouldLoseFocus(event: MouseEvent): boolean {
+    if (!(event.target instanceof Element)) {
+        return false;
+    }
+
+    if (event.target.closest('[data-sonner-toast]')) {
+        return event.target.closest('[data-close-button]') !== null;
+    }
+
+    return (
+        event.target.closest('[role="dialog"]') !== null &&
+        event.target.closest(USABLE) === null &&
+        isOnMessage(event)
+    );
+}
 
 /**
  * Notes where each press begins: with a touch screen the dialog hears of it only when the finger lifts, and
@@ -18,13 +42,8 @@ export function initializePressOnMessage(): void {
         { capture: true },
     );
 
-    // A message's close button doesn't take the focus from the field someone is typing in: an open dialog would
-    // take it back with the whole text selected, and the next key would replace it.
     document.addEventListener('mousedown', (event) => {
-        if (
-            event.target instanceof Element &&
-            event.target.closest('[data-sonner-toast] [data-close-button]')
-        ) {
+        if (wouldLoseFocus(event)) {
             event.preventDefault();
         }
     });
