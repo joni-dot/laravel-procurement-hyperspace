@@ -4,6 +4,7 @@ namespace App\Modules\Ppr\Packages;
 
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Models\Project;
+use App\Rules\NotBoolean;
 use Closure;
 use Illuminate\Validation\Rule;
 
@@ -21,8 +22,11 @@ final class PackageApiFields
      */
     public static function rules(?Project $project, bool $isTopLevel): array
     {
+        $fields = PackageFields::rules($project, $isTopLevel);
+
         return [
-            ...PackageFields::rules($project, $isTopLevel),
+            ...$fields,
+            'category_id' => ['bail', new NotBoolean, ...$fields['category_id']],
             'status' => ['bail', 'required', Rule::enum(PackageStatus::class), self::isNotFinished()],
             'quantity' => ['nullable', 'numeric', 'decimal:0,'.PackageFields::QUANTITY_DECIMALS, 'gt:0', 'max:'.PackageFields::MAX_QUANTITY],
         ];

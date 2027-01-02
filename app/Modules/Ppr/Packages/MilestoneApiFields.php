@@ -2,9 +2,8 @@
 
 namespace App\Modules\Ppr\Packages;
 
-use Closure;
+use App\Rules\NotBoolean;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 /**
  * The milestone dates and lead times another system may send, as a list with one row per milestone. Only the
@@ -16,7 +15,7 @@ final class MilestoneApiFields
 
     /**
      * @param  string  $list  where the list is in the request
-     * @param  list<int>  $milestoneIds  the project's milestones in order
+     * @param  list<int>  $milestoneIds  the project's milestones
      * @return array<string, list<mixed>>
      */
     public static function rules(string $list, array $milestoneIds): array
@@ -25,12 +24,12 @@ final class MilestoneApiFields
             $list => ['sometimes', 'array', 'list', 'max:'.self::MAX_ROWS],
             "{$list}.*" => ['array:milestone_id,'.implode(',', array_keys(MilestoneDateFields::rules()))],
             // Checked against the ids read before, so the rows cost no query each.
-            "{$list}.*.milestone_id" => ['bail', 'required', 'integer', 'distinct', Rule::in($milestoneIds)],
+            "{$list}.*.milestone_id" => ['bail', 'required', new NotBoolean, 'integer', 'distinct', Rule::in($milestoneIds)],
         ];
 
         foreach (MilestoneDateFields::rules() as $field => $fieldRules) {
             $rules["{$list}.*.{$field}"] = $field === 'lead_days'
-                ? ['bail', ...$fieldRules, self::isNotOfTheFirst($milestoneIds)]
+                ? ['bail', new NotBoolean, ...$fieldRules]
                 : ['bail', 'nullable', 'string', ...$fieldRules];
         }
 
@@ -67,19 +66,5 @@ final class MilestoneApiFields
 
             return $row;
         }, $rows));
-    }
-
-    /**
-     * @param  list<int>  $milestoneIds
-     */
-    private static function isNotOfTheFirst(array $milestoneIds): Closure
-    {
-        return function (string $attribute, mixed $value, Closure $fail, Validator $validator) use ($milestoneIds): void {
-            $id = data_get($validator->getData(), substr($attribute, 0, -strlen('lead_days')).'milestone_id');
-
-            if ($value !== null && is_scalar($id) && (int) $id === ($milestoneIds[0] ?? null)) {
-                $fail(__('The first milestone has no lead time: it counts from the milestone before.'));
-            }
-        };
     }
 }

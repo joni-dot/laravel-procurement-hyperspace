@@ -68,14 +68,16 @@ abstract class JsonWriteRequest extends FormRequest
 
     /**
      * A body Laravel can't read as JSON would otherwise count as an empty change, and the change would seem made.
+     * Of fields sent as a form, PHP may leave no content at all, only the fields it read from it.
      * Many JSON libraries write an empty object as [].
      */
     private function refuseBodyThatIsNotAnObject(): void
     {
         $content = $this->getContent();
         $body = $this->isJson() ? json_decode($content) : null;
+        $isForm = ! $this->isJson() && ($this->request->count() > 0 || $this->files->count() > 0);
 
-        if ($content !== '' && ! ($body instanceof stdClass || $body === [])) {
+        if ($isForm || ($content !== '' && ! ($body instanceof stdClass || $body === []))) {
             throw ValidationException::withMessages(['body' => __('The body must be a JSON object.')]);
         }
     }

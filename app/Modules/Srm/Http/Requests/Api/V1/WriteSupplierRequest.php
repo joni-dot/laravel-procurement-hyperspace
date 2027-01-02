@@ -56,7 +56,7 @@ class WriteSupplierRequest extends JsonWriteRequest
         return [
             ...parent::after(),
             function (Validator $validator): void {
-                if (array_key_exists('category_ids', $this->body())) {
+                if ($this->wasSent('category_ids')) {
                     $this->categories = SupplierRecordChecks::chosenCategories($validator, $this->body()['category_ids']);
                 }
             },

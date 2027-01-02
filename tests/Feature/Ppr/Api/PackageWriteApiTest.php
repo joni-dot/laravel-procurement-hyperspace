@@ -8,6 +8,8 @@ use App\Companies\CurrentCompany;
 use App\Models\ApiClient;
 use App\Models\Company;
 use App\Models\User;
+use App\Modules\Ppr\Actions\Packages\ChangeOpenPackage;
+use App\Modules\Ppr\Actions\Packages\ChangeOpenPackageMilestones;
 use App\Modules\Ppr\Actions\Packages\CreatePackage;
 use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Enums\PackageStatus;
@@ -18,6 +20,7 @@ use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
@@ -336,6 +339,55 @@ class PackageWriteApiTest extends TestCase
             ->assertOnlyJsonValidationErrors(['milestones.0.lead_days' => 'The first milestone has no lead time: it counts from the milestone before.']);
     }
 
+    /** Laravel's integer rule reads true as 1, which would be saved as a real lead time or category. */
+    public function test_true_is_not_a_number()
+    {
+        $message = 'Send a number, not true or false.';
+
+        $this->patchJson($this->packageUrl(), ['category_id' => true], $this->headers)
+            ->assertUnprocessable()->assertOnlyJsonValidationErrors(['category_id' => $message]);
+        $this->patchJson($this->milestonesUrl(), $this->dates('Order placed', ['lead_days' => true]), $this->headers)
+            ->assertUnprocessable()->assertOnlyJsonValidationErrors(['milestones.0.lead_days' => $message]);
+        $this->patchJson($this->milestonesUrl(), ['milestones' => [['milestone_id' => true]]], $this->headers)
+            ->assertUnprocessable()->assertOnlyJsonValidationErrors(['milestones.0.milestone_id' => $message]);
+    }
+
+    /** A project manager can move a milestone with a lead time to the front; the value stays stored and GET shows it. */
+    public function test_a_lead_time_left_on_the_first_milestone_may_be_sent_back_as_it_is()
+    {
+        $first = $this->project->milestones()->firstOrFail();
+        PackageMilestone::factory()->for($this->package)->for($first)->create(['planned_date' => '2027-02-01', 'lead_days' => 7]);
+        $change = ['milestone_id' => $first->id, 'forecast_date' => '2027-03-20', 'lead_days' => 7];
+
+        $this->patchJson($this->milestonesUrl(), ['milestones' => [$change]], $this->headers)
+            ->assertOk()->assertJsonPath('data.milestones.0.forecast_date', '2027-03-20')->assertJsonPath('data.milestones.0.lead_days', 7);
+        $this->patchJson($this->milestonesUrl(), ['milestones' => [[...$change, 'lead_days' => 8]]], $this->headers)
+            ->assertUnprocessable()->assertOnlyJsonValidationErrors(['milestones.0.lead_days']);
+        $this->patchJson($this->milestonesUrl(), ['milestones' => [[...$change, 'lead_days' => null]]], $this->headers)
+            ->assertOk()->assertJsonPath('data.milestones.0.lead_days', null);
+    }
+
+    /** The fields are checked before the package is locked, so someone may remove one of these in between. */
+    public function test_a_category_or_milestone_removed_after_the_check_is_refused_like_an_unknown_one()
+    {
+        $category = ProjectCategory::factory()->for($this->project)->create();
+        $milestoneId = $this->milestoneId('Order placed');
+        $category->delete();
+        $this->project->milestones()->whereKey($milestoneId)->delete();
+
+        foreach ([
+            'category_id' => fn () => app(ChangeOpenPackage::class)->handle($this->package, ['category_id' => $category->id]),
+            'milestones.0.milestone_id' => fn () => app(ChangeOpenPackageMilestones::class)->handle($this->package, [['milestone_id' => $milestoneId, 'lead_days' => 3]]),
+        ] as $field => $change) {
+            try {
+                $change();
+                $this->fail("{$field} was not refused.");
+            } catch (ValidationException $exception) {
+                $this->assertSame([$field], array_keys($exception->errors()));
+            }
+        }
+    }
+
     public function test_a_real_change_queues_one_risk_check_and_counts_as_an_update_and_no_change_does_neither()
     {
         Queue::fake();
@@ -409,6 +461,16 @@ class PackageWriteApiTest extends TestCase
             ], $body)->assertUnprocessable();
         }
         $this->assertSame('Main transformer', $this->package->fresh()?->title);
+    }
+
+    /** PHP reads a form's fields out of the body, so nothing is left of it and the change would seem made. */
+    public function test_fields_sent_as_a_form_are_refused()
+    {
+        foreach (['multipart/form-data; boundary=x', 'application/x-www-form-urlencoded'] as $type) {
+            $this->call('PATCH', $this->packageUrl(), ['status' => 'ordered'], [], [], [
+                'CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => $this->headers['Authorization'],
+            ])->assertUnprocessable()->assertOnlyJsonValidationErrors(['body' => 'The body must be a JSON object.']);
+        }
     }
 
     private function addPackage(string $title, ?Package $parent = null, ?Project $project = null, ProjectCategory|false|null $category = false): Package
