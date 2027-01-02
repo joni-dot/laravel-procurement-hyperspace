@@ -411,6 +411,28 @@ class ChangePackagesApiTest extends TestCase
         }
     }
 
+    public function test_first_categories_chosen_after_the_check_are_not_emptied_and_the_rows_are_named()
+    {
+        $this->project->forceFill(['number_includes_category' => true])->save();
+        $cables = $this->addPackage('Cables', category: null);
+        Package::query()->whereKey($cables->id)->update(['category_id' => $this->electrical->id]);
+        $stillWithout = $this->addPackage('Trays', category: null);
+        $sub = $this->addPackage('Drum', $cables);
+        $emptied = fn (Package $package) => ['id' => $package->id, 'fields' => ['category_id' => null, 'title' => 'New'], 'milestones' => []];
+
+        try {
+            app(ChangeOpenPackages::class)->handle($this->project, array_map($emptied, [$stillWithout, $cables, $sub, $this->pump]));
+            $this->fail('The categories were emptied.');
+        } catch (ValidationException $exception) {
+            $message = ['Choose a category. It is part of the package number.'];
+            $this->assertSame(['packages.1.category_id' => $message, 'packages.3.category_id' => $message], $exception->errors());
+        }
+        $this->assertSame('Trays', $stillWithout->fresh()?->title);
+
+        app(ChangeOpenPackages::class)->handle($this->project, array_map($emptied, [$stillWithout, $sub]));
+        $this->assertSame(['New', null], [$sub->fresh()?->title, $sub->fresh()?->category_id]);
+    }
+
     public function test_only_packages_that_really_change_are_recorded_and_checked_for_risk()
     {
         Queue::fake();

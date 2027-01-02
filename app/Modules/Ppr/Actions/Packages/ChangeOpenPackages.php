@@ -2,11 +2,13 @@
 
 namespace App\Modules\Ppr\Actions\Packages;
 
+use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
 use App\Modules\Ppr\Packages\LockedMilestoneDates;
 use App\Modules\Ppr\Packages\PackageApiFields;
 use App\Modules\Ppr\Packages\TakenReference;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -43,7 +45,7 @@ class ChangeOpenPackages
             $packageIds = array_column($rows, 'id');
             $this->keepProjectInPlace->handle($project->id);
             $packages = $this->lockOpenPackages->handle($project, $packageIds);
-            $this->lockChosenCategories($project, $rows);
+            $this->checkCategories($project, $rows, $packages);
             $dates = LockedMilestoneDates::of($project->id, $packageIds);
             $changed = [];
             $refused = [];
@@ -92,18 +94,38 @@ class ChangeOpenPackages
     }
 
     /**
-     * LockChosenCategory for many packages at once.
+     * The checks ChangeOpenPackage makes of one package's category, for all of them at once.
      *
      * @param  list<array{id: int, fields: array<string, mixed>, milestones: list<mixed>}>  $rows
+     * @param  Collection<int, Package>  $packages  locked, per id
      *
-     * @throws ValidationException when a category was removed after the fields were checked
+     * @throws ValidationException when a category was removed, or a package got one it needs, after the fields were checked
      */
-    private function lockChosenCategories(Project $project, array $rows): void
+    private function checkCategories(Project $project, array $rows, Collection $packages): void
+    {
+        $messages = PackageApiFields::messages();
+        $refused = [
+            ...array_fill_keys($this->rowsWithRemovedCategory($project, $rows), $messages['category_id.exists']),
+            ...array_fill_keys($this->rowsEmptyingNeededCategory($project, $rows, $packages), $messages['category_id.required']),
+        ];
+
+        if ($refused !== []) {
+            throw ValidationException::withMessages($refused);
+        }
+    }
+
+    /**
+     * Locks the categories chosen, so nobody removes them before the packages are saved with them.
+     *
+     * @param  list<array{id: int, fields: array<string, mixed>, milestones: list<mixed>}>  $rows
+     * @return list<string> the category fields, by their place in the request
+     */
+    private function rowsWithRemovedCategory(Project $project, array $rows): array
     {
         $chosen = array_filter(array_map(fn (array $row) => $row['fields']['category_id'] ?? null, $rows));
 
         if ($chosen === []) {
-            return;
+            return [];
         }
 
         $locked = ProjectCategory::query()
@@ -112,14 +134,29 @@ class ChangeOpenPackages
             ->orderBy('id')
             ->sharedLock()
             ->pluck('id')->all();
-        $refused = [];
 
-        foreach (array_diff($chosen, $locked) as $index => $categoryId) {
-            $refused["packages.{$index}.category_id"] = PackageApiFields::messages()['category_id.exists'];
-        }
+        return $this->categoryFields(array_diff($chosen, $locked));
+    }
 
-        if ($refused !== []) {
-            throw ValidationException::withMessages($refused);
-        }
+    /**
+     * @param  list<array{id: int, fields: array<string, mixed>, milestones: list<mixed>}>  $rows
+     * @param  Collection<int, Package>  $packages  locked, per id
+     * @return list<string> the category fields, by their place in the request
+     */
+    private function rowsEmptyingNeededCategory(Project $project, array $rows, Collection $packages): array
+    {
+        $emptied = array_filter($rows, fn (array $row) => PackageApiFields::emptyCategoryOfMainPackage($packages[$row['id']], $row['fields']));
+        $isNeeded = $emptied !== [] && Project::query()->whereKey($project->id)->value('number_includes_category');
+
+        return $isNeeded ? $this->categoryFields($emptied) : [];
+    }
+
+    /**
+     * @param  array<int, mixed>  $rows  by their place in the request
+     * @return list<string>
+     */
+    private function categoryFields(array $rows): array
+    {
+        return array_map(fn (int $index) => "packages.{$index}.category_id", array_keys($rows));
     }
 }

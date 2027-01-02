@@ -552,6 +552,32 @@ class PackageWriteApiTest extends TestCase
         }
     }
 
+    /** The fields are checked before the package is locked, so a person may choose its first category in between. */
+    public function test_a_first_category_chosen_after_the_check_is_not_emptied_when_the_number_shows_it()
+    {
+        $this->project->forceFill(['number_includes_category' => true])->save();
+        $asChecked = $this->addPackage('Cables', category: null);
+        $sub = $this->addPackage('Drum', $asChecked, category: null);
+        foreach ([$asChecked, $sub] as $package) {
+            Package::query()->whereKey($package->id)->update(['category_id' => $this->electrical->id]);
+        }
+
+        try {
+            app(ChangeOpenPackage::class)->handle($asChecked, ['category_id' => null, 'title' => 'New']);
+            $this->fail('The category was emptied.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['category_id' => ['Choose a category. It is part of the package number.']], $exception->errors());
+        }
+        $this->assertSame([$this->electrical->id, 'Cables'], [$asChecked->fresh()?->category_id, $asChecked->fresh()?->title]);
+
+        // Only a main package's number shows it, and only when the project says so.
+        app(ChangeOpenPackage::class)->handle($sub, ['category_id' => null]);
+        $this->assertNull($sub->fresh()?->category_id);
+        $this->project->forceFill(['number_includes_category' => false])->save();
+        app(ChangeOpenPackage::class)->handle($asChecked, ['category_id' => null]);
+        $this->assertNull($asChecked->fresh()?->category_id);
+    }
+
     private function addPackage(string $title, ?Package $parent = null, ?Project $project = null, ProjectCategory|false|null $category = false): Package
     {
         return app(CreatePackage::class)->handle(($project ?? $this->project)->fresh(), $title, $category === false ? $this->electrical : $category, $parent);
