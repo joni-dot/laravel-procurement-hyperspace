@@ -45,7 +45,7 @@ class ChangePackageRequest extends PackageWriteRequest
      */
     public function fields(): array
     {
-        return $this->validated();
+        return PackageApiFields::withWholeIds($this->validated());
     }
 
     protected function prepareForValidation(): void

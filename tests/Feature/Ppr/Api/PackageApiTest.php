@@ -15,6 +15,10 @@ use App\Modules\Ppr\Risk\ProjectRisks;
 use App\Modules\Ppr\Scheduling\ProjectSchedules;
 use App\Modules\Ppr\Scheduling\ScheduledMilestone;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use Tests\Concerns\IssuesApiTokens;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
@@ -243,16 +247,39 @@ class PackageApiTest extends TestCase
         $elsewhere = Project::factory()->create();
         Package::factory()->for($elsewhere)->create(['external_reference' => 'PR-1']);
 
-        foreach ([['PR-1', [$wanted->id]], ['0', [$zero->id]], ['pr-1', []], ['PR-%', []], ['PR-2', []]] as [$reference, $found]) {
+        foreach ([['PR-1', [$wanted->id]], [' PR-1 ', [$wanted->id]], ['0', [$zero->id]], ['pr-1', []], ['PR-%', []], ['PR-2', []]] as [$reference, $found]) {
             $this->assertSame($found, $this->getJson(route('api.v1.projects.packages.index', ['project' => $this->project->id, 'external_reference' => $reference]), $this->headers)
                 ->assertOk()
                 ->json('data.*.id'));
         }
     }
 
+    /** What a system typed stays out of the log, whatever the answer. */
+    public function test_the_reference_looked_for_is_never_logged()
+    {
+        $noAccess = ['Authorization' => 'Bearer '.$this->accessTokenFor($this->createApiClient())];
+        $log = new TestHandler;
+        Log::extend('kept-for-the-test', fn () => new Logger('api', [$log]));
+        config(['logging.channels.api' => ['driver' => 'kept-for-the-test']]);
+        Log::forgetChannel('api');
+        $list = fn (int $project, array $more = []) => route('api.v1.projects.packages.index', ['project' => $project, 'status' => 'ordered', 'external_reference' => 'Typed text', ...$more]);
+
+        $this->getJson($list($this->project->id), $this->headers)->assertOk();
+        $this->getJson($list($this->project->id, ['per_page' => 0]), $this->headers)->assertUnprocessable();
+        $this->getJson($list(999999), $this->headers)->assertNotFound();
+        $this->getJson($list($this->project->id), $noAccess)->assertForbidden();
+
+        $contexts = array_map(fn (LogRecord $record) => $record->context, $log->getRecords());
+        $this->assertSame([200, 422, 404, 403], array_column($contexts, 'status'));
+        foreach ($contexts as $context) {
+            $this->assertSame(['ordered', '(not logged)'], [$context['query']['status'], $context['query']['external_reference']]);
+            $this->assertStringNotContainsString('Typed text', (string) json_encode($context));
+        }
+    }
+
     public function test_invalid_filters_and_paging_are_rejected()
     {
-        foreach ([['status' => 'nope'], ['status' => ['ordered']], ['external_reference' => ['PR-1']], ['external_reference' => str_repeat('a', 101)], ['per_page' => 0], ['per_page' => 201], ['cursor' => 'garbage']] as $query) {
+        foreach ([['status' => 'nope'], ['status' => ['ordered']], ['external_reference' => ['PR-1']], ['external_reference' => str_repeat('a', 101)], ['external_reference' => ''], ['external_reference' => ' '], ['per_page' => 0], ['per_page' => 201], ['cursor' => 'garbage']] as $query) {
             $this->getJson(route('api.v1.projects.packages.index', ['project' => $this->project->id, ...$query]), $this->headers)
                 ->assertUnprocessable();
         }

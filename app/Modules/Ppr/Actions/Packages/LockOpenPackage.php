@@ -15,14 +15,16 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 class LockOpenPackage
 {
     /**
+     * @param  string|null  $refusal  the message when the package is finished, if not about changing it
+     *
      * @throws ConflictHttpException when the package is finished
      */
-    public function handle(Package $package): Package
+    public function handle(Package $package, ?string $refusal = null): Package
     {
         $locked = Package::query()->lockForUpdate()->findOrFail($package->id);
 
         if ($locked->status->isFinished() || $locked->isBelowAFinishedPackage()) {
-            throw new ConflictHttpException(__('This package is finished: it, or a package above it, is closed or cancelled. Open it again in the app to make changes.'));
+            throw new ConflictHttpException($refusal ?? __('This package is finished: it, or a package above it, is closed or cancelled. Open it again in the app to make changes.'));
         }
 
         return $locked;

@@ -153,6 +153,21 @@ class PackageAddApiTest extends TestCase
         $this->assertSame(0, $this->project->packages()->count());
     }
 
+    /** Laravel's integer rule takes "+2" too. */
+    public function test_an_id_sent_as_text_is_the_same_id()
+    {
+        $parent = $this->addPackage('Main transformer');
+        $last = (int) AuditEntry::query()->max('id');
+
+        $this->postJson($this->url(), $this->fields(['parent_id' => "+{$parent->id}", 'category_id' => "+{$this->electrical->id}"]), $this->headers)
+            ->assertCreated()
+            ->assertJsonPath('data.parent_id', $parent->id)
+            ->assertJsonPath('data.category.id', $this->electrical->id);
+
+        $changes = AuditEntry::query()->where('id', '>', $last)->sole()->changes;
+        $this->assertSame([[null, $parent->id], [null, $this->electrical->id]], [$changes['parent_id'], $changes['category_id']]);
+    }
+
     /** Laravel's integer rule reads true as 1. */
     public function test_true_is_not_an_id()
     {
@@ -179,6 +194,28 @@ class PackageAddApiTest extends TestCase
         $this->assertSame(0, $this->project->packages()->count());
     }
 
+    /** The numbering can change after the fields were checked; what counts is what it is when the number is given. */
+    public function test_a_category_the_numbers_need_since_the_check_is_asked_for()
+    {
+        $this->project->forceFill(['number_includes_category' => false])->save();
+        $asChecked = $this->project->fresh();
+        $this->project->forceFill(['number_includes_category' => true])->save();
+        $parent = $this->addPackage('Main transformer');
+
+        foreach ([[], ['category_id' => null]] as $category) {
+            try {
+                app(AddOpenPackage::class)->handle($asChecked, ['title' => 'Cables', 'external_reference' => 'PR-1', ...$category]);
+                $this->fail('A package without the category its number needs was added.');
+            } catch (ValidationException $exception) {
+                $this->assertSame(['category_id' => ['Choose a category. It is part of the package number.']], $exception->errors());
+            }
+        }
+        $this->assertSame(1, $this->project->packages()->count());
+
+        // A sub-package's number never shows a category.
+        app(AddOpenPackage::class)->handle($asChecked, ['title' => 'Part', 'external_reference' => 'PR-1', 'parent_id' => $parent->id, 'category_id' => null]);
+    }
+
     public function test_nothing_is_added_below_a_finished_package()
     {
         config(['app.debug' => false]);
@@ -191,7 +228,7 @@ class PackageAddApiTest extends TestCase
             foreach ([$top, $below] as $parent) {
                 $this->postJson($this->url(), $this->fields(['parent_id' => $parent->id]), $this->headers)
                     ->assertConflict()
-                    ->assertExactJson(['message' => 'This package is finished: it, or a package above it, is closed or cancelled. Open it again in the app to make changes.']);
+                    ->assertExactJson(['message' => "Nothing can be added below package {$parent->number}: it, or a package above it, is closed or cancelled. Open it again in the app first."]);
             }
         }
 
@@ -204,6 +241,9 @@ class PackageAddApiTest extends TestCase
         $this->postJson($this->url(), $this->fields(), $this->headers)
             ->assertUnprocessable()
             ->assertOnlyJsonValidationErrors(['external_reference' => 'Another package of this project already has this reference.']);
+
+        // Spaces around it are trimmed, so it is still the same one.
+        $this->postJson($this->url(), $this->fields(['external_reference' => ' PR-4711 ']), $this->headers)->assertUnprocessable()->assertOnlyJsonValidationErrors(['external_reference']);
 
         $this->assertSame(1, Package::query()->count());
         $this->assertSame(1, $this->project->fresh()?->last_package_number, 'A refused request uses up no number.');

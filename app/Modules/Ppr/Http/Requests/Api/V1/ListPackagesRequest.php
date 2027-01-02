@@ -16,7 +16,8 @@ class ListPackagesRequest extends CursorPagedRequest
     {
         return [
             'status' => ['nullable', Rule::enum(PackageStatus::class)],
-            'external_reference' => ['nullable', 'string', 'max:'.PackageApiFields::MAX_REFERENCE_LENGTH],
+            // Sent empty by mistake, it would otherwise find every package, and the system would change the wrong one.
+            'external_reference' => ['filled', 'string', 'max:'.PackageApiFields::MAX_REFERENCE_LENGTH],
             ...$this->pagingRules(),
         ];
     }

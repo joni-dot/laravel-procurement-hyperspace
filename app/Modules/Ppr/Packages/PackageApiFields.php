@@ -29,7 +29,9 @@ final class PackageApiFields
      */
     public static function rules(?Project $project, bool $isTopLevel, ?Package $package = null): array
     {
-        $fields = PackageFields::rules($project, $isTopLevel);
+        // A package added before the numbers showed a category may have none, and may be sent back as it is.
+        $hasNone = $package !== null && $package->category_id === null;
+        $fields = PackageFields::rules($project, $isTopLevel && ! $hasNone);
 
         return [
             ...$fields,
@@ -96,6 +98,24 @@ final class PackageApiFields
     {
         if (is_float($fields['quantity'] ?? null)) {
             $fields['quantity'] = json_encode($fields['quantity']);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Laravel's "integer" rule takes an id written as "+2" too. As text the model would see another value than the 2
+     * it has, and save and record a change that is none.
+     *
+     * @param  array<string, mixed>  $fields  checked
+     * @return array<string, mixed>
+     */
+    public static function withWholeIds(array $fields): array
+    {
+        foreach (['category_id', 'parent_id'] as $id) {
+            if (isset($fields[$id])) {
+                $fields[$id] = (int) $fields[$id];
+            }
         }
 
         return $fields;

@@ -1053,9 +1053,10 @@ paths:
                       $ref: '#/components/schemas/PackageStatus'
                 - name: external_reference
                   in: query
-                  description: Only the package with exactly this reference in your system, upper and lower case told apart. An empty list when there is none.
+                  description: Only the package with exactly this reference in your system, upper and lower case told apart. An empty list when there is none; sent empty, it is refused with 422.
                   schema:
                       type: string
+                      minLength: 1
                       maxLength: 100
                 - $ref: '#/components/parameters/PerPage'
                 - $ref: '#/components/parameters/Cursor'
@@ -1148,7 +1149,7 @@ paths:
                 '404':
                     $ref: '#/components/responses/NotFound'
                 '409':
-                    $ref: '#/components/responses/PackageFinished'
+                    $ref: '#/components/responses/ParentFinished'
                 '422':
                     $ref: '#/components/responses/ValidationFailed'
                 '429':
@@ -1488,13 +1489,21 @@ components:
                                     The per page field must not be greater than 200.,
                                 ]
         PackageFinished:
-            description: 'The package, or the parent a new one was sent for, is finished (`finished` is true): it, or a package above it, is closed or cancelled. A person opens it again in the app first.'
+            description: 'The package is finished (`finished` is true): it, or a package above it, is closed or cancelled. A person opens it again in the app first.'
             content:
                 application/json:
                     schema:
                         $ref: '#/components/schemas/Message'
                     example:
                         message: 'This package is finished: it, or a package above it, is closed or cancelled. Open it again in the app to make changes.'
+        ParentFinished:
+            description: 'The package sent as `parent_id` is finished (`finished` is true): it, or a package above it, is closed or cancelled. A person opens it again in the app first.'
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Message'
+                    example:
+                        message: 'Nothing can be added below package P100-ELE-0007: it, or a package above it, is closed or cancelled. Open it again in the app first.'
 
         TooManyRequests:
             description: More than 120 requests in a minute from this client, or more than 30 to the package endpoints. Wait `Retry-After` seconds.

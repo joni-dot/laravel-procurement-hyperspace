@@ -781,6 +781,7 @@
     "Note about :name": "Note about :name",
     "Notes": "Notes",
     "Notes (optional)": "Notes (optional)",
+    "Nothing can be added below package :number: it, or a package above it, is closed or cancelled. Open it again in the app first.": "Nothing can be added below package :number: it, or a package above it, is closed or cancelled. Open it again in the app first.",
     "Nothing is due in the next 30 days.": "Nothing is due in the next 30 days.",
     "Nothing is saved yet: you see first what the file would add.": "Nothing is saved yet: you see first what the file would add.",
     "Nothing matches the search.": "Nothing matches the search.",

@@ -29,7 +29,7 @@ class ChangeOpenPackage
             $current = $this->lockOpenPackage->handle($package);
 
             if (isset($fields['category_id'])) {
-                $this->lockChosenCategory->handle($current->project_id, (int) $fields['category_id']);
+                $this->lockChosenCategory->handle($current->project_id, $fields['category_id']);
             }
 
             $current->fill($fields);
