@@ -6,11 +6,10 @@ use App\Concerns\AcceptsWholeNumbers;
 use App\Concerns\DateValidationRules;
 use App\Concerns\ShortensLongLists;
 use App\Modules\Srm\Concerns\ReminderDayMessages;
-use App\Modules\Srm\Models\CertificateType;
+use App\Modules\Srm\Suppliers\CertificateFields;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Validation\Rule;
 
 class CertificateRequest extends FormRequest
 {
@@ -29,10 +28,7 @@ class CertificateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'certificate_type_id' => ['required', 'integer', Rule::exists(CertificateType::class, 'id')],
-            'reference' => ['nullable', 'string', 'max:100'],
-            'issued_on' => ['nullable', ...$this->dateRules()],
-            'expires_on' => ['nullable', ...$this->dateRules(), 'after_or_equal:issued_on'],
+            ...CertificateFields::rules(),
             'reminder_days' => ['array', 'max:'.self::MAX_REMINDERS],
             'reminder_days.*' => ['integer', 'between:1,365', 'distinct'],
             // The name's extension is checked too, because the file is downloaded under its name. The name is
@@ -47,10 +43,7 @@ class CertificateRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'certificate_type_id' => __('type'),
-            'reference' => __('certificate number'),
-            'issued_on' => __('issue date'),
-            'expires_on' => __('expiry date'),
+            ...CertificateFields::attributes(),
             ...$this->reminderDayAttributes(),
         ];
     }
@@ -80,7 +73,7 @@ class CertificateRequest extends FormRequest
      */
     public function certificateAttributes(): array
     {
-        return $this->safe()->only(['certificate_type_id', 'reference', 'issued_on', 'expires_on']);
+        return $this->safe()->only(CertificateFields::KEYS);
     }
 
     /**
