@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
     title: Procurement Hyperspace API
     version: '1'
-    summary: Read suppliers, ratings, certificates, contracts, spend, projects and packages from other systems, such as an ERP or a reporting tool, add or change suppliers, and change packages and their dates.
+    summary: Read suppliers, ratings, certificates, contracts, spend, projects and packages from other systems, such as an ERP or a reporting tool, add or change suppliers and certificates, set spend, and change packages and their dates.
     description: |
         Every request needs an access token. An admin adds your system on the **API clients** page of the
         company and ticks what it may read or change; you get a client ID and a secret (shown once).
@@ -882,8 +882,8 @@ paths:
             description: |
                 Only the fields sent change. `null` (or an empty text) empties a field; `certificate_type_id` can't be
                 emptied. A date sent alone is checked against the other one as it is stored. The file stays, and the
-                reminders move with a new expiry date; a certificate without reminders gets none. A certificate never moves
-                to another supplier.
+                reminders move with a new expiry date. Emptying `expires_on` removes the reminders, and a date set later
+                through the API gets none: people add them in the app. A certificate never moves to another supplier.
             security:
                 - oauth2: ['certificates:read', 'certificates:write']
             requestBody:
@@ -1098,7 +1098,7 @@ paths:
                 - name: year
                   in: path
                   required: true
-                  description: From 2000 to this year; another year is refused with 422 on `year`.
+                  description: From 2000 to this year. Another four-digit year is refused with 422 on `year`; anything that isn't four digits is not found (404).
                   schema:
                       type: integer
                       minimum: 2000
@@ -2358,8 +2358,10 @@ components:
                         - type: string
                           pattern: '^[0-9]+(\.[0-9]{1,2})?$'
                     description: |
-                        At most two decimals, as a number or as text with a decimal point (`1234.56` or `"1234.56"`). Stored
-                        exactly; a comma is refused.
+                        From 0 to 9999999999999 with at most two decimals, best sent as text with a decimal point
+                        (`"1234.56"`), which is stored exactly. A number (`1234.56`) is taken too, but JSON libraries round one
+                        with more digits than a computer's number holds (about 15) before the API sees it. Commas and signs
+                        are refused.
                 currency_code:
                     $ref: '#/components/schemas/Currency'
 
