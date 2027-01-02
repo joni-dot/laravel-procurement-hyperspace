@@ -112,7 +112,8 @@ class SendDateReminders
 
     /**
      * Records the reminders in one statement. A reminder already recorded, by an earlier run or by one
-     * running at the same moment, isn't returned, so only one run ever sends it.
+     * running at the same moment, isn't returned, so only one run ever sends it. Each row locks its package for a
+     * moment (foreign key), so they go in the order LockOpenPackages locks packages in.
      *
      * @param  array<string, array{user_id: int, package_id: int, project_milestone_id: int, kind: string, due_date: string, days_left: int, quiet: bool}>  $reminders  per key()
      * @return list<array{user_id: int, package_id: int, project_milestone_id: int, kind: string, due_date: string, days_left: int, quiet: bool}> the ones recorded now
@@ -127,6 +128,7 @@ class SendDateReminders
             insert into sent_reminders (user_id, package_id, project_milestone_id, kind, due_date, created_at)
             select reminders.user_id, reminders.package_id, reminders.project_milestone_id, reminders.kind, reminders.due_date, now()
             from json_to_recordset(?::json) as reminders(user_id bigint, package_id bigint, project_milestone_id bigint, kind text, due_date date)
+            order by reminders.package_id
             on conflict (user_id, package_id, project_milestone_id, kind, due_date) do nothing
             returning user_id, package_id, project_milestone_id, kind, due_date
             SQL, [json_encode(array_values($reminders), JSON_THROW_ON_ERROR)], useReadPdo: false);
