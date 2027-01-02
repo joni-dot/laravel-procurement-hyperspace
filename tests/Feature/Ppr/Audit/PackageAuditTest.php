@@ -169,6 +169,9 @@ class PackageAuditTest extends TestCase
     {
         $first = $this->addPackage('Transformer');
         $second = $this->addPackage('Switchgear');
+        // Saving dates also marks the package as changed, which takes a query only when the clock has moved on since
+        // it was last saved. A fixed later moment makes both saves do the same.
+        $this->travel(1)->minutes();
         $rows = array_map(fn (string $name) => $this->row($name, forecast: '2027-02-10'), ['Offers received', 'Order placed', 'Delivered from supplier']);
         $save = fn (Package $package) => $this->actingAs($this->manager)->put(route('projects.packages.schedule.update', [$this->project, $package]), [...$this->packageDatesFormVersion($package), 'milestones' => $rows]);
 
