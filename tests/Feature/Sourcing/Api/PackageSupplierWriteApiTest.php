@@ -93,10 +93,12 @@ class PackageSupplierWriteApiTest extends TestCase
         $foreignProjectId = app(CurrentCompany::class)->runAs($foreign->company, fn () => $foreign->package->project_id);
 
         foreach ([[$notPicked->id, $hidden->id], [$this->project->id, $hidden->id], [$this->project->id, $foreign->id], [$foreignProjectId, $foreign->id], [$this->project->id, 999999]] as [$project, $entry]) {
-            // Not found comes before any message about the fields, which could tell the entry exists.
-            $this->patchJson("/api/v1/projects/{$project}/package-suppliers/{$entry}", ['status' => 'won'], $this->headers)
-                ->assertNotFound()
-                ->assertExactJson(['message' => 'Not found.']);
+            // Not found comes before any message about the body or its fields, which could tell the entry exists.
+            foreach (['{"status": "won"}', '{x', '[1]', 'null'] as $body) {
+                $this->call('PATCH', "/api/v1/projects/{$project}/package-suppliers/{$entry}", [], [], [], [
+                    'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => $this->headers['Authorization'],
+                ], $body)->assertNotFound()->assertExactJson(['message' => 'Not found.']);
+            }
         }
         foreach ([$notPicked->id, $foreignProjectId, 999999] as $project) {
             $this->postJson("/api/v1/projects/{$project}/package-suppliers", ['package_id' => $hidden->package_id, 'supplier_id' => $this->supplier->id], $this->headers)
@@ -285,6 +287,41 @@ class PackageSupplierWriteApiTest extends TestCase
         $this->postJson($this->url(), ['package_id' => $this->package->id, 'supplier_id' => $this->supplier->id], $this->headers)
             ->assertUnprocessable()
             ->assertOnlyJsonValidationErrors(['supplier_id' => 'Blocked suppliers cannot be added.']);
+    }
+
+    /** Without the lock, someone could still archive or block the supplier between the check and the save. */
+    public function test_the_supplier_stays_locked_from_the_check_to_the_save()
+    {
+        $entry = PackageSupplier::factory()->for($this->package)->for(Supplier::factory()->active())->create();
+
+        foreach ([
+            fn () => $this->postJson($this->url(), ['package_id' => $this->package->id, 'supplier_id' => $this->supplier->id], $this->headers)->assertCreated(),
+            fn () => $this->patchJson($this->url($entry), ['status' => 'chosen'], $this->headers)->assertOk(),
+        ] as $write) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $write();
+            $reads = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql) => str_contains($sql, 'from "suppliers"'));
+
+            $this->assertCount(1, $reads);
+            $this->assertStringEndsWith('for share', (string) $reads->first());
+        }
+    }
+
+    public function test_an_entry_removed_during_the_request_is_not_found()
+    {
+        foreach ([['status' => 'chosen'], ['status' => 'declined'], []] as $body) {
+            $entry = $this->entry(QuoteStatus::Chosen);
+            $this->justBeforeThePackageIsLocked(fn () => DB::table('package_suppliers')->where('id', $entry->id)->delete());
+
+            $this->patchJson($this->url($entry), $body, $this->headers)
+                ->assertNotFound()
+                ->assertExactJson(['message' => 'Not found.']);
+            // The refused request rolled the removal back with everything else; for the next round it is really gone.
+            $entry->delete();
+        }
+
+        Queue::assertNotPushed(CheckProjectRisks::class);
     }
 
     /** Laravel's integer rule reads true as 1, which could be a real package or supplier. */

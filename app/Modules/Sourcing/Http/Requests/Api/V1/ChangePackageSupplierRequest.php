@@ -11,7 +11,7 @@ use LogicException;
 
 /**
  * Where a supplier on a package stands now, sent by another system. The entry is looked up in the project before the
- * field is checked, and without its note. Whether the supplier may be chosen is checked while saving
+ * body is read, and without its note. Whether the supplier may be chosen is checked while saving
  * (SaveSupplierOnOpenPackage).
  */
 class ChangePackageSupplierRequest extends PackageWriteRequest
@@ -45,10 +45,8 @@ class ChangePackageSupplierRequest extends PackageWriteRequest
         return $this->enum('status', QuoteStatus::class);
     }
 
-    protected function prepareForValidation(): void
+    protected function findNamedRecord(): void
     {
-        parent::prepareForValidation();
-
         $this->candidate = PackageSupplier::query()
             ->select(PackageSupplierResource::COLUMNS)
             ->with('package:id,project_id')
