@@ -56,11 +56,16 @@ class LogApiRequest
         if ($isLetIn && $response->getStatusCode() !== Response::HTTP_TOO_MANY_REQUESTS) {
             $this->log($request, $response, $client, $durationMs);
         } else {
-            $counter = $client === null ? 'address:'.VisitorAddress::forLimits($request) : 'client:'.$client->id;
-            RateLimiter::attempt("api-log:{$counter}", self::REFUSED_PER_MINUTE, fn () => $this->log($request, $response, $client, $durationMs));
+            self::whileRefusedCallsAreFew($request, $client, fn () => $this->log($request, $response, $client, $durationMs));
         }
 
         return $response;
+    }
+
+    public static function whileRefusedCallsAreFew(Request $request, ?ApiClient $client, Closure $log): void
+    {
+        $counter = $client === null ? 'address:'.VisitorAddress::forLimits($request) : 'client:'.$client->id;
+        RateLimiter::attempt("api-log:{$counter}", self::REFUSED_PER_MINUTE, $log);
     }
 
     private function log(Request $request, Response $response, ?ApiClient $client, int $durationMs): void
