@@ -3,8 +3,12 @@
 namespace App\Modules\Srm\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Srm\Actions\Certificates\AddCertificate;
+use App\Modules\Srm\Actions\Certificates\ChangeCertificate;
 use App\Modules\Srm\Enums\CertificateStatus;
 use App\Modules\Srm\Http\Requests\Api\V1\ListCertificatesRequest;
+use App\Modules\Srm\Http\Requests\Api\V1\StoreCertificateRequest;
+use App\Modules\Srm\Http\Requests\Api\V1\UpdateCertificateRequest;
 use App\Modules\Srm\Http\Resources\Api\V1\CertificateResource;
 use App\Modules\Srm\Models\Certificate;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,5 +43,20 @@ class CertificateController extends Controller
     public function show(Certificate $certificate): CertificateResource
     {
         return new CertificateResource($certificate->load(CertificateResource::relations()));
+    }
+
+    public function store(StoreCertificateRequest $request, AddCertificate $addCertificate): JsonResponse
+    {
+        $certificate = $addCertificate->handle($request->supplierId(), $request->certificateAttributes());
+
+        return $this->show($certificate->refresh())
+            ->response()
+            ->setStatusCode(201)
+            ->header('Location', route('api.v1.certificates.show', $certificate));
+    }
+
+    public function update(UpdateCertificateRequest $request, Certificate $certificate, ChangeCertificate $changeCertificate): CertificateResource
+    {
+        return $this->show($changeCertificate->handle($certificate, $request->certificateAttributes()));
     }
 }

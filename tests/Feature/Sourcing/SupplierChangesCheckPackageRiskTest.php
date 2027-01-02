@@ -19,6 +19,7 @@ use App\Modules\Srm\Models\RatingCriterion;
 use App\Modules\Srm\Models\Supplier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\IssuesApiTokens;
 use Tests\Concerns\RefreshDatabase;
 use Tests\Concerns\SendsFormVersions;
 use Tests\TestCase;
@@ -29,7 +30,7 @@ use Tests\TestCase;
  */
 class SupplierChangesCheckPackageRiskTest extends TestCase
 {
-    use RefreshDatabase, SendsFormVersions;
+    use IssuesApiTokens, RefreshDatabase, SendsFormVersions;
 
     private User $buyer;
 
@@ -174,6 +175,34 @@ class SupplierChangesCheckPackageRiskTest extends TestCase
                 && $check->savedPackageIds === [$this->package->id]);
             $this->assertCount(1, Queue::pushed(CheckProjectRisks::class), "One check for: {$save}");
         }
+    }
+
+    /**
+     * Changes another system makes count like a person's, but nobody made them, so everyone is told.
+     */
+    public function test_certificates_saved_through_the_api_queue_a_check_unless_the_risk_stays_the_same()
+    {
+        $this->setUpPassportKeys();
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($this->createApiClient(['certificates:read', 'certificates:write']))];
+        $type = CertificateType::factory()->required()->create();
+        $checks = function (callable $request): int {
+            Queue::fake();
+            $request();
+            Queue::assertNotPushed(CheckProjectRisks::class, fn (CheckProjectRisks $check) => $check->projectId !== $this->project->id
+                || $check->changedById !== null
+                || $check->savedPackageIds !== [$this->package->id]);
+
+            return Queue::pushed(CheckProjectRisks::class)->count();
+        };
+
+        $this->assertSame(1, $checks(fn () => $this->postJson(route('api.v1.certificates.store'), [
+            'supplier_id' => $this->supplier->id, 'certificate_type_id' => $type->id, 'expires_on' => today()->addYear()->toDateString(),
+        ], $headers)->assertCreated()));
+
+        $url = route('api.v1.certificates.update', Certificate::query()->sole());
+        $this->assertSame(1, $checks(fn () => $this->patchJson($url, ['expires_on' => today()->subDay()->toDateString()], $headers)->assertOk()));
+        $this->assertSame(0, $checks(fn () => $this->patchJson($url, ['certificate_type_id' => "+{$type->id}"], $headers)->assertOk()));
+        $this->assertSame(0, $checks(fn () => $this->patchJson($url, ['reference' => 'NEW', 'expires_on' => today()->subDay()->toDateString()], $headers)->assertOk()));
     }
 
     public function test_finding_the_projects_takes_one_query_however_many_there_are()

@@ -84,7 +84,7 @@ class RouteProtectionTest extends TestCase
     private const array CODE_DETAILS = ['SQLSTATE', 'App\\', 'Illuminate\\', 'vendor/', 'Stack trace', 'No query results', '.php'];
 
     /** Parameters that are not records of a company. */
-    private const array OTHER_PARAMETERS = ['token' => 'not-a-token', 'id' => '1', 'passkey' => '1', 'tableKey' => 'srm.suppliers', 'invitation' => '1'];
+    private const array OTHER_PARAMETERS = ['token' => 'not-a-token', 'id' => '1', 'passkey' => '1', 'tableKey' => 'srm.suppliers', 'invitation' => '1', 'year' => '2025'];
 
     protected function setUp(): void
     {

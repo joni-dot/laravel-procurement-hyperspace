@@ -7,7 +7,9 @@ use App\Models\User;
 use App\Modules\Srm\Models\Certificate;
 use App\Modules\Srm\Models\CertificateType;
 use App\Modules\Srm\Models\Supplier;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\RefreshDatabase;
@@ -197,6 +199,60 @@ class CertificateTest extends TestCase
         $this->assertSame(30, $reminder->days_before);
         $this->assertSame(today()->addDays(370)->toDateString(), $reminder->remind_on->toDateString());
         $this->assertNull($reminder->sent_at);
+    }
+
+    /**
+     * The API changes the certificate first and its reminders second. When the form did it the other way round, two
+     * saves at once waited for each other until the database ended one of them.
+     */
+    public function test_a_change_locks_the_certificate_before_its_reminders()
+    {
+        $certificate = Certificate::factory()->for($this->supplier)->for($this->type, 'type')->create();
+        $queries = collect();
+        DB::listen(fn (QueryExecuted $query) => $queries->push($query->sql));
+
+        $this->put(route('suppliers.certificates.update', [$this->supplier, $certificate]), $this->validInput())->assertSessionHasNoErrors();
+
+        $lock = $queries->search(fn (string $sql) => str_contains($sql, 'from "certificates"') && str_ends_with($sql, 'for update'));
+        $this->assertNotFalse($lock);
+        $this->assertLessThan($queries->search(fn (string $sql) => str_contains($sql, '"certificate_reminders"')), $lock);
+    }
+
+    public function test_a_change_is_saved_over_the_certificate_as_it_is_now()
+    {
+        $certificate = Certificate::factory()->for($this->supplier)->for($this->type, 'type')->create(['expires_on' => '2030-01-31']);
+        $this->afterTheCertificateIsRead(fn () => DB::table('certificates')->where('id', $certificate->id)->update(['expires_on' => '2031-01-31']));
+
+        $this->put(route('suppliers.certificates.update', [$this->supplier, $certificate]), [
+            ...$this->validInput(), 'issued_on' => null, 'expires_on' => '2030-01-31', 'reminder_days' => [30],
+        ])->assertSessionHasNoErrors();
+
+        // The dates on the certificate and the day of its reminder belong together.
+        $this->assertSame('2030-01-31', $certificate->fresh()?->expires_on?->toDateString());
+        $this->assertSame('2030-01-01', $certificate->reminders()->sole()->remind_on->toDateString());
+    }
+
+    public function test_a_certificate_deleted_meanwhile_is_not_saved_and_its_new_file_is_removed()
+    {
+        $certificate = Certificate::factory()->for($this->supplier)->for($this->type, 'type')->create();
+        $this->afterTheCertificateIsRead(fn () => DB::table('certificates')->delete($certificate->id));
+
+        $this->put(route('suppliers.certificates.update', [$this->supplier, $certificate]), [
+            ...$this->validInput(), 'file' => UploadedFile::fake()->create('new.pdf', 10, 'application/pdf'),
+        ])->assertNotFound();
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    private function afterTheCertificateIsRead(callable $change): void
+    {
+        $changed = false;
+        DB::listen(function (QueryExecuted $query) use (&$changed, $change): void {
+            if (! $changed && str_contains($query->sql, 'from "certificates"')) {
+                $changed = true;
+                $change();
+            }
+        });
     }
 
     public function test_certificates_without_an_expiry_date_have_no_reminders()
