@@ -4,6 +4,7 @@ namespace App\Modules\Ppr\Packages;
 
 use App\Modules\Ppr\Enums\PurchaseType;
 use App\Modules\Ppr\Models\Project;
+use App\Rules\KnownId;
 use Illuminate\Validation\Rule;
 
 /**
@@ -19,9 +20,10 @@ final class PackageFields
     /**
      * @param  Project|null  $project  null only to list the fields, without the checks that need the project
      * @param  bool  $isTopLevel  a top-level package's number can include its category code, so it must keep one
+     * @param  list<int>|null  $categoryIds  the project's categories, when read before for many packages
      * @return array<string, list<mixed>>
      */
-    public static function rules(?Project $project, bool $isTopLevel): array
+    public static function rules(?Project $project, bool $isTopLevel, ?array $categoryIds = null): array
     {
         return [
             'title' => ['required', 'string', 'max:200'],
@@ -29,7 +31,9 @@ final class PackageFields
                 Rule::requiredIf($project?->number_includes_category && $isTopLevel),
                 'nullable',
                 'integer',
-                Rule::exists('project_categories', 'id')->where('project_id', $project?->id),
+                $categoryIds === null
+                    ? Rule::exists('project_categories', 'id')->where('project_id', $project?->id)
+                    : new KnownId($categoryIds, __('This category is not part of the project.')),
             ],
             'purchase_type' => ['nullable', Rule::enum(PurchaseType::class)],
             'unit' => ['nullable', 'string', 'max:20'],

@@ -1188,6 +1188,80 @@ paths:
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
 
+        patch:
+            tags: [Projects]
+            operationId: changeProjectPackages
+            summary: Change many packages
+            description: |
+                Changes up to 100 packages in one request, each with its `id`, the fields to change and the milestone
+                dates to change. The rules are those of changing one package and its milestone dates, below. Use it
+                rather than one request for each package: it counts as one request for the limit.
+
+                All or nothing: when one package is refused, none is saved. The errors name the row, counted from 0:
+                `packages.3.title`. When one or more of the packages are finished, the answer is 409 and the message ends
+                with their ids, so you can leave them out. An id that is not one of the project's packages is refused with
+                422, whether it exists elsewhere or not.
+
+                At most 300 rows of `milestones` in all packages together, so send only the dates that change. A
+                reference (`external_reference`) can't move from one package to another in one request: empty it on the
+                first package, then send it for the other in a second request.
+
+                Sending the same request again after a timeout is safe: a package that already has the values is not
+                changed again. An empty list changes nothing.
+            security:
+                - oauth2: ['projects:read', 'projects:write']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PackageChanges'
+                        example:
+                            packages:
+                                - id: 1201
+                                  status: ordered
+                                  milestones:
+                                      - milestone_id: 31
+                                        actual_date: '2027-01-12'
+                                - id: 1202
+                                  quantity: 2
+                                  unit: pcs
+            responses:
+                '200':
+                    description: The packages after the change, in the order sent, each as `GET` gives it.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data, as_of]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Package'
+                                    as_of:
+                                        $ref: '#/components/schemas/AsOf'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    $ref: '#/components/responses/PackagesFinished'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
     /api/v1/projects/{project}/packages/{package}:
         get:
             tags: [Projects]
@@ -1633,6 +1707,14 @@ components:
                         $ref: '#/components/schemas/Message'
                     example:
                         message: 'This package is finished: it, or a package above it, is closed or cancelled. Open it again in the app to make changes.'
+        PackagesFinished:
+            description: 'One or more of the packages are finished (`finished` is true): they, or a package above them, are closed or cancelled. Nothing was saved. The message ends with their ids.'
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Message'
+                    example:
+                        message: 'These packages are finished: they, or a package above them, are closed or cancelled. Leave them out, or open them again in the app: 1201, 1207.'
         ParentFinished:
             description: 'The package sent as `parent_id` is finished (`finished` is true): it, or a package above it, is closed or cancelled. A person opens it again in the app first.'
             content:
@@ -2655,6 +2737,66 @@ components:
                     type: [string, 'null']
                     description: The package's number in your system. No other package of the project may have the same one.
                     maxLength: 100
+
+        PackageChanges:
+            type: object
+            additionalProperties: false
+            properties:
+                packages:
+                    type: array
+                    maxItems: 100
+                    description: Each package at most once, and at most 300 rows of `milestones` in all packages together.
+                    items:
+                        $ref: '#/components/schemas/PackageChange'
+
+        PackageChange:
+            type: object
+            description: |
+                One package to change: its id, and any of the fields `PATCH .../packages/{package}` takes and the
+                `milestones` that `PATCH .../packages/{package}/milestones` takes, with the same rules.
+            additionalProperties: false
+            required: [id]
+            properties:
+                id:
+                    type: integer
+                    description: A package of the project (`GET /api/v1/projects/{project}/packages`).
+                    minimum: 1
+                title:
+                    type: string
+                    minLength: 1
+                    maxLength: 200
+                description:
+                    type: [string, 'null']
+                    maxLength: 5000
+                category_id:
+                    type: [integer, 'null']
+                    description: One of the project's categories (`GET /api/v1/projects/{project}`).
+                status:
+                    type: string
+                    description: '`closed` and `cancelled` are set only in the app.'
+                    enum: [draft, planned, tendering, ordered, delivered]
+                purchase_type:
+                    oneOf:
+                        - $ref: '#/components/schemas/PurchaseType'
+                        - type: 'null'
+                quantity:
+                    type: [number, 'null']
+                    description: At most 3 decimals.
+                    exclusiveMinimum: 0
+                    maximum: 99999999999
+                unit:
+                    type: [string, 'null']
+                    maxLength: 20
+                external_reference:
+                    type: [string, 'null']
+                    description: The package's number in your system. No other package of the project may have the same one.
+                    maxLength: 100
+                milestones:
+                    type: array
+                    maxItems: 100
+                    description: Each milestone at most once.
+                    items:
+                        $ref: '#/components/schemas/PackageMilestoneChange'
 
         NewPackage:
             type: object

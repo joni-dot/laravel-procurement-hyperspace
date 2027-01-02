@@ -19,24 +19,34 @@ class ChangeOpenPackage
 
     /**
      * @param  array<string, mixed>  $fields  only the fields sent, checked
+     * @param  bool  $isLocked  true when the caller holds the locks on the package, read since, and on its chosen category
      * @return bool whether anything changed
      *
      * @throws ValidationException when the category was removed after the fields were checked
      */
-    public function handle(Package $package, array $fields): bool
+    public function handle(Package $package, array $fields, bool $isLocked = false): bool
     {
-        return DB::transaction(function () use ($package, $fields): bool {
-            $current = $this->lockOpenPackage->handle($package);
-
-            if (isset($fields['category_id'])) {
-                $this->lockChosenCategory->handle($current->project_id, $fields['category_id']);
-            }
-
+        return DB::transaction(function () use ($package, $fields, $isLocked): bool {
+            $current = $isLocked ? $package : $this->lock($package, $fields);
             $current->fill($fields);
             $changes = $current->isDirty();
             $current->save();
 
             return $changes;
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     */
+    private function lock(Package $package, array $fields): Package
+    {
+        $current = $this->lockOpenPackage->handle($package);
+
+        if (isset($fields['category_id'])) {
+            $this->lockChosenCategory->handle($current->project_id, $fields['category_id']);
+        }
+
+        return $current;
     }
 }

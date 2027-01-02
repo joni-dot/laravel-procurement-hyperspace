@@ -6,6 +6,7 @@ use App\Audit\AuditLog;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\PackageMilestone;
 use App\Modules\Ppr\Models\ProjectMilestone;
+use App\Modules\Ppr\Packages\LockedMilestoneDates;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -20,20 +21,23 @@ class UpdatePackageMilestones
     /**
      * @param  list<array{id: int, planned_date: string|null, forecast_date: string|null, actual_date: string|null, lead_days: int|null}>  $rows
      * @param  bool  $mayChangePlannedDates  false keeps every planned date that is already set
+     * @param  LockedMilestoneDates|null  $dates  given when the caller has locked the package and read its dates since
      */
-    public function handle(Package $package, array $rows, bool $mayChangePlannedDates): void
+    public function handle(Package $package, array $rows, bool $mayChangePlannedDates, ?LockedMilestoneDates $dates = null): void
     {
-        DB::transaction(function () use ($package, $rows, $mayChangePlannedDates) {
+        DB::transaction(function () use ($package, $rows, $mayChangePlannedDates, $dates) {
             // Two people saving the same package at once would otherwise both add the same row, and the
             // planned-date rule must see the dates as they are when this save writes.
-            Package::query()->whereKey($package->id)->lockForUpdate()->value('id');
+            if ($dates === null) {
+                Package::query()->whereKey($package->id)->lockForUpdate()->value('id');
+            }
 
-            $existing = $package->milestones()
+            $existing = $dates?->filledIn($package->id) ?? $package->milestones()
                 ->whereIn('project_milestone_id', array_column($rows, 'id'))
                 ->get()
                 ->keyBy('project_milestone_id');
             // Loaded once for the audit log, which names each row after its milestone.
-            $projectMilestones = ProjectMilestone::query()
+            $projectMilestones = $dates->projectMilestones ?? ProjectMilestone::query()
                 ->where('project_id', $package->project_id)
                 ->whereKey(array_column($rows, 'id'))
                 ->get(['id', 'name'])

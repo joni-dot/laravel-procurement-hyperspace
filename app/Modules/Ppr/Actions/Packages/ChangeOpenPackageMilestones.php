@@ -3,8 +3,7 @@
 namespace App\Modules\Ppr\Actions\Packages;
 
 use App\Modules\Ppr\Models\Package;
-use App\Modules\Ppr\Models\ProjectMilestone;
-use App\Modules\Ppr\Scheduling\MilestoneEntries;
+use App\Modules\Ppr\Packages\LockedMilestoneDates;
 use App\Modules\Ppr\Scheduling\MilestoneEntry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,21 +23,25 @@ class ChangeOpenPackageMilestones
     /**
      * @param  list<array{milestone_id: int, planned_date?: string|null, forecast_date?: string|null, actual_date?: string|null, lead_days?: int|null}>  $changes  only the fields sent, checked
      * @param  string  $field  where the changes are in the request, for the messages
+     * @param  LockedMilestoneDates|null  $dates  given when the caller has locked the package and read the dates of it and others
      * @return bool whether anything changed
      *
      * @throws ValidationException when a change moves a planned date, gives the first milestone a lead time, or names a milestone removed after the fields were checked
      */
-    public function handle(Package $package, array $changes, string $field = 'milestones'): bool
+    public function handle(Package $package, array $changes, string $field = 'milestones', ?LockedMilestoneDates $dates = null): bool
     {
-        return DB::transaction(function () use ($package, $changes, $field): bool {
-            $package = $this->lockOpenPackage->handle($package);
-            $entries = MilestoneEntries::forProject($package->project_id, [$package->id])[$package->id] ?? [];
-            $milestoneIds = $this->lockMilestones($package);
+        return DB::transaction(function () use ($package, $changes, $field, $dates): bool {
+            if ($dates === null) {
+                $package = $this->lockOpenPackage->handle($package);
+                $dates = LockedMilestoneDates::of($package->project_id, [$package->id]);
+            }
+
+            $milestoneIds = array_values($dates->projectMilestones->keys()->all());
             $rows = [];
             $refused = [];
 
             foreach ($changes as $index => $change) {
-                $entry = $entries[$change['milestone_id']] ?? new MilestoneEntry;
+                $entry = $dates->entry($package->id, $change['milestone_id']);
                 $row = $this->withChange($entry, $change);
                 $refused += $this->refusals("{$field}.{$index}", $entry, $row, $milestoneIds);
 
@@ -55,24 +58,10 @@ class ChangeOpenPackageMilestones
                 return false;
             }
 
-            $this->updatePackageMilestones->handle($package, $rows, mayChangePlannedDates: false);
+            $this->updatePackageMilestones->handle($package, $rows, mayChangePlannedDates: false, dates: $dates);
 
             return true;
         });
-    }
-
-    /**
-     * Locked, so nobody removes a milestone before its dates are saved.
-     *
-     * @return list<int> the project's milestones in order
-     */
-    private function lockMilestones(Package $package): array
-    {
-        return array_values(ProjectMilestone::query()
-            ->where('project_id', $package->project_id)
-            ->orderBy('position')->orderBy('id')
-            ->sharedLock()
-            ->pluck('id')->all());
     }
 
     /**
