@@ -3,6 +3,7 @@
 namespace App\Modules\Ppr\Http\Requests\Packages;
 
 use App\Modules\Ppr\Models\Project;
+use App\Modules\Ppr\Packages\PackageFields;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -36,8 +37,7 @@ class StorePackageRequest extends FormRequest
     {
         return [
             'category_id.required' => __('Choose a category. It is part of the package number.'),
-            // Chosen from the page's list, so a category that is gone was removed after the page was opened.
-            'category_id.exists' => __('This category was removed. Choose another one.'),
+            'category_id.exists' => PackageFields::categoryRemoved(),
             'parent_id.exists' => __('This package is not part of the project.'),
         ];
     }

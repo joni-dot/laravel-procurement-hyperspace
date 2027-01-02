@@ -6,6 +6,8 @@ use App\Modules\Ppr\Models\Package;
 use App\Modules\Sourcing\Enums\QuoteStatus;
 use App\Modules\Sourcing\Models\PackageSupplier;
 use App\Modules\Sourcing\Suppliers\PackageSupplierChecks;
+use App\Modules\Srm\Http\Resources\Api\V1\SupplierSummary;
+use App\Modules\Srm\Models\Supplier;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,11 +28,14 @@ class SavePackageSupplier
      * again would look like no change and leave the package with no chosen supplier. Only the fields saved are read:
      * the API changes the status without ever reading the note, and a note left out keeps what it says now.
      *
+     * The supplier is checked here too, whatever the form checked before, and stays locked until the save is done, so
+     * nobody archives or blocks it in between.
+     *
      * @param  PackageSupplier  $candidate  a new one with its package and supplier set, or one already saved
      * @param  array{status?: QuoteStatus, note?: string|null}  $fields  the fields to save; a new one needs its status
      * @return QuoteStatus|null its status just before this save; null for a new one
      *
-     * @throws ValidationException when someone else added the same supplier meanwhile
+     * @throws ValidationException when the supplier may not be added or chosen, or someone else added it meanwhile
      * @throws ModelNotFoundException when someone else removed it meanwhile
      */
     public function handle(PackageSupplier $candidate, array $fields): ?QuoteStatus
@@ -38,13 +43,11 @@ class SavePackageSupplier
         return DB::transaction(function () use ($candidate, $fields): ?QuoteStatus {
             Package::query()->whereKey($candidate->package_id)->lockForUpdate()->value('id');
 
-            if (! $candidate->exists && PackageSupplierChecks::isOnThePackage($candidate->supplier_id, $candidate->package_id)) {
-                throw ValidationException::withMessages(['supplier_id' => __('This supplier is already on the package.')]);
-            }
-
             $previousStatus = $candidate->exists ? $this->readAgain($candidate, $fields)->status : null;
+            $isToBeChosen = ($fields['status'] ?? null) === QuoteStatus::Chosen;
+            $this->checkSupplier($candidate, $isToBeChosen);
 
-            if (($fields['status'] ?? null) === QuoteStatus::Chosen) {
+            if ($isToBeChosen) {
                 $this->unchooseOthers($candidate);
             }
 
@@ -64,6 +67,31 @@ class SavePackageSupplier
             ->findOrFail($candidate->id);
 
         return $candidate->setRawAttributes([...$candidate->getAttributes(), ...$current->getAttributes()], sync: true);
+    }
+
+    /**
+     * @param  PackageSupplier  $candidate  with its status as it is now; afterwards it has its supplier loaded
+     */
+    private function checkSupplier(PackageSupplier $candidate, bool $isToBeChosen): void
+    {
+        $supplier = Supplier::query()
+            ->select([...explode(',', SupplierSummary::COLUMNS), 'status'])
+            ->sharedLock()
+            ->find($candidate->supplier_id);
+        $candidate->setRelation('supplier', $supplier);
+
+        if (! $candidate->exists) {
+            $this->refuseIf(PackageSupplierChecks::whyNotAdded($supplier, $candidate->package_id), 'supplier_id');
+        } elseif ($isToBeChosen) {
+            $this->refuseIf(PackageSupplierChecks::whyNotChosen($candidate), 'status');
+        }
+    }
+
+    private function refuseIf(?string $whyNot, string $field): void
+    {
+        if ($whyNot !== null) {
+            throw ValidationException::withMessages([$field => $whyNot]);
+        }
     }
 
     private function unchooseOthers(PackageSupplier $candidate): void

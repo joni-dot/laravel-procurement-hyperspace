@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Membership;
 use App\Models\User;
 use App\Modules\Ppr\Actions\Packages\CreatePackage;
+use App\Modules\Ppr\Actions\Packages\LockChosenCategory;
 use App\Modules\Ppr\Actions\Packages\NotifyNewPackageAssignees;
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Enums\ProjectRole;
@@ -23,6 +24,7 @@ use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
+use App\Modules\Ppr\Packages\PackageFields;
 use App\Modules\Ppr\Policies\PackagePolicy;
 use App\Modules\Ppr\Risk\ProjectRisks;
 use App\Modules\Ppr\Scheduling\ProjectSchedules;
@@ -35,6 +37,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -72,16 +75,26 @@ class PackageController extends Controller
         ]);
     }
 
-    public function store(StorePackageRequest $request, Project $project, CreatePackage $createPackage): RedirectResponse
+    public function store(StorePackageRequest $request, Project $project, CreatePackage $createPackage, LockChosenCategory $lockChosenCategory): RedirectResponse
     {
-        $parent = $request->filled('parent_id') ? $project->packages()->findOrFail($request->integer('parent_id')) : null;
+        $package = DB::transaction(function () use ($request, $project, $createPackage, $lockChosenCategory): Package {
+            // The project first and the category last, in the order every save takes them, so none wait for each other.
+            $numberIncludesCategory = Project::query()->lockForUpdate()->findOrFail($project->id)->number_includes_category;
+            $parent = $request->filled('parent_id') ? $project->packages()->lockForUpdate()->findOrFail($request->integer('parent_id')) : null;
+            $categoryId = $this->chosenCategoryId($request, $parent);
 
-        $package = $createPackage->handle(
-            project: $project,
-            title: $request->validated('title'),
-            category: $this->chosenCategory($request, $project, $parent),
-            parent: $parent,
-        );
+            // The form was checked before the lock, and the project's numbering may have been changed in between.
+            if ($numberIncludesCategory && $parent === null && $categoryId === null) {
+                throw ValidationException::withMessages(['category_id' => PackageFields::messages()['category_id.required']]);
+            }
+
+            return $createPackage->handle(
+                project: $project,
+                title: $request->validated('title'),
+                category: $categoryId === null ? null : $lockChosenCategory->handle($project->id, $categoryId, PackageFields::categoryRemoved()),
+                parent: $parent,
+            );
+        });
         // Its first check only stores its level, so later changes have something to compare with.
         CheckProjectRisks::dispatch($project->id, $request->user()->id, savedPackageIds: [$package->id]);
 
@@ -188,13 +201,17 @@ class PackageController extends Controller
         ]);
     }
 
-    public function update(UpdatePackageRequest $request, Project $project, Package $package, NotifyNewPackageAssignees $notifyNewAssignees): RedirectResponse
+    public function update(UpdatePackageRequest $request, Project $project, Package $package, LockChosenCategory $lockChosenCategory, NotifyNewPackageAssignees $notifyNewAssignees): RedirectResponse
     {
-        DB::transaction(function () use ($request, $package): void {
+        DB::transaction(function () use ($request, $package, $lockChosenCategory): void {
             $current = Package::query()->whereKey($package->id)->lockForUpdate()->firstOrFail();
             FormVersion::ensureCurrent($request->formVersion(), PackageEditForm::values($current), PackageEditForm::outdatedMessage());
 
             $package->fill($request->safe()->except(['owner_id', 'buyer_id', 'quantity_meaning', FormVersion::FIELD]));
+
+            if ($package->category_id !== null && $package->isDirty('category_id')) {
+                $lockChosenCategory->handle($package->project_id, $package->category_id, PackageFields::categoryRemoved());
+            }
 
             // Left out of the validated data for package owners: they may update their package, but not hand it to someone else.
             if ($request->safe()->has('owner_id')) {
@@ -266,13 +283,13 @@ class PackageController extends Controller
     /**
      * A sub-package gets its parent's category unless another one, or none, is chosen.
      */
-    private function chosenCategory(StorePackageRequest $request, Project $project, ?Package $parent): ?ProjectCategory
+    private function chosenCategoryId(StorePackageRequest $request, ?Package $parent): ?int
     {
         if ($parent !== null && ! $request->exists('category_id')) {
-            return $parent->category;
+            return $parent->category_id;
         }
 
-        return $request->filled('category_id') ? $project->categories()->findOrFail($request->integer('category_id')) : null;
+        return $request->filled('category_id') ? $request->integer('category_id') : null;
     }
 
     /**

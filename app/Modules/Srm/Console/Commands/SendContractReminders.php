@@ -14,6 +14,7 @@ use App\Modules\Srm\Models\ContractReminder;
 use App\Modules\Srm\Notifications\ContractNeedsActionNotifications;
 use App\Modules\Srm\Notifications\ContractsNeedAction;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -40,17 +41,13 @@ class SendContractReminders extends Command
 
     private function sendFor(Company $company): void
     {
-        $dueReminders = $this->dueReminders();
+        $dueReminders = $this->dueReminders()->get();
 
         if ($dueReminders->isEmpty()) {
             return;
         }
 
-        $this->loadRecipientsMemberships($company, $dueReminders);
-
-        [$forPeople, $forTheCompany] = $dueReminders->partition(
-            fn (ContractReminder $reminder) => $this->personFor($reminder->contract) !== null,
-        );
+        [$forPeople, $forTheCompany] = $this->splitByRecipient($company, $dueReminders);
 
         $this->notifyInTheBell($company, $forPeople);
         $this->emailTheReminderAddress($company, $forTheCompany);
@@ -59,9 +56,9 @@ class SendContractReminders extends Command
     /**
      * Unsent reminders whose day has come, for active contracts whose deadline has not passed.
      *
-     * @return Collection<int, ContractReminder>
+     * @return Builder<ContractReminder>
      */
-    private function dueReminders(): Collection
+    private function dueReminders(): Builder
     {
         return ContractReminder::query()
             ->whereNull('sent_at')
@@ -74,8 +71,36 @@ class SendContractReminders extends Command
                 'contract.owner:id,email,deactivated_at',
                 'contract.supplier:id,name,responsible_user_id',
                 'contract.supplier.responsibleUser:id,email,deactivated_at',
-            ])
-            ->get();
+            ]);
+    }
+
+    /**
+     * @param  Collection<int, ContractReminder>  $reminders
+     * @return array{Collection<int, ContractReminder>, Collection<int, ContractReminder>} those for a person, and those for the reminder email
+     */
+    private function splitByRecipient(Company $company, Collection $reminders): array
+    {
+        $this->loadRecipientsMemberships($company, $reminders);
+        [$forPeople, $forTheCompany] = $reminders->partition(
+            fn (ContractReminder $reminder) => $this->personFor($reminder->contract) !== null,
+        );
+
+        return [$forPeople, $forTheCompany];
+    }
+
+    /**
+     * The reminders again as they are now. Since the list was read, someone may have moved, ended or deleted one, and
+     * marking it as sent would lose the reminder for its new day. The contracts are locked before their reminders, as
+     * a save does, and stay locked until these are marked. Must run inside a database transaction.
+     *
+     * @param  Collection<int, ContractReminder>  $reminders
+     * @return Collection<int, ContractReminder>
+     */
+    private function stillDue(Collection $reminders): Collection
+    {
+        Contract::query()->whereKey($reminders->pluck('contract_id')->unique())->orderBy('id')->lockForUpdate()->pluck('id');
+
+        return $this->dueReminders()->whereKey($reminders->pluck('id'))->get();
     }
 
     /**
@@ -117,22 +142,25 @@ class SendContractReminders extends Command
             return;
         }
 
-        $notifications = $reminders
-            ->unique(fn (ContractReminder $reminder) => $reminder->contract_id)
-            ->map(fn (ContractReminder $reminder) => [
-                'user' => $this->personFor($reminder->contract) ?? throw new LogicException('The reminder has no person to tell.'),
-                'type' => ContractNeedsActionNotifications::TYPE,
-                'data' => ContractNeedsActionNotifications::about($reminder->contract),
-            ])
-            ->values()
-            ->all();
+        $notified = DB::transaction(function () use ($company, $reminders): int {
+            [$forPeople] = $this->splitByRecipient($company, $this->stillDue($reminders));
+            $notifications = $forPeople
+                ->unique(fn (ContractReminder $reminder) => $reminder->contract_id)
+                ->map(fn (ContractReminder $reminder) => [
+                    'user' => $this->personFor($reminder->contract) ?? throw new LogicException('The reminder has no person to tell.'),
+                    'type' => ContractNeedsActionNotifications::TYPE,
+                    'data' => ContractNeedsActionNotifications::about($reminder->contract),
+                ])
+                ->values()
+                ->all();
 
-        DB::transaction(function () use ($reminders, $notifications) {
-            ContractReminder::query()->whereKey($reminders->pluck('id'))->update(['sent_at' => now()]);
+            ContractReminder::query()->whereKey($forPeople->pluck('id'))->update(['sent_at' => now()]);
             BellNotification::storeMany($notifications);
+
+            return count($notifications);
         });
 
-        $this->components->info('Notified about '.count($notifications)." contract(s) of {$company->name} in the bell.");
+        $this->components->info('Notified about '.$notified." contract(s) of {$company->name} in the bell.");
     }
 
     /**
@@ -165,14 +193,20 @@ class SendContractReminders extends Command
      */
     private function send(Company $company, string $recipient, Collection $reminders): void
     {
-        $contracts = $reminders->map(fn (ContractReminder $reminder) => $reminder->contract)->unique('id');
+        $sent = DB::transaction(function () use ($company, $recipient, $reminders): int {
+            [, $forTheCompany] = $this->splitByRecipient($company, $this->stillDue($reminders));
 
-        DB::transaction(function () use ($company, $recipient, $reminders, $contracts) {
-            ContractReminder::query()->whereKey($reminders->pluck('id'))->update(['sent_at' => now()]);
+            if ($forTheCompany->isEmpty()) {
+                return 0;
+            }
 
+            $contracts = $forTheCompany->map(fn (ContractReminder $reminder) => $reminder->contract)->unique('id');
+            ContractReminder::query()->whereKey($forTheCompany->pluck('id'))->update(['sent_at' => now()]);
             Notification::route('mail', $recipient)->notify(new ContractsNeedAction($company->name, $contracts));
+
+            return $contracts->count();
         });
 
-        $this->components->info("Sent {$contracts->count()} contract reminder(s) of {$company->name} to {$recipient}.");
+        $this->components->info("Sent {$sent} contract reminder(s) of {$company->name} to {$recipient}.");
     }
 }

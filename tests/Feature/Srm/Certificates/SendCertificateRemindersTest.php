@@ -5,6 +5,7 @@ namespace Tests\Feature\Srm\Certificates;
 use App\Models\Notification as BellNotification;
 use App\Models\Setting;
 use App\Models\User;
+use App\Modules\Srm\Actions\Certificates\SaveCertificate;
 use App\Modules\Srm\Enums\SettingKey;
 use App\Modules\Srm\Models\Certificate;
 use App\Modules\Srm\Models\CertificateReminder;
@@ -13,6 +14,7 @@ use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Notifications\CertificatesExpiring;
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Tests\Concerns\RefreshDatabase;
@@ -128,6 +130,45 @@ class SendCertificateRemindersTest extends TestCase
         $this->assertSentOnceTo('procurement@example.com', 1);
     }
 
+    /** Someone saves a new expiry date after the job read its list: that reminder is for the new date now. */
+    public function test_a_reminder_moved_while_the_job_runs_is_kept_for_its_new_day()
+    {
+        Setting::put(SettingKey::ReminderEmail, 'procurement@example.com');
+        $buyer = User::factory()->buyer()->create();
+
+        foreach ([$buyer->id, null] as $responsible) {
+            $moved = $this->certificateWithReminderDueToday(Supplier::factory()->create(['responsible_user_id' => $responsible]));
+            $other = $this->certificateWithReminderDueToday(Supplier::factory()->create(['responsible_user_id' => $responsible]));
+            $this->whenTheJobFirstReadsAReminder(fn () => app(SaveCertificate::class)->handle($moved, ['expires_on' => today()->addYear()->toDateString()], null, null));
+
+            $this->artisan('app:send-certificate-reminders')->assertSuccessful();
+
+            $reminder = $moved->reminders()->sole();
+            $this->assertNull($reminder->sent_at);
+            $this->assertSame(today()->addYear()->subDays(14)->toDateString(), $reminder->remind_on->toDateString());
+            $this->assertNotNull($other->reminders()->sole()->sent_at);
+        }
+
+        $this->assertCount(1, $this->bellNotifications());
+        $this->assertSentOnceTo('procurement@example.com', 1);
+    }
+
+    /** The supplier gets or loses its responsible buyer meanwhile: nobody is told twice or wrongly, and the next run tells the right person. */
+    public function test_a_reminder_whose_recipient_changed_while_the_job_runs_waits_for_the_next_run()
+    {
+        Setting::put(SettingKey::ReminderEmail, 'procurement@example.com');
+        $buyer = User::factory()->buyer()->create();
+        $certificate = $this->certificateWithReminderDueToday(Supplier::factory()->create());
+        $this->beforeTheJobLocks('"certificates"', fn () => DB::table('suppliers')->where('id', $certificate->supplier_id)->update(['responsible_user_id' => $buyer->id]));
+
+        $this->artisan('app:send-certificate-reminders')->assertSuccessful();
+        Notification::assertNothingSent();
+        $this->assertNull($certificate->reminders()->value('sent_at'));
+
+        $this->artisan('app:send-certificate-reminders')->assertSuccessful();
+        $this->assertSame([[$buyer->id, $certificate->id]], $this->bellNotifications());
+    }
+
     public function test_future_expired_and_archived_cases_are_skipped()
     {
         Setting::put(SettingKey::ReminderEmail, 'procurement@example.com');
@@ -185,6 +226,29 @@ class SendCertificateRemindersTest extends TestCase
         $this->assertMatchesRegularExpression('/days?\)\n\nValve Ab\n/', $text);
         // The page version is still one table: the blank lines don't let Markdown wrap rows in paragraphs.
         $this->assertDoesNotMatchRegularExpression('/<p>\s*<(tr|td|th)\b/', (string) $mail->render());
+    }
+
+    private function whenTheJobFirstReadsAReminder(callable $save): void
+    {
+        $saved = false;
+
+        CertificateReminder::retrieved(function () use ($save, &$saved): void {
+            if (! $saved) {
+                $saved = true;
+                $save();
+            }
+        });
+    }
+
+    private function beforeTheJobLocks(string $table, callable $change): void
+    {
+        $done = false;
+        DB::beforeExecuting(function (string $sql) use (&$done, $table, $change): void {
+            if (! $done && str_contains($sql, "from {$table}") && str_contains($sql, 'for update')) {
+                $done = true;
+                $change();
+            }
+        });
     }
 
     private function certificateWithReminderDueToday(Supplier $supplier): Certificate

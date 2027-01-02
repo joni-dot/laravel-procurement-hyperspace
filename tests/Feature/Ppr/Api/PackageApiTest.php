@@ -272,7 +272,8 @@ class PackageApiTest extends TestCase
         $contexts = array_map(fn (LogRecord $record) => $record->context, $log->getRecords());
         $this->assertSame([200, 422, 404, 403], array_column($contexts, 'status'));
         foreach ($contexts as $context) {
-            $this->assertSame(['ordered', '(not logged)'], [$context['query']['status'], $context['query']['external_reference']]);
+            // A fixed choice is kept once the call was accepted; of a refused call nothing typed is.
+            $this->assertSame([$context['status'] === 200 ? 'ordered' : '(not logged)', '(not logged)'], [$context['query']['status'], $context['query']['external_reference']]);
             $this->assertStringNotContainsString('Typed text', (string) json_encode($context));
         }
     }

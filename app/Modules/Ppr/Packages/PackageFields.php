@@ -42,6 +42,14 @@ final class PackageFields
     }
 
     /**
+     * For a category chosen from a page's list: one that is gone was removed after the page was opened.
+     */
+    public static function categoryRemoved(): string
+    {
+        return __('This category was removed. Choose another one.');
+    }
+
+    /**
      * @return array<string, string>
      */
     public static function messages(): array

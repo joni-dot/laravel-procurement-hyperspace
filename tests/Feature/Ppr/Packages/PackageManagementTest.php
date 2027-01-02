@@ -294,6 +294,54 @@ class PackageManagementTest extends TestCase
             ->assertSessionHasErrors(['title', 'status', 'purchase_type', 'quantity', 'unit', 'category_id']);
     }
 
+    /** The form is checked before anything is locked, so someone may remove the category in between. */
+    public function test_a_category_removed_during_the_save_is_refused_instead_of_failing()
+    {
+        $package = $this->addPackage('Transformer');
+        $store = route('projects.packages.store', $this->project);
+        $removed = ['category_id' => 'This category was removed. Choose another one.'];
+        $this->actingAs($this->manager);
+
+        foreach ([
+            '"packages"' => fn (int $categoryId) => $this->put(route('projects.packages.update', [$this->project, $package]), [
+                ...$this->packageFormVersion($package), 'title' => 'Renamed', 'status' => 'draft', 'category_id' => $categoryId,
+            ]),
+            '"projects"' => fn (int $categoryId) => $this->post($store, ['title' => 'Late', 'category_id' => $categoryId]),
+        ] as $table => $save) {
+            $category = ProjectCategory::factory()->for($this->project)->create();
+            $this->justBeforeLocking($table, fn () => DB::table('project_categories')->where('id', $category->id)->delete());
+
+            $save($category->id)->assertSessionHasErrors($removed);
+        }
+
+        $this->assertSame(['Transformer'], Package::query()->pluck('title')->all());
+        $this->assertSame($this->electrical->id, $package->refresh()->category_id);
+    }
+
+    /** A package keeps its number, so one without its category's code could never be put right. */
+    public function test_a_category_needed_since_the_check_is_asked_for()
+    {
+        $this->project->forceFill(['number_includes_category' => false])->save();
+        $this->justBeforeLocking('"projects"', fn () => DB::table('projects')->where('id', $this->project->id)->update(['number_includes_category' => true]));
+
+        $this->actingAs($this->manager)->post(route('projects.packages.store', $this->project), ['title' => 'Late'])
+            ->assertSessionHasErrors(['category_id' => 'Choose a category. It is part of the package number.']);
+
+        $this->assertDatabaseCount('packages', 0);
+    }
+
+    public function test_a_sub_package_gets_the_category_its_parent_has_when_it_is_added()
+    {
+        $parent = $this->addPackage('Transformer');
+        $mechanical = ProjectCategory::factory()->for($this->project)->create(['code' => 'MEC']);
+        $this->justBeforeLocking('"projects"', fn () => DB::table('packages')->where('id', $parent->id)->update(['category_id' => $mechanical->id]));
+
+        $this->actingAs($this->manager)->post(route('projects.packages.store', $this->project), ['title' => 'Coils', 'parent_id' => $parent->id])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('packages', ['title' => 'Coils', 'category_id' => $mechanical->id]);
+    }
+
     public function test_a_category_in_use_cannot_be_removed()
     {
         $this->addPackage('Transformer');
@@ -402,6 +450,17 @@ class PackageManagementTest extends TestCase
     private function addPackage(string $title, ?Package $parent = null): Package
     {
         return app(CreatePackage::class)->handle($this->project->fresh(), $title, $this->electrical, $parent);
+    }
+
+    private function justBeforeLocking(string $table, callable $change): void
+    {
+        $done = false;
+        DB::beforeExecuting(function (string $sql) use (&$done, $table, $change): void {
+            if (! $done && str_contains($sql, "from {$table}") && str_contains($sql, 'for update')) {
+                $done = true;
+                $change();
+            }
+        });
     }
 
     private function member(ProjectRole $role, ?string $name = null): User
