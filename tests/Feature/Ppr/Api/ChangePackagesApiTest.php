@@ -20,11 +20,13 @@ use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
 use App\Modules\Ppr\Models\ProjectMember;
 use Closure;
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
@@ -185,6 +187,8 @@ class ChangePackagesApiTest extends TestCase
             'another project\'s category' => [['category_id' => 999999]],
             'category emptied' => [['category_id' => null]],
             'reference too long' => [['external_reference' => str_repeat('a', 101)]],
+            'a title as a list' => [['title' => ['a', ['b']]]],
+            'a reference as a list' => [['external_reference' => ['PR-1']]],
             'reference as a number' => [['external_reference' => 7]],
             'a field for people' => [['notes' => 'Internal', 'owner_id' => 1, 'number' => 'X-1', 'parent_id' => null]],
         ];
@@ -214,6 +218,11 @@ class ChangePackagesApiTest extends TestCase
             'no such day' => [['forecast_date' => '2027-02-30']],
             'done in the future' => [['actual_date' => '2027-03-12']],
             'lead time too long' => [['lead_days' => 3651]],
+            'a date as a list' => [['forecast_date' => ['2027-05-01', ['x' => 1]]]],
+            'an empty list as a date' => [['actual_date' => []]],
+            'a milestone as a list' => [['milestone_id' => [1]]],
+            'an empty list as a milestone' => [['milestone_id' => []]],
+            'junk beside a wrong date' => [['junk' => [1], 'more' => 2, 'lead_days' => -1]],
             'true as a lead time' => [['lead_days' => true]],
             'a field the app works out' => [['due_date' => '2027-05-01']],
             'true as a milestone' => [['milestone_id' => true]],
@@ -520,6 +529,33 @@ class ChangePackagesApiTest extends TestCase
         $this->assertSame('New', $this->transformer->fresh()?->title);
         $this->assertSame(1, PackageMilestone::query()->count());
         $this->assertSame(2, AuditEntry::query()->where('id', '>', $last)->count());
+    }
+
+    /** Laravel's validator spells out everything in a list it checks, so a megabyte of junk would cost seconds. */
+    public function test_junk_in_a_row_never_reaches_the_validators()
+    {
+        $junk = array_fill_keys(array_map(fn (int $number) => "junk{$number}", range(1, 500)), 1);
+        $order = $this->milestoneId('Order placed');
+        $sizes = [];
+        $factory = app('validator');
+        $factory->resolver(function (Translator $translator, array $data, mixed ...$rest) use (&$sizes): Validator {
+            $sizes[] = count($data, COUNT_RECURSIVE);
+
+            return new Validator($translator, $data, ...$rest);
+        });
+
+        foreach ([
+            'packages.0.junk1' => $junk,
+            'packages.0.id' => ['id' => $junk],
+            'packages.0.milestones.0' => ['milestones' => [['milestone_id' => $order, ...$junk]]],
+            'packages.0.milestones.0.milestone_id' => ['milestones' => [['milestone_id' => $junk]]],
+            'packages.0.milestones.0.forecast_date' => ['milestones' => [['milestone_id' => $order, 'forecast_date' => $junk]]],
+        ] as $field => $row) {
+            $this->change([['id' => $this->pump->id, ...$row]])->assertUnprocessable()->assertJsonValidationErrors([$field]);
+        }
+
+        $this->assertNotEmpty($sizes);
+        $this->assertLessThan(20, max($sizes));
     }
 
     /**

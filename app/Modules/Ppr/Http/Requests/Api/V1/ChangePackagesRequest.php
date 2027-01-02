@@ -62,6 +62,20 @@ class ChangePackagesRequest extends PackageWriteRequest
         ];
     }
 
+    /**
+     * Only what the rules above read: the rest of each row is checked in checkRows(), and the validator would spell
+     * out everything in it.
+     */
+    public function validationData(): array
+    {
+        $packages = $this->body()['packages'] ?? null;
+
+        return is_array($packages) ? ['packages' => array_map(
+            fn (mixed $row) => is_array($row) ? array_map(MilestoneApiFields::firstOfList(...), Arr::only($row, ['id', 'external_reference'])) : $row,
+            $packages,
+        )] : Arr::only($this->body(), 'packages');
+    }
+
     public function after(): array
     {
         return [...parent::after(), $this->checkRows(...)];
@@ -129,9 +143,10 @@ class ChangePackagesRequest extends PackageWriteRequest
                 continue;
             }
 
-            $fields = Arr::except(PackageApiFields::tidy($row), 'milestones');
+            $fields = PackageApiFields::tidy(Arr::only($row, PackageApiFields::WRITABLE));
+            $milestones = array_map(MilestoneApiFields::withoutJunk(...), Arr::only($row, 'milestones'));
             $rules = [...PackageApiFields::rulesForChange($this->project(), $package, array_keys($fields), $lookups), ...$milestoneRules];
-            $rowValidator = Validators::make([...$fields, ...Arr::only($row, 'milestones')], $rules, $messages, $attributes);
+            $rowValidator = Validators::make([...$fields, ...$milestones], $rules, $messages, $attributes);
 
             if ($rowValidator->fails()) {
                 foreach ($rowValidator->errors()->messages() as $field => $fieldMessages) {

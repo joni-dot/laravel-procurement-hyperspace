@@ -37,6 +37,28 @@ final class MilestoneApiFields
     }
 
     /**
+     * The rows with no more than the rules need to refuse them, as Laravel's validator spells out everything in a
+     * list it checks: of the unknown keys one, and of a list sent as a value one item.
+     */
+    public static function withoutJunk(mixed $rows): mixed
+    {
+        $known = array_flip(['milestone_id', ...array_keys(MilestoneDateFields::rules())]);
+
+        return is_array($rows) ? array_map(fn (mixed $row) => is_array($row) ? [
+            ...array_map(self::firstOfList(...), array_intersect_key($row, $known)),
+            ...array_slice(array_fill_keys(array_keys(array_diff_key($row, $known)), null), 0, 1, preserve_keys: true),
+        ] : $row, $rows) : $rows;
+    }
+
+    /**
+     * An empty list stays one: "required" refuses it in other words.
+     */
+    public static function firstOfList(mixed $value): mixed
+    {
+        return is_array($value) && $value !== [] ? [0] : $value;
+    }
+
+    /**
      * @return array<string, string>
      */
     public static function messages(string $list): array
