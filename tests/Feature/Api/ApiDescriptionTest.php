@@ -196,7 +196,7 @@ class ApiDescriptionTest extends TestCase
 
                     $this->assertSame(
                         $max === null ? null : (int) substr($max, 4),
-                        $property['maxLength'] ?? $property['maxItems'] ?? $property['maximum'] ?? null,
+                        $property['maxLength'] ?? $property['maxItems'] ?? $property['maximum'] ?? collect($property['oneOf'] ?? [])->max('maximum'),
                         "{$where}: the limit of {$field}",
                     );
                 }
@@ -608,6 +608,35 @@ class ApiDescriptionTest extends TestCase
         ], ['suppliers:read', 'contracts:read']);
     }
 
+    public function test_certificate_write_answers_are_described()
+    {
+        $headers = $this->headersFor(['certificates:read', 'certificates:write']);
+        $supplier = Supplier::factory()->active()->create();
+        $type = CertificateType::factory()->create();
+        $ofArchived = Certificate::factory()->for(Supplier::factory()->archived())->for($type, 'type')->create();
+        $certificates = '/api/v1/certificates';
+        $certificate = '/api/v1/certificates/{certificate}';
+        $store = route('api.v1.certificates.store');
+        $bare = ['supplier_id' => $supplier->id, 'certificate_type_id' => $type->id];
+        $full = [...$bare, 'reference' => 'CERT-2026-0042', 'issued_on' => '2026-01-15', 'expires_on' => '2029-01-14'];
+
+        $added = $this->sendDescribed('POST', $certificates, $store, $full, $headers)->assertCreated();
+        $this->assertDescribed($added, $certificates, 'post');
+        $this->assertDescribed($this->sendDescribed('POST', $certificates, $store, $bare, $headers)->assertCreated(), $certificates, 'post');
+        $url = route('api.v1.certificates.update', $added->json('data.id'));
+        $this->assertDescribed($this->sendDescribed('PATCH', $certificate, $url, ['certificate_type_id' => $type->id, 'reference' => null, 'issued_on' => null, 'expires_on' => '2032-01-14'], $headers)->assertOk(), $certificate, 'patch');
+        $this->assertDescribed($this->sendDescribed('PATCH', $certificate, $url, [], $headers)->assertOk(), $certificate, 'patch');
+
+        $this->assertDescribed($this->postJson($store, ['supplier_id' => 0, 'file' => 'x'], $headers)->assertUnprocessable(), $certificates, 'post');
+        $this->assertDescribed($this->postJson($store, [...$bare, 'supplier_id' => $ofArchived->supplier_id], $headers)->assertConflict(), $certificates, 'post');
+        $this->assertDescribed($this->patchJson($url, ['expires_on' => 'soon', 'supplier_id' => $supplier->id], $headers)->assertUnprocessable(), $certificate, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.certificates.update', $ofArchived), ['reference' => 'X'], $headers)->assertConflict(), $certificate, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.certificates.update', 999999), [], $headers)->assertNotFound(), $certificate, 'patch');
+
+        // Reading alone is not enough to write.
+        $this->assertRefusalsDescribed([$certificates => $store, $certificate => $url], ['certificates:read'], [$certificates => 'post', $certificate => 'patch']);
+    }
+
     public function test_rating_answers_are_described()
     {
         $headers = $this->headersFor(['ratings:read']);
@@ -680,6 +709,35 @@ class ApiDescriptionTest extends TestCase
 
         // Restricted: every other scope together is still refused.
         $this->assertRefusalsDescribed([$spend => route('api.v1.spend.index')], array_values(array_diff(app(ApiScopes::class)->values(), ['spend:read'])));
+    }
+
+    public function test_spend_write_answers_are_described()
+    {
+        $headers = $this->headersFor(['spend:read', 'spend:write']);
+        $supplier = Supplier::factory()->active()->create();
+        $archived = Supplier::factory()->archived()->create();
+        $path = '/api/v1/suppliers/{supplier}/spend/{year}';
+        $url = route('api.v1.suppliers.spend.update', [$supplier, 2025]);
+
+        $this->assertDescribed($this->sendDescribed('PUT', $path, $url, ['amount' => 1234.56, 'currency_code' => 'EUR'], $headers)->assertCreated(), $path, 'put');
+        foreach (['9999999999998.99', 0, '0.5'] as $amount) {
+            $this->assertDescribed($this->sendDescribed('PUT', $path, $url, ['amount' => $amount, 'currency_code' => 'SEK'], $headers)->assertOk(), $path, 'put');
+        }
+
+        foreach (['1234,56', -1, '1.234'] as $amount) {
+            try {
+                $this->validator()->validate($this->describedRequest('PUT', $url, ['amount' => $amount, 'currency_code' => 'EUR']), $path, 'put');
+                $this->fail('The description let the amount '.json_encode($amount).' through.');
+            } catch (ValidationException) {
+                $this->assertDescribed($this->putJson($url, ['amount' => $amount, 'currency_code' => 'EUR'], $headers)->assertUnprocessable(), $path, 'put');
+            }
+        }
+        $this->assertDescribed($this->putJson(route('api.v1.suppliers.spend.update', [$supplier, 1999]), ['amount' => 1, 'currency_code' => 'EUR'], $headers)->assertUnprocessable(), $path, 'put');
+        $this->assertDescribed($this->putJson(route('api.v1.suppliers.spend.update', [$archived, 2025]), ['amount' => 1, 'currency_code' => 'EUR'], $headers)->assertConflict(), $path, 'put');
+        $this->assertDescribed($this->putJson(route('api.v1.suppliers.spend.update', [999999, 2025]), [], $headers)->assertNotFound(), $path, 'put');
+
+        // Reading alone is not enough to write.
+        $this->assertRefusalsDescribed([$path => $url], ['spend:read'], [$path => 'put']);
     }
 
     public function test_package_supplier_answers_are_described()

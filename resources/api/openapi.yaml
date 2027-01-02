@@ -41,7 +41,10 @@ tags:
       description: |
           Needs the scope `ratings:read` ("Read ratings"). Never the comment written with a rating or who rated.
     - name: Certificates
-      description: Needs the scope `certificates:read` ("Read certificates"). The certificate files are not served.
+      description: |
+          Reading needs the scope `certificates:read` ("Read certificates"). Adding and changing certificates needs
+          `certificates:write` ("Write certificates") as well. The certificate files are neither served nor taken, and
+          reminders are set in the app. Every change is recorded in the company's audit log under the API client's name.
     - name: Contracts
       description: |
           Needs the scope `contracts:read` ("Read contracts"). Contracts are restricted data: in the app only buyers
@@ -49,8 +52,9 @@ tags:
           currencies, notes, owners, files, comments or reminders.
     - name: Spend
       description: |
-          Needs the scope `spend:read` ("Read spend"). Spend is restricted data: in the app only buyers and admins
-          see it, and a client with this scope reads the spend of every supplier of the company.
+          Reading needs the scope `spend:read` ("Read spend"). Setting a supplier's spend for a year needs `spend:write`
+          ("Write spend") as well. Spend is restricted data: in the app only buyers and admins see it, and a client with
+          these scopes reaches the spend of every supplier of the company.
     - name: Projects
       description: |
           Needs the scope `projects:read` ("Read projects"). A client reads only the projects an admin picked
@@ -768,7 +772,76 @@ paths:
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
 
+        post:
+            tags: [Certificates]
+            operationId: addCertificate
+            summary: Add a certificate
+            description: |
+                Adds a certificate to a supplier, without a file. With an expiry date it gets the reminders the app's form
+                starts with (60 and 14 days before); people change them in the app.
+
+                **Sending again after a timeout:** when the supplier already has a certificate of the same type with the
+                same `reference` and the same expiry date, the request is refused (422 on `reference`). Without a
+                `reference` the same certificate can be added twice, so send the certificate number.
+            security:
+                - oauth2: ['certificates:read', 'certificates:write']
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            allOf:
+                                - $ref: '#/components/schemas/NewCertificateFields'
+                                - required: [supplier_id, certificate_type_id]
+                        example:
+                            supplier_id: 12
+                            certificate_type_id: 3
+                            reference: CERT-2026-0042
+                            issued_on: '2026-01-15'
+                            expires_on: '2029-01-14'
+            responses:
+                '201':
+                    description: The certificate was added. The answer is the certificate as `GET /api/v1/certificates/{certificate}` gives it.
+                    headers:
+                        Location:
+                            description: The new certificate's address in this API.
+                            required: true
+                            schema:
+                                type: string
+                                format: uri
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CertificateData'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '409':
+                    description: The supplier is archived. In the app nothing of an archived supplier can be changed until a person restores it.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Message'
+                            example:
+                                message: This supplier is archived. Restore it in the app to make changes.
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
     /api/v1/certificates/{certificate}:
+        parameters:
+            - name: certificate
+              in: path
+              required: true
+              description: The certificate's id.
+              schema:
+                  type: integer
         get:
             tags: [Certificates]
             operationId: getCertificate
@@ -776,13 +849,6 @@ paths:
             description: Certificates of archived suppliers are found too.
             security:
                 - oauth2: ['certificates:read']
-            parameters:
-                - name: certificate
-                  in: path
-                  required: true
-                  description: The certificate's id.
-                  schema:
-                      type: integer
             responses:
                 '200':
                     description: The certificate.
@@ -806,6 +872,56 @@ paths:
                     $ref: '#/components/responses/Forbidden'
                 '404':
                     $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+        patch:
+            tags: [Certificates]
+            operationId: changeCertificate
+            summary: Change a certificate
+            description: |
+                Only the fields sent change. `null` (or an empty text) empties a field; `certificate_type_id` can't be
+                emptied. A date sent alone is checked against the other one as it is stored. The file stays, and the
+                reminders move with a new expiry date; a certificate without reminders gets none. A certificate never moves
+                to another supplier.
+            security:
+                - oauth2: ['certificates:read', 'certificates:write']
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CertificateFields'
+                        example:
+                            expires_on: '2032-01-14'
+            responses:
+                '200':
+                    description: The certificate after the change, as `GET /api/v1/certificates/{certificate}` gives it.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CertificateData'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    description: The supplier is archived. In the app nothing of an archived supplier can be changed until a person restores it.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Message'
+                            example:
+                                message: This supplier is archived. Restore it in the app to make changes.
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
 
@@ -957,6 +1073,82 @@ paths:
                     $ref: '#/components/responses/Unauthenticated'
                 '403':
                     $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/suppliers/{supplier}/spend/{year}:
+        put:
+            tags: [Spend]
+            operationId: setSpend
+            summary: Set a supplier's spend for a year
+            description: |
+                A supplier has one amount per year: this adds it, or replaces the one that is there, so sending the same
+                request twice is harmless. Both fields are needed. Spend is deleted only in the app.
+            security:
+                - oauth2: ['spend:read', 'spend:write']
+            parameters:
+                - name: supplier
+                  in: path
+                  required: true
+                  description: The supplier's id (ours, not your supplier number).
+                  schema:
+                      type: integer
+                - name: year
+                  in: path
+                  required: true
+                  description: From 2000 to this year; another year is refused with 422 on `year`.
+                  schema:
+                      type: integer
+                      minimum: 2000
+                  example: 2025
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SpendFields'
+                        example:
+                            amount: '125000.00'
+                            currency_code: EUR
+            responses:
+                '200':
+                    description: The year's amount was replaced, or was already the same. The answer is the spend as `GET /api/v1/spend` lists it.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SpendData'
+                '201':
+                    description: The year had no amount yet, and now has this one.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SpendData'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    description: The supplier is archived. In the app nothing of an archived supplier can be changed until a person restores it.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Message'
+                            example:
+                                message: This supplier is archived. Restore it in the app to make changes.
                 '422':
                     $ref: '#/components/responses/ValidationFailed'
                 '429':
@@ -1311,8 +1503,10 @@ components:
                         'suppliers:write': 'Write suppliers (needs suppliers:read too): add suppliers and change their details, address, terms and categories. Not their status, archiving, risk, responsible buyer or notes.'
                         'ratings:read': 'Read ratings: every rating with its date, overall score and score per criterion, and the criteria with their weights. Not comments or who rated.'
                         'certificates:read': "Read certificates: every supplier's certificates with their dates and status, and the required certificates each supplier is missing. Not the files."
+                        'certificates:write': 'Write certificates (needs certificates:read too): add certificates and change their type, number and dates. Not their files or reminders, and not delete them.'
                         'contracts:read': 'Read contracts (restricted data: only buyers and admins see it in the app): titles, numbers, types, status, dates, renewal and notice terms. Not values, notes, owners, files or comments.'
                         'spend:read': "Read spend (restricted data: only buyers and admins see it in the app): each supplier's spend per year, with its currency."
+                        'spend:write': "Write spend (needs spend:read too; restricted data: only buyers and admins see it in the app): set each supplier's spend per year, with its currency. Not delete it."
                         'projects:read': 'Read projects: the projects an admin picked for the client, with their packages; with suppliers:read too, also the suppliers asked for a quote on each package and their status. No names of people, notes or the reasons typed for risk flags.'
                         'projects:write': 'Write projects (needs projects:read too): change the packages of the picked projects: title, description, category, status, purchase type, quantity and milestone dates. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.'
 
@@ -2013,6 +2207,57 @@ components:
                 created_at: '2026-01-16T09:00:00+00:00'
                 updated_at: '2026-01-16T09:00:00+00:00'
 
+        CertificateData:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data:
+                    $ref: '#/components/schemas/Certificate'
+
+        CertificateFields:
+            type: object
+            description: |
+                The fields of a certificate a system may change. An empty text counts as `null`. The file and the
+                reminders can't be set through the API.
+            additionalProperties: false
+            properties:
+                certificate_type_id:
+                    type: integer
+                    description: See `GET /api/v1/certificate-types`.
+                reference:
+                    type: [string, 'null']
+                    maxLength: 100
+                    description: The certificate number.
+                issued_on:
+                    $ref: '#/components/schemas/Date'
+                expires_on:
+                    type: [string, 'null']
+                    format: date
+                    description: Not before `issued_on`. A certificate without one never expires.
+
+        NewCertificateFields:
+            type: object
+            description: The fields of a new certificate, those of `CertificateFields` with its supplier.
+            additionalProperties: false
+            properties:
+                supplier_id:
+                    type: integer
+                    description: The supplier's id (ours, not your supplier number). It can't be changed later.
+                certificate_type_id:
+                    type: integer
+                    description: See `GET /api/v1/certificate-types`.
+                reference:
+                    type: [string, 'null']
+                    maxLength: 100
+                    description: The certificate number.
+                issued_on:
+                    $ref: '#/components/schemas/Date'
+                expires_on:
+                    type: [string, 'null']
+                    format: date
+                    description: Not before `issued_on`. A certificate without one never expires.
+
         MissingCertificates:
             type: object
             description: A supplier and the required certificate types it has no currently valid certificate of.
@@ -2091,6 +2336,32 @@ components:
                 currency_code: EUR
                 created_at: '2026-01-15T10:00:00+00:00'
                 updated_at: '2026-02-01T08:30:00+00:00'
+
+        SpendData:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data:
+                    $ref: '#/components/schemas/Spend'
+
+        SpendFields:
+            type: object
+            additionalProperties: false
+            required: [amount, currency_code]
+            properties:
+                amount:
+                    oneOf:
+                        - type: number
+                          minimum: 0
+                          maximum: 9999999999999
+                        - type: string
+                          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+                    description: |
+                        At most two decimals, as a number or as text with a decimal point (`1234.56` or `"1234.56"`). Stored
+                        exactly; a comma is refused.
+                currency_code:
+                    $ref: '#/components/schemas/Currency'
 
         Project:
             type: object

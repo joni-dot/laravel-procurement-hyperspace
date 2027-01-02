@@ -16,7 +16,7 @@ class ApiScopesTest extends TestCase
 {
     public function test_each_module_registers_its_own_scopes_in_the_order_the_modules_load()
     {
-        $this->assertSame(['suppliers:read', 'suppliers:write', 'ratings:read', 'certificates:read', 'contracts:read', 'spend:read', 'projects:read', 'projects:write'], app(ApiScopes::class)->values());
+        $this->assertSame(['suppliers:read', 'suppliers:write', 'ratings:read', 'certificates:read', 'certificates:write', 'contracts:read', 'spend:read', 'spend:write', 'projects:read', 'projects:write'], app(ApiScopes::class)->values());
     }
 
     public function test_tokens_can_be_issued_for_exactly_the_registered_scopes()
@@ -42,7 +42,7 @@ class ApiScopesTest extends TestCase
     {
         $restricted = array_values(array_filter(app(ApiScopes::class)->all(), fn (ApiScope $scope) => $scope->restricted));
 
-        $this->assertSame(['contracts:read', 'spend:read'], array_map(fn (ApiScope $scope) => $scope->value, $restricted));
+        $this->assertSame(['contracts:read', 'spend:read', 'spend:write'], array_map(fn (ApiScope $scope) => $scope->value, $restricted));
     }
 
     /**
@@ -52,7 +52,12 @@ class ApiScopesTest extends TestCase
     {
         $requiring = array_filter(app(ApiScopes::class)->all(), fn (ApiScope $scope) => $scope->requires !== []);
 
-        $this->assertSame(['suppliers:write' => ['suppliers:read'], 'projects:write' => ['projects:read']], array_combine(
+        $this->assertSame([
+            'suppliers:write' => ['suppliers:read'],
+            'certificates:write' => ['certificates:read'],
+            'spend:write' => ['spend:read'],
+            'projects:write' => ['projects:read'],
+        ], array_combine(
             array_map(fn (ApiScope $scope) => $scope->value, $requiring),
             array_map(fn (ApiScope $scope) => $scope->requires, $requiring),
         ));
