@@ -23,10 +23,11 @@ class GuardTokenEndpoint
 
     public function handle(Request $request, Closure $next): Response
     {
+        $request->attributes->set(self::class, true);
         $key = 'oauth-token-failures:'.$request->ip();
 
         if (RateLimiter::tooManyAttempts($key, self::MAX_FAILURES)) {
-            $this->log('warning', 'Blocked token request after repeated failures', $request, Response::HTTP_TOO_MANY_REQUESTS);
+            self::log('warning', 'Blocked token request after repeated failures', $request, Response::HTTP_TOO_MANY_REQUESTS);
 
             return response()->json(
                 ['error' => 'too_many_attempts', 'message' => __('Too many failed attempts. Try again later.')],
@@ -38,16 +39,24 @@ class GuardTokenEndpoint
         $response = $next($request);
 
         if ($response->isSuccessful()) {
-            $this->log('info', 'Access token issued', $request, $response->getStatusCode());
+            self::log('info', 'Access token issued', $request, $response->getStatusCode());
         } else {
             RateLimiter::hit($key, self::BLOCK_SECONDS);
-            $this->log('warning', 'Failed token request', $request, $response->getStatusCode());
+            self::log('warning', 'Failed token request', $request, $response->getStatusCode());
         }
 
         return $response;
     }
 
-    private function log(string $level, string $message, Request $request, int $status): void
+    /**
+     * Whether the request got this far, so it is in the log.
+     */
+    public static function hasLogged(Request $request): bool
+    {
+        return $request->attributes->has(self::class);
+    }
+
+    public static function log(string $level, string $message, Request $request, int $status): void
     {
         Log::channel('api')->log($level, $message, [
             'client_id' => self::loggable($request->getUser() ?? $request->input('client_id')),

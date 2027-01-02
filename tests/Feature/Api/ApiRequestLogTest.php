@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Http\Middleware\Api\AuthenticateApiClient;
+use App\Http\Middleware\Api\GuardTokenEndpoint;
 use App\Http\Middleware\Api\LogApiRequest;
 use App\Http\Middleware\Api\RequireApiScope;
 use App\Models\ApiClient;
@@ -188,6 +189,43 @@ class ApiRequestLogTest extends TestCase
         $this->getJson('/api/v1/suppliers?status=active', $headers)->assertOk();
 
         $this->assertSame([['status' => '(not logged)'], ['status' => '(not logged)'], ['status' => 'active']], array_map(fn (LogRecord $record) => $record->context['query'], $log->getRecords()));
+    }
+
+    /** Refused before the token endpoint sees them, which logs every other request for a token itself. */
+    public function test_token_requests_over_their_limit_are_logged_once_each_and_never_the_secret()
+    {
+        $client = $this->createApiClient();
+        $log = $this->captureApiLog();
+
+        foreach (range(1, 30) as $ignored) {
+            $this->requestToken($client->id, $client->plainSecret)->assertOk();
+        }
+        $this->assertCount(30, $log->getRecords());
+        $log->clear();
+
+        foreach (range(1, LogApiRequest::REFUSED_PER_MINUTE + 5) as $ignored) {
+            $this->requestToken($client->id, $client->plainSecret)->assertTooManyRequests();
+        }
+        $this->assertCount(LogApiRequest::REFUSED_PER_MINUTE, $log->getRecords());
+        $this->assertLogged($log, ['client_id' => $client->id, 'grant_type' => 'client_credentials', 'status' => 429, 'ip' => '127.0.0.1']);
+        $this->assertStringNotContainsString((string) $client->plainSecret, json_encode($log->getRecords(), JSON_THROW_ON_ERROR));
+
+        // They are no failed tries, so the client gets its next token as soon as the minute is over.
+        $this->travel(61)->seconds();
+        $this->requestToken($client->id, $client->plainSecret)->assertOk();
+    }
+
+    public function test_a_blocked_token_request_is_logged_once()
+    {
+        $client = $this->createApiClient();
+        foreach (range(1, GuardTokenEndpoint::MAX_FAILURES) as $ignored) {
+            $this->requestToken($client->id, 'wrong-secret')->assertUnauthorized();
+        }
+        $log = $this->captureApiLog();
+
+        $this->requestToken($client->id, $client->plainSecret)->assertTooManyRequests();
+
+        $this->assertCount(1, $log->getRecords());
     }
 
     private function captureApiLog(): TestHandler

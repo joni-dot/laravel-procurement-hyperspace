@@ -3,6 +3,8 @@
 namespace App\Modules\Ppr\Actions\Packages;
 
 use App\Modules\Ppr\Models\Package;
+use App\Modules\Ppr\Models\Project;
+use App\Modules\Ppr\Packages\PackageApiFields;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -19,10 +21,10 @@ class ChangeOpenPackage
 
     /**
      * @param  array<string, mixed>  $fields  only the fields sent, checked
-     * @param  bool  $isLocked  true when the caller holds the locks on the package, read since, and on its chosen category
+     * @param  bool  $isLocked  true when the caller holds the locks on the package, read since, and on its chosen category, and has checked that none it needs is emptied
      * @return bool whether anything changed
      *
-     * @throws ValidationException when the category was removed after the fields were checked
+     * @throws ValidationException when the category was removed, or the package got one it needs, after the fields were checked
      */
     public function handle(Package $package, array $fields, bool $isLocked = false): bool
     {
@@ -52,6 +54,8 @@ class ChangeOpenPackage
 
         if (isset($fields['category_id'])) {
             $this->lockChosenCategory->handle($current->project_id, $fields['category_id']);
+        } elseif (PackageApiFields::emptyCategoryOfMainPackage($current, $fields) && Project::query()->whereKey($current->project_id)->value('number_includes_category')) {
+            throw ValidationException::withMessages(['category_id' => PackageApiFields::messages()['category_id.required']]);
         }
 
         return $current;

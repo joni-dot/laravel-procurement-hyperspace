@@ -60,6 +60,33 @@ test('a file that is not really a PDF is rejected', async ({ page }) => {
     ).toBeVisible();
 });
 
+test('the same certificate added again is refused at its number, and what was typed stays', async ({
+    page,
+}) => {
+    await createSupplier(page, 'Same Certificate Supplier');
+    const dialog = page.getByRole('dialog');
+    const fillIn = async () => {
+        await page.getByRole('button', { name: 'Add certificate' }).click();
+        await dialog
+            .getByLabel('Type')
+            .selectOption({ label: seeded.requiredCertificate });
+        await dialog.getByLabel('Certificate number').fill('C-100');
+        await dialog.getByLabel('Expiry date').fill(daysFromToday(365));
+        await dialog.getByRole('button', { name: 'Save' }).click();
+    };
+
+    await fillIn();
+    await expect(dialog).toHaveCount(0);
+    await fillIn();
+
+    await expect(
+        dialog.getByText(
+            'This supplier already has a certificate of this type with this number and expiry date.',
+        ),
+    ).toBeVisible();
+    await expect(dialog.getByLabel('Certificate number')).toHaveValue('C-100');
+});
+
 test("the Add certificate dialog says where this supplier's reminders go", async ({
     page,
 }) => {

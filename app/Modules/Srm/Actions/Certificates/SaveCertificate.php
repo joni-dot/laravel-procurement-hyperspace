@@ -8,9 +8,11 @@ use App\Files\UploadedFileName;
 use App\Files\Uploads;
 use App\Modules\Srm\Actions\Reminders\SyncReminders;
 use App\Modules\Srm\Models\Certificate;
+use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Suppliers\CertificateFields;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 use Throwable;
 
@@ -37,6 +39,7 @@ class SaveCertificate
                 $replacedFilePath = $file ? $certificate->file_path : null;
                 $certificate->fill($attributes);
                 CertificateFields::checkDateOrder($certificate);
+                $this->refuseOneAddedBefore($certificate);
 
                 if ($file && $storedFilePath) {
                     $certificate->file_path = $storedFilePath;
@@ -80,6 +83,33 @@ class SaveCertificate
         if ($certificate->exists) {
             $current = Certificate::query()->lockForUpdate()->findOrFail($certificate->id);
             $certificate->setRawAttributes($current->getAttributes(), sync: true);
+        }
+    }
+
+    /**
+     * A person and a system, or two presses of Save, may add the same certificate at the same moment. The supplier is
+     * locked first, as the API does (WritableSupplier), so the second sees what the first saved. Only a number tells
+     * that it is the same one; a renewed certificate may keep its number, but not its expiry date.
+     */
+    private function refuseOneAddedBefore(Certificate $certificate): void
+    {
+        if ($certificate->exists || $certificate->reference === null) {
+            return;
+        }
+
+        Supplier::query()->whereKey($certificate->supplier_id)->lock('for no key update')->value('id');
+
+        $isAddedBefore = Certificate::query()
+            ->where('supplier_id', $certificate->supplier_id)
+            ->where('certificate_type_id', $certificate->certificate_type_id)
+            ->where('reference', $certificate->reference)
+            ->where('expires_on', $certificate->expires_on?->toDateString())
+            ->exists();
+
+        if ($isAddedBefore) {
+            throw ValidationException::withMessages([
+                'reference' => __('This supplier already has a certificate of this type with this number and expiry date.'),
+            ]);
         }
     }
 

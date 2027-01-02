@@ -5,6 +5,7 @@ use App\Http\Middleware\AddContentSecurityPolicy;
 use App\Http\Middleware\AddRequestContext;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\Api\LogApiRequest;
+use App\Http\Middleware\Api\LogTokenRequestsOverLimit;
 use App\Http\Middleware\Api\RequireApiScope;
 use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\EndSessionsWithOldPassword;
@@ -28,6 +29,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Sentry\Laravel\Integration;
@@ -88,6 +90,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: EnterCompany::class, prepend: EnsureUserIsActive::class);
         // The scope is checked before the record is looked up, or a client without it could tell which records exist.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireApiScope::class);
+        // Around the limit, or it would never see what the limit refuses.
+        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: LogTokenRequestsOverLimit::class);
 
         $middleware->web(append: [
             // Signs out every other session once the password changes.

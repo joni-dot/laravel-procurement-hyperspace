@@ -74,6 +74,19 @@ final class PackageApiFields
     }
 
     /**
+     * Whether the fields take away the category of a package whose number can show it. Ask again with the package
+     * locked: the rules let a package without a category stay without, and a person may choose its first one after
+     * they were checked.
+     *
+     * @param  array<string, mixed>  $fields  only the fields sent
+     */
+    public static function emptyCategoryOfMainPackage(Package $package, array $fields): bool
+    {
+        return array_key_exists('category_id', $fields) && $fields['category_id'] === null
+            && $package->category_id !== null && $package->parent_id === null;
+    }
+
+    /**
      * @return array<string, string>
      */
     public static function messages(): array
