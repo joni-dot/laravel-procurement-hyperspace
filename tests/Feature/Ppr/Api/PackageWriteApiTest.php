@@ -18,10 +18,12 @@ use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\PackageMilestone;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
@@ -576,6 +578,31 @@ class PackageWriteApiTest extends TestCase
         $this->project->forceFill(['number_includes_category' => false])->save();
         app(ChangeOpenPackage::class)->handle($asChecked, ['category_id' => null]);
         $this->assertNull($asChecked->fresh()?->category_id);
+    }
+
+    /** Laravel's validator spells out everything in a list it checks, so a megabyte of junk would cost seconds. */
+    public function test_junk_in_a_milestone_never_reaches_the_validators()
+    {
+        $junk = array_fill_keys(array_map(fn (int $number) => "junk{$number}", range(1, 500)), 1);
+        $order = $this->milestoneId('Order placed');
+        $sizes = [];
+        app('validator')->resolver(function (Translator $translator, array $data, mixed ...$rest) use (&$sizes): Validator {
+            $sizes[] = count($data, COUNT_RECURSIVE);
+
+            return new Validator($translator, $data, ...$rest);
+        });
+
+        foreach ([
+            'milestones.0' => ['milestones' => [['milestone_id' => $order, ...$junk]]],
+            'milestones.0.milestone_id' => ['milestones' => [['milestone_id' => $junk]]],
+            'milestones.0.forecast_date' => ['milestones' => [['milestone_id' => $order, 'forecast_date' => $junk]]],
+            'junk1' => $junk,
+        ] as $field => $body) {
+            $this->patchJson($this->milestonesUrl(), $body, $this->headers)->assertUnprocessable()->assertJsonValidationErrors([$field]);
+        }
+
+        $this->assertNotEmpty($sizes);
+        $this->assertLessThan(20, max($sizes));
     }
 
     private function addPackage(string $title, ?Package $parent = null, ?Project $project = null, ProjectCategory|false|null $category = false): Package

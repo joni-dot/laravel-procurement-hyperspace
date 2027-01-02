@@ -4,6 +4,7 @@ namespace App\Modules\Ppr\Http\Requests\Api\V1;
 
 use App\Concerns\ShortensLongLists;
 use App\Modules\Ppr\Packages\MilestoneApiFields;
+use Illuminate\Support\Arr;
 
 /**
  * Milestone dates and lead times another system sends for one package.
@@ -26,6 +27,16 @@ class ChangePackageMilestonesRequest extends PackageWriteRequest
     public function messages(): array
     {
         return MilestoneApiFields::messages('milestones');
+    }
+
+    /**
+     * The junk is left out first, as the validator took seconds to refuse a large body of it.
+     *
+     * @return array<string, mixed>
+     */
+    public function validationData(): array
+    {
+        return array_map(MilestoneApiFields::withoutJunk(...), Arr::only($this->body(), 'milestones'));
     }
 
     /**
