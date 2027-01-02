@@ -4,6 +4,7 @@ namespace App\Modules\Srm\Http\Requests\Api\V1;
 
 use App\Concerns\ShortensLongLists;
 use App\Http\Requests\Api\JsonWriteRequest;
+use App\Modules\Srm\Api\WritableSupplier;
 use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Suppliers\SupplierFields;
@@ -11,7 +12,6 @@ use App\Modules\Srm\Suppliers\SupplierRecordChecks;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Validator;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * A supplier another system adds (POST) or changes (PATCH). The fields are checked as in the supplier form
@@ -93,7 +93,12 @@ class WriteSupplierRequest extends JsonWriteRequest
 
     protected function prepareForValidation(): void
     {
-        $this->refuseArchivedSupplier();
+        $supplier = $this->supplier();
+
+        if ($supplier !== null) {
+            WritableSupplier::refuseArchived($supplier);
+        }
+
         parent::prepareForValidation();
         $this->shortenLongLists(['category_ids' => SupplierRecordChecks::MAX_CATEGORIES]);
 
@@ -145,15 +150,5 @@ class WriteSupplierRequest extends JsonWriteRequest
         $supplier = $this->route('supplier');
 
         return $supplier instanceof Supplier ? $supplier : null;
-    }
-
-    /**
-     * In the app an archived supplier is read-only until a person restores it (SupplierPolicy::update).
-     */
-    private function refuseArchivedSupplier(): void
-    {
-        if ($this->supplier()?->isArchived()) {
-            throw new ConflictHttpException(__('This supplier is archived. Restore it in the app to make changes.'));
-        }
     }
 }

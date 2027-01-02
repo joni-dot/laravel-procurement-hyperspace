@@ -65,12 +65,12 @@ test('an admin can add an API client, see its secret once and revoke it', async 
     await page.getByRole('button', { name: 'Add API client' }).click();
     const form = page.getByRole('dialog');
     await form.getByLabel('Name').fill('Browser Test Integration');
-    // Only the contracts and spend scopes give restricted data, and the dialog says so before they are ticked.
+    // Reading contracts and reading or writing spend give restricted data, and the dialog says so before they are ticked.
     await expect(
         form.getByText(
             'Restricted data: in the app, only buyers and admins see it.',
         ),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
     // Changing suppliers needs reading them: the two are ticked and unticked together.
     await expect(form.getByText('Needs Read suppliers.')).toBeVisible();
     await form.getByLabel('Write suppliers').check();
@@ -79,6 +79,16 @@ test('an admin can add an API client, see its secret once and revoke it', async 
     await expect(form.getByLabel('Write suppliers')).not.toBeChecked();
     await form.getByLabel('Read suppliers').check();
     await expect(form.getByLabel('Write suppliers')).not.toBeChecked();
+    for (const [write, read] of [
+        ['Write certificates', 'Read certificates'],
+        ['Write spend', 'Read spend'],
+    ]) {
+        await expect(form.getByText(`Needs ${read}.`)).toBeVisible();
+        await form.getByLabel(write).check();
+        await expect(form.getByLabel(read)).toBeChecked();
+        await form.getByLabel(read).uncheck();
+        await expect(form.getByLabel(write)).not.toBeChecked();
+    }
     await form.getByLabel('Responsible person').selectOption({ index: 1 });
     await form.getByRole('button', { name: 'Save' }).click();
 

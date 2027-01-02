@@ -20,6 +20,7 @@ final class TestSelection
         'tests/Unit/DemoDataSourceTest.php',
         'tests/Unit/ModuleBoundariesTest.php',
         'tests/Unit/NumberInputsTest.php',
+        'tests/Unit/Srm/CertificateReminderDefaultsTest.php',
         'tests/Unit/UiComponentImportsTest.php',
     ];
 

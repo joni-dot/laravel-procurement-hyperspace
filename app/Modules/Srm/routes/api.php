@@ -14,6 +14,7 @@ use App\Modules\Srm\Http\Controllers\Api\V1\ListMissingCertificatesController;
 use App\Modules\Srm\Http\Controllers\Api\V1\ListRatingCriteriaController;
 use App\Modules\Srm\Http\Controllers\Api\V1\ListSpendController;
 use App\Modules\Srm\Http\Controllers\Api\V1\RatingController;
+use App\Modules\Srm\Http\Controllers\Api\V1\SaveSpendController;
 use App\Modules\Srm\Http\Controllers\Api\V1\SupplierController;
 use Illuminate\Support\Facades\Route;
 
@@ -78,6 +79,13 @@ Route::name('api.')->group(function () {
                 ->middleware(RequireApiScope::for(SrmApiScopes::SPEND_READ))
                 ->name('spend.index');
 
+            // Anything but a four-digit year is not found; the request checks that it is one the app takes.
+            Route::put('suppliers/{supplier}/spend/{year}', SaveSpendController::class)
+                ->whereNumber('supplier')
+                ->where('year', '[0-9]{4}')
+                ->middleware([RequireApiScope::for(SrmApiScopes::SPEND_READ), RequireApiScope::for(SrmApiScopes::SPEND_WRITE)])
+                ->name('suppliers.spend.update');
+
             Route::get('certificates', [CertificateController::class, 'index'])
                 ->middleware(RequireApiScope::for(SrmApiScopes::CERTIFICATES_READ))
                 ->name('certificates.index');
@@ -86,6 +94,15 @@ Route::name('api.')->group(function () {
                 ->whereNumber('certificate')
                 ->middleware(RequireApiScope::for(SrmApiScopes::CERTIFICATES_READ))
                 ->name('certificates.show');
+
+            Route::post('certificates', [CertificateController::class, 'store'])
+                ->middleware([RequireApiScope::for(SrmApiScopes::CERTIFICATES_READ), RequireApiScope::for(SrmApiScopes::CERTIFICATES_WRITE)])
+                ->name('certificates.store');
+
+            Route::patch('certificates/{certificate}', [CertificateController::class, 'update'])
+                ->whereNumber('certificate')
+                ->middleware([RequireApiScope::for(SrmApiScopes::CERTIFICATES_READ), RequireApiScope::for(SrmApiScopes::CERTIFICATES_WRITE)])
+                ->name('certificates.update');
 
             Route::get('certificate-types', ListCertificateTypesController::class)
                 ->middleware(RequireApiScope::for(SrmApiScopes::CERTIFICATES_READ))
