@@ -3,8 +3,6 @@
 namespace App\Modules\Ppr\Actions\Packages;
 
 use App\Modules\Ppr\Models\Package;
-use App\Modules\Ppr\Models\ProjectCategory;
-use App\Modules\Ppr\Packages\PackageApiFields;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -14,7 +12,10 @@ use Illuminate\Validation\ValidationException;
  */
 class ChangeOpenPackage
 {
-    public function __construct(private readonly LockOpenPackage $lockOpenPackage) {}
+    public function __construct(
+        private readonly LockOpenPackage $lockOpenPackage,
+        private readonly LockChosenCategory $lockChosenCategory,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $fields  only the fields sent, checked
@@ -26,28 +27,16 @@ class ChangeOpenPackage
     {
         return DB::transaction(function () use ($package, $fields): bool {
             $current = $this->lockOpenPackage->handle($package);
-            $this->keepCategory($current, $fields['category_id'] ?? null);
+
+            if (isset($fields['category_id'])) {
+                $this->lockChosenCategory->handle($current->project_id, (int) $fields['category_id']);
+            }
+
             $current->fill($fields);
             $changes = $current->isDirty();
             $current->save();
 
             return $changes;
         });
-    }
-
-    /**
-     * Locks the chosen category, so nobody removes it before the package is saved with it.
-     */
-    private function keepCategory(Package $package, mixed $categoryId): void
-    {
-        if ($categoryId === null) {
-            return;
-        }
-
-        $exists = ProjectCategory::query()->where('project_id', $package->project_id)->whereKey($categoryId)->sharedLock()->value('id') !== null;
-
-        if (! $exists) {
-            throw ValidationException::withMessages(['category_id' => PackageApiFields::messages()['category_id.exists']]);
-        }
     }
 }

@@ -216,6 +216,36 @@ class PackageWriteApiTest extends TestCase
         $this->patchJson($this->packageUrl($sub), ['category_id' => null], $this->headers)->assertOk();
     }
 
+    public function test_the_reference_in_another_system_is_set_changed_and_emptied()
+    {
+        $this->addPackage('Pump')->forceFill(['external_reference' => 'PR-2'])->save();
+
+        $this->patchJson($this->packageUrl(), ['external_reference' => 'PR-1'], $this->headers)->assertOk()->assertJsonPath('data.external_reference', 'PR-1');
+        // Its own reference sent again is no clash.
+        $this->patchJson($this->packageUrl(), ['external_reference' => 'PR-1', 'unit' => 'pcs'], $this->headers)->assertOk();
+        foreach (['PR-2' => 'PR-2', 'too long' => str_repeat('a', 101), 'a number' => 7] as $reference) {
+            $this->patchJson($this->packageUrl(), ['external_reference' => $reference], $this->headers)->assertUnprocessable()->assertOnlyJsonValidationErrors(['external_reference']);
+        }
+        $this->assertSame('PR-1', $this->package->fresh()?->external_reference);
+
+        $this->patchJson($this->packageUrl(), ['external_reference' => null], $this->headers)->assertOk()->assertJsonPath('data.external_reference', null);
+    }
+
+    public function test_a_reference_taken_while_saving_is_refused_like_any_taken_reference()
+    {
+        $pump = $this->addPackage('Pump');
+        Package::updating(function (Package $package) use ($pump): void {
+            if ($package->is($this->package)) {
+                Package::query()->whereKey($pump->id)->update(['external_reference' => 'PR-1']);
+            }
+        });
+
+        $this->patchJson($this->packageUrl(), ['external_reference' => 'PR-1'], $this->headers)
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors(['external_reference' => 'Another package of this project already has this reference.']);
+        $this->assertNull($this->package->fresh()?->external_reference);
+    }
+
     public function test_closing_and_cancelling_stay_in_the_app()
     {
         foreach (['closed', 'cancelled'] as $status) {

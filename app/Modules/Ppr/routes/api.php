@@ -26,6 +26,7 @@ Route::name('api.')->group(function () {
 
                 // Writing needs reading too: the answer is the package as GET shows it.
                 Route::middleware(RequireApiScope::for(ProjectApiAccess::WRITE_SCOPE))->group(function () {
+                    Route::post('projects/{project}/packages', [PackageController::class, 'store'])->name('projects.packages.store');
                     Route::patch('projects/{project}/packages/{package}', [PackageController::class, 'update'])->name('projects.packages.update');
                     Route::patch('projects/{project}/packages/{package}/milestones', ChangePackageMilestonesController::class)->name('projects.packages.milestones.update');
                 });

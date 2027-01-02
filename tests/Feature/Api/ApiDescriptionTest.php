@@ -445,6 +445,7 @@ class ApiDescriptionTest extends TestCase
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'per_page' => 2]), $headers)->assertOk(), $packages);
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', $project), $headers)->assertOk()->assertJsonCount(4, 'data'), $packages);
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'status' => 'cancelled']), $headers)->assertOk(), $packages);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'external_reference' => 'PR-1']), $headers)->assertOk(), $packages);
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', $bare), $headers)->assertOk()->assertJsonCount(0, 'data'), $packages);
 
         $package = '/api/v1/projects/{project}/packages/{package}';
@@ -479,10 +480,21 @@ class ApiDescriptionTest extends TestCase
         $url = route('api.v1.projects.packages.update', [$project, $child]);
         $datesUrl = route('api.v1.projects.packages.milestones.update', [$project, $child]);
         $ids = $project->milestones()->pluck('id')->all();
+        $packages = '/api/v1/projects/{project}/packages';
+        $addUrl = route('api.v1.projects.packages.store', $project);
+
+        $this->assertDescribed($this->sendDescribed('POST', $packages, $addUrl, [
+            'title' => 'Windings', 'external_reference' => 'PR-2', 'parent_id' => $parent->id, 'category_id' => null, 'description' => 'Copper',
+            'status' => 'planned', 'purchase_type' => 'material', 'quantity' => 2.125, 'unit' => 'pcs',
+        ], $headers)->assertCreated(), $packages, 'post');
+        $this->assertDescribed($this->sendDescribed('POST', $packages, $addUrl, ['title' => 'Crane', 'external_reference' => 'PR-3', 'category_id' => $child->category_id], $headers)->assertCreated(), $packages, 'post');
+        $this->assertDescribed($this->postJson($addUrl, ['external_reference' => 'PR-3', 'notes' => 'Internal'], $headers)->assertUnprocessable(), $packages, 'post');
+        $this->assertDescribed($this->postJson(route('api.v1.projects.packages.store', $hidden), [], $headers)->assertNotFound(), $packages, 'post');
+        $this->assertDescribed($this->postJson($addUrl, ['title' => 'Part', 'external_reference' => 'PR-4', 'parent_id' => $cancelled->id], $headers)->assertConflict(), $packages, 'post');
 
         $this->assertDescribed($this->sendDescribed('PATCH', $package, $url, [
             'title' => 'Core T1', 'description' => null, 'category_id' => $child->category_id, 'status' => 'tendering',
-            'purchase_type' => 'material', 'quantity' => 2.125, 'unit' => 'pcs',
+            'purchase_type' => 'material', 'quantity' => 2.125, 'unit' => 'pcs', 'external_reference' => 'PR-1',
         ], $headers)->assertOk(), $package, 'patch');
         $this->assertDescribed($this->sendDescribed('PATCH', $package, $url, [], $headers)->assertOk(), $package, 'patch');
         $this->assertDescribed($this->sendDescribed('PATCH', $milestones, $datesUrl, ['milestones' => [
@@ -498,16 +510,22 @@ class ApiDescriptionTest extends TestCase
         $this->assertDescribed($this->patchJson(route('api.v1.projects.packages.milestones.update', [$project, $cancelled]), [], $headers)->assertConflict(), $milestones, 'patch');
 
         // Reading alone is not enough to write.
-        $this->assertRefusalsDescribed([$package => $url, $milestones => $datesUrl], ['projects:read'], [$package => 'patch', $milestones => 'patch']);
+        $this->assertRefusalsDescribed(
+            [$packages => $addUrl, $package => $url, $milestones => $datesUrl],
+            ['projects:read'],
+            [$packages => 'post', $package => 'patch', $milestones => 'patch'],
+        );
     }
 
     /** The statuses a system may set are all but the finished ones, which only people set. */
     public function test_the_described_statuses_a_package_can_be_given_are_the_unfinished_ones()
     {
-        $this->assertSame(
-            array_values(array_map(fn (PackageStatus $status) => $status->value, array_filter(PackageStatus::cases(), fn (PackageStatus $status) => ! $status->isFinished()))),
-            $this->description()['components']['schemas']['PackageFields']['properties']['status']['enum'],
-        );
+        foreach (['PackageFields', 'NewPackage'] as $schema) {
+            $this->assertSame(
+                array_values(array_map(fn (PackageStatus $status) => $status->value, array_filter(PackageStatus::cases(), fn (PackageStatus $status) => ! $status->isFinished()))),
+                $this->description()['components']['schemas'][$schema]['properties']['status']['enum'],
+            );
+        }
     }
 
     public function test_contract_answers_are_described()

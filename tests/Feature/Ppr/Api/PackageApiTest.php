@@ -59,6 +59,7 @@ class PackageApiTest extends TestCase
             'purchase_type' => PurchaseType::Equipment,
             'quantity' => '2.5',
             'unit' => 'pcs',
+            'external_reference' => 'PR-4711',
             'notes' => 'Internal: supplier is slow',
             'owner_id' => $owner->id,
             'buyer_id' => $buyer->id,
@@ -74,6 +75,7 @@ class PackageApiTest extends TestCase
             ->assertJsonPath('as_of', '2027-03-10')
             ->assertJsonPath('data.id', $transformer->id)
             ->assertJsonPath('data.number', $transformer->number)
+            ->assertJsonPath('data.external_reference', 'PR-4711')
             ->assertJsonPath('data.parent_id', null)
             ->assertJsonPath('data.title', 'Main transformer')
             ->assertJsonPath('data.description', 'Oil-filled')
@@ -94,7 +96,7 @@ class PackageApiTest extends TestCase
 
         $this->assertSame(['data', 'as_of'], array_keys($response->json()));
         $this->assertSame([
-            'id', 'number', 'parent_id', 'title', 'description', 'category', 'status', 'purchase_type', 'quantity', 'unit',
+            'id', 'number', 'external_reference', 'parent_id', 'title', 'description', 'category', 'status', 'purchase_type', 'quantity', 'unit',
             'flagged', 'finished', 'risk', 'need_date', 'expected_need_date', 'float_days',
             'expected_need_date_with_sub_packages', 'float_days_with_sub_packages', 'milestones', 'created_at', 'updated_at',
         ], array_keys($response->json('data')));
@@ -230,9 +232,27 @@ class PackageApiTest extends TestCase
             ->assertJsonPath('data.*.id', [$ordered->id]);
     }
 
+    public function test_the_list_finds_a_package_by_its_exact_reference_in_the_other_system()
+    {
+        $wanted = $this->addPackage('Wanted');
+        $wanted->forceFill(['external_reference' => 'PR-1'])->save();
+        $this->addPackage('Longer')->forceFill(['external_reference' => 'PR-10'])->save();
+        $zero = $this->addPackage('Zero');
+        $zero->forceFill(['external_reference' => '0'])->save();
+        $this->addPackage('Without');
+        $elsewhere = Project::factory()->create();
+        Package::factory()->for($elsewhere)->create(['external_reference' => 'PR-1']);
+
+        foreach ([['PR-1', [$wanted->id]], ['0', [$zero->id]], ['pr-1', []], ['PR-%', []], ['PR-2', []]] as [$reference, $found]) {
+            $this->assertSame($found, $this->getJson(route('api.v1.projects.packages.index', ['project' => $this->project->id, 'external_reference' => $reference]), $this->headers)
+                ->assertOk()
+                ->json('data.*.id'));
+        }
+    }
+
     public function test_invalid_filters_and_paging_are_rejected()
     {
-        foreach ([['status' => 'nope'], ['status' => ['ordered']], ['per_page' => 0], ['per_page' => 201], ['cursor' => 'garbage']] as $query) {
+        foreach ([['status' => 'nope'], ['status' => ['ordered']], ['external_reference' => ['PR-1']], ['external_reference' => str_repeat('a', 101)], ['per_page' => 0], ['per_page' => 201], ['cursor' => 'garbage']] as $query) {
             $this->getJson(route('api.v1.projects.packages.index', ['project' => $this->project->id, ...$query]), $this->headers)
                 ->assertUnprocessable();
         }
