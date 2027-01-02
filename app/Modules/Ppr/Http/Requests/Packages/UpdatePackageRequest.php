@@ -47,7 +47,7 @@ class UpdatePackageRequest extends FormRequest
     {
         return [
             ...PackageFields::messages(),
-            'category_id.exists' => __('This category was removed. Choose another one.'),
+            'category_id.exists' => PackageFields::categoryRemoved(),
             'owner_id.exists' => __('Choose a project member who may own packages.'),
             'buyer_id.exists' => __('Choose a project member who is a buyer or project manager.'),
             ...$this->decimalCommaMessages(PackageFields::QUANTITY_DECIMALS, 'quantity'),
