@@ -4,6 +4,7 @@ namespace Tests\Feature\Ppr\Api;
 
 use App\Models\User;
 use App\Modules\Ppr\Actions\Packages\CreatePackage;
+use App\Modules\Ppr\Actions\Packages\UpdatePackageMilestones;
 use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Dashboard\ProjectAttention;
 use App\Modules\Ppr\Enums\PackageStatus;
@@ -56,7 +57,9 @@ class PackageFiltersApiTest extends TestCase
         $dated = $this->addPackage('Dated');
         $this->travelTo('2027-03-11 08:00:00');
         $renamed->update(['title' => 'New name']);
-        $dated->touchQuietly();
+        app(UpdatePackageMilestones::class)->handle($dated, [[
+            'id' => $this->project->milestones()->firstOrFail()->id, 'planned_date' => null, 'forecast_date' => '2027-05-01', 'actual_date' => null, 'lead_days' => null,
+        ]], mayChangePlannedDates: false);
 
         $this->assertSame([$renamed->id, $dated->id], $this->idsFor(['updated_since' => '2027-03-11T08:00:00+00:00']));
         // The offset counts: this is 07:30 and 08:30 in UTC.
@@ -170,6 +173,23 @@ class PackageFiltersApiTest extends TestCase
         ])));
     }
 
+    /** A project has thousands of ids, and a package added after they were read would be missing. */
+    public function test_only_the_risk_filters_look_the_risks_up_before_the_page()
+    {
+        $this->packagesOfEveryRisk();
+        $isPage = fn (string $sql) => str_contains($sql, 'as flagged from "packages"');
+        $isRisks = fn (string $sql) => str_contains($sql, 'owner_deactivated_at');
+
+        $plain = $this->queriesOf($this->listUrl(['status' => 'draft']));
+        $this->assertLessThan(array_find_key($plain, $isRisks), array_find_key($plain, $isPage));
+        $this->assertStringNotContainsString('"id" in', (string) array_find($plain, $isPage));
+
+        foreach (['overdue', 'at_risk'] as $filter) {
+            $filtered = $this->queriesOf($this->listUrl([$filter => 'false']));
+            $this->assertGreaterThan(array_find_key($filtered, $isRisks), array_find_key($filtered, $isPage));
+        }
+    }
+
     /**
      * One need date months away keeps a package without risk; the project has an owner and a buyer for it.
      *
@@ -230,11 +250,19 @@ class PackageFiltersApiTest extends TestCase
 
     private function countQueries(string $url): int
     {
+        return count($this->queriesOf($url));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function queriesOf(string $url): array
+    {
         DB::flushQueryLog();
         DB::enableQueryLog();
         $this->getJson($url, $this->headers)->assertOk();
         DB::disableQueryLog();
 
-        return count(DB::getQueryLog());
+        return array_column(DB::getQueryLog(), 'query');
     }
 }

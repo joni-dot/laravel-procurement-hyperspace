@@ -27,6 +27,11 @@ class ListPackagesRequest extends CursorPagedRequest
         ];
     }
 
+    public function filtersByRisk(): bool
+    {
+        return $this->has('overdue') || $this->has('at_risk');
+    }
+
     /**
      * Whether a package with this risk passes the "overdue" and "at_risk" filters. Each is yes, no or not sent.
      */
