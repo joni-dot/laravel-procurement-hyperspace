@@ -75,7 +75,11 @@ class PprServiceProvider extends ServiceProvider
 
     private function registerApiScopes(): void
     {
-        $this->callAfterResolving(ApiScopes::class, fn (ApiScopes $scopes) => $scopes->register($this->app->make(ProjectApiAccess::class)->scope()));
+        $this->callAfterResolving(ApiScopes::class, function (ApiScopes $scopes): void {
+            $access = $this->app->make(ProjectApiAccess::class);
+            $scopes->register($access->scope());
+            $scopes->register($access->writeScope());
+        });
 
         // Each package request works out the whole project, so these have a lower limit than the API's own.
         RateLimiter::for('api-packages', fn (Request $request) => Limit::perMinute(PackageController::REQUESTS_PER_MINUTE)

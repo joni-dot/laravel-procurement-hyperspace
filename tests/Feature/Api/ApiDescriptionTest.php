@@ -466,6 +466,50 @@ class ApiDescriptionTest extends TestCase
         ], ['suppliers:read']);
     }
 
+    public function test_package_write_answers_are_described()
+    {
+        $project = Project::factory()->withDefaultMilestones()->create(['code' => 'P100']);
+        $hidden = Project::factory()->create();
+        $client = $this->createApiClient(['projects:read', 'projects:write']);
+        app(ProjectApiAccess::class)->replace($client, [$project->id]);
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($client)];
+        [$parent, $child, $empty, $cancelled] = $this->packagesIn($project);
+        $package = '/api/v1/projects/{project}/packages/{package}';
+        $milestones = $package.'/milestones';
+        $url = route('api.v1.projects.packages.update', [$project, $child]);
+        $datesUrl = route('api.v1.projects.packages.milestones.update', [$project, $child]);
+        $ids = $project->milestones()->pluck('id')->all();
+
+        $this->assertDescribed($this->sendDescribed('PATCH', $package, $url, [
+            'title' => 'Core T1', 'description' => null, 'category_id' => $child->category_id, 'status' => 'tendering',
+            'purchase_type' => 'material', 'quantity' => 2.125, 'unit' => 'pcs',
+        ], $headers)->assertOk(), $package, 'patch');
+        $this->assertDescribed($this->sendDescribed('PATCH', $package, $url, [], $headers)->assertOk(), $package, 'patch');
+        $this->assertDescribed($this->sendDescribed('PATCH', $milestones, $datesUrl, ['milestones' => [
+            ['milestone_id' => $ids[1], 'planned_date' => '2027-01-10', 'forecast_date' => null, 'actual_date' => null, 'lead_days' => 14],
+            ['milestone_id' => $ids[2]],
+        ]], $headers)->assertOk(), $milestones, 'patch');
+
+        $this->assertDescribed($this->patchJson($url, ['title' => '', 'status' => 'closed', 'notes' => 'Internal'], $headers)->assertUnprocessable(), $package, 'patch');
+        $this->assertDescribed($this->patchJson($datesUrl, ['milestones' => [['milestone_id' => 0]]], $headers)->assertUnprocessable(), $milestones, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.projects.packages.update', [$hidden, $child]), [], $headers)->assertNotFound(), $package, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.projects.packages.milestones.update', [$hidden, $child]), [], $headers)->assertNotFound(), $milestones, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.projects.packages.update', [$project, $cancelled]), [], $headers)->assertConflict(), $package, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.projects.packages.milestones.update', [$project, $cancelled]), [], $headers)->assertConflict(), $milestones, 'patch');
+
+        // Reading alone is not enough to write.
+        $this->assertRefusalsDescribed([$package => $url, $milestones => $datesUrl], ['projects:read'], [$package => 'patch', $milestones => 'patch']);
+    }
+
+    /** The statuses a system may set are all but the finished ones, which only people set. */
+    public function test_the_described_statuses_a_package_can_be_given_are_the_unfinished_ones()
+    {
+        $this->assertSame(
+            array_values(array_map(fn (PackageStatus $status) => $status->value, array_filter(PackageStatus::cases(), fn (PackageStatus $status) => ! $status->isFinished()))),
+            $this->description()['components']['schemas']['PackageFields']['properties']['status']['enum'],
+        );
+    }
+
     public function test_contract_answers_are_described()
     {
         $headers = $this->headersFor(['contracts:read']);

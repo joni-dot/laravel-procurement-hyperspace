@@ -39,11 +39,18 @@ class UpdatePackageMilestones
                 ->get(['id', 'name'])
                 ->keyBy('id');
 
+            $changed = false;
+
             foreach ($rows as $row) {
                 $milestone = $existing->get($row['id']) ?? $this->newMilestone($package, $row['id']);
                 $this->knowsItsRecords($milestone, $package, $projectMilestones);
                 $this->fill($milestone, $row, $mayChangePlannedDates);
-                $this->saveOrDelete($milestone);
+                $changed = $this->saveOrDelete($milestone) || $changed;
+            }
+
+            // The dates are rows of their own, but for a system that syncs by updated_at they are part of the package.
+            if ($changed) {
+                $package->touchQuietly();
             }
         });
     }
@@ -81,13 +88,25 @@ class UpdatePackageMilestones
         }
     }
 
-    private function saveOrDelete(PackageMilestone $milestone): void
+    /**
+     * @return bool whether anything changed
+     */
+    private function saveOrDelete(PackageMilestone $milestone): bool
     {
         if (! $milestone->isEmpty()) {
+            $changes = $milestone->isDirty();
             $milestone->save();
-        } elseif ($milestone->exists) {
-            $this->clear($milestone);
+
+            return $changes;
         }
+
+        if ($milestone->exists) {
+            $this->clear($milestone);
+
+            return true;
+        }
+
+        return false;
     }
 
     /**
