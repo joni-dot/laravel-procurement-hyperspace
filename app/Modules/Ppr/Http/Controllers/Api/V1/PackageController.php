@@ -35,13 +35,17 @@ class PackageController extends Controller
         $project = $this->pickedProject($request, $project);
         $today = now('UTC')->toDateString();
         $reference = $request->validated('external_reference');
+        [$schedules, $risks] = PackageResource::workOut($project, $today);
         $packages = $project->packages()
             ->tap(PackageResource::selectWhatItShows(...))
             ->when($request->validated('status'), fn ($query, $status) => $query->where('status', $status))
             ->when($reference !== null, fn ($query) => $query->where('external_reference', $reference))
+            ->when($request->validated('category_id') !== null, fn ($query) => $query->where('category_id', $request->integer('category_id')))
+            ->when($request->updatedSince(), fn ($query, $since) => $query->where('updated_at', '>=', $since))
+            // Only packages worked out above: one added in the meantime is there on the next read.
+            ->whereIntegerInRaw('id', array_keys(array_filter($risks, $request->findsRisk(...))))
             ->orderBy('id')
             ->cursorPaginate($request->perPage());
-        [$schedules, $risks] = PackageResource::workOut($project, $today);
 
         return response()->json([
             'data' => $packages->getCollection()->map(fn (Package $package) => new PackageResource($package, $schedules, $risks[$package->id])),

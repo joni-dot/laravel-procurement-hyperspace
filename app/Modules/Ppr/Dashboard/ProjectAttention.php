@@ -74,7 +74,7 @@ final readonly class ProjectAttention
             $tiles['open'] += (int) $this->isOpen($row);
             $tiles['red'] += (int) ($risk->level === RiskLevel::Red);
             $tiles['amber'] += (int) ($risk->level === RiskLevel::Amber);
-            $tiles['overdue'] += (int) $risk->has(RiskReason::Overdue);
+            $tiles['overdue'] += (int) $risk->isOverdue();
             $tiles['dueSoon'] += (int) $this->isDueSoon($row);
             $tiles['missingPeople'] += (int) self::missesPeople($risk);
             $tiles['noNeedDate'] += (int) $risk->has(RiskReason::NoNeedDate);

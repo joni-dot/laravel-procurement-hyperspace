@@ -1043,7 +1043,9 @@ paths:
             tags: [Projects]
             operationId: listProjectPackages
             summary: List a project's packages
-            description: Every package of the project, cancelled and closed ones too, ordered by id.
+            description: |
+                Every package of the project, cancelled and closed ones too, ordered by id. The filters can be combined;
+                a package must pass all of them.
             security:
                 - oauth2: ['projects:read']
             parameters:
@@ -1059,6 +1061,36 @@ paths:
                       type: string
                       minLength: 1
                       maxLength: 100
+                - name: category_id
+                  in: query
+                  description: Only packages in this category. A category of another project gives an empty list; sent empty, it is refused with 422.
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: overdue
+                  in: query
+                  description: '`true`: only packages with the risk reason `overdue`, as the project dashboard counts them. `false`: only the others. Sent empty, it is refused with 422.'
+                  schema:
+                      type: string
+                      enum: ['true', 'false', '1', '0']
+                - name: at_risk
+                  in: query
+                  description: '`true`: only packages with the risk level `amber` or `red`, as the project dashboard counts them. `false`: only those with the level `none`. Sent empty, it is refused with 422.'
+                  schema:
+                      type: string
+                      enum: ['true', 'false', '1', '0']
+                - name: updated_since
+                  in: query
+                  description: |
+                      Only packages whose own fields (also those kept in the app, such as the owner or notes) or typed-in milestone dates
+                      changed at or after this time (ISO 8601; the offset counts). It does not see what the app works out:
+                      `risk`, `overdue`, `expected_date`, `latest_date` and the float also change as days pass, or through other
+                      packages, the project's settings or the chosen supplier, without the package itself changing. Neither does it see a renamed category or
+                      a milestone added to, moved in or removed from the project. So also read the whole list now and then, or ask
+                      for `at_risk=true` and `overdue=true` when you need today's risk.
+                  schema:
+                      type: string
+                  example: '2026-11-01T00:00:00+00:00'
                 - $ref: '#/components/parameters/PerPage'
                 - $ref: '#/components/parameters/Cursor'
             responses:
