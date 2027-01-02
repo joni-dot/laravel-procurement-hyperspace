@@ -39,20 +39,23 @@ class ApiRequestLogTest extends TestCase
     }
 
     /** Laravel sorts middleware by its own list, so the order written in a routes file is not the order they run in. */
-    public function test_every_api_route_logs_first_and_checks_the_scope_before_looking_records_up()
+    public function test_every_api_route_checks_every_scope_before_looking_records_up()
     {
         // Building the kernel gives the router its middleware groups and the order to sort them in.
         $this->app->make(Kernel::class);
         $routes = array_filter(Router::getRoutes()->getRoutes(), fn (Route $route) => str_starts_with($route->uri(), 'api/v1/'));
         $this->assertGreaterThan(20, count($routes));
+        $expected = [AuthenticateApiClient::class, ThrottleRequests::class, RequireApiScope::class, SubstituteBindings::class];
 
         foreach ($routes as $route) {
-            $order = array_values(array_unique(array_filter(
+            $order = array_values(array_filter(
                 array_map(fn (string $middleware) => Str::before($middleware, ':'), Router::gatherRouteMiddleware($route)),
-                fn (string $middleware) => in_array($middleware, [LogApiRequest::class, AuthenticateApiClient::class, ThrottleRequests::class, RequireApiScope::class, SubstituteBindings::class], true),
-            )));
+                fn (string $middleware) => in_array($middleware, $expected, true),
+            ));
+            // Several limits or scopes in a row count as one step.
+            $steps = array_values(array_filter($order, fn (string $middleware, int $index) => $middleware !== ($order[$index - 1] ?? null), ARRAY_FILTER_USE_BOTH));
 
-            $this->assertSame([LogApiRequest::class, AuthenticateApiClient::class, ThrottleRequests::class, RequireApiScope::class, SubstituteBindings::class], $order, (string) $route->getName());
+            $this->assertSame($expected, $steps, (string) $route->getName());
         }
     }
 
@@ -78,6 +81,7 @@ class ApiRequestLogTest extends TestCase
         $this->getJson('/api/v1/suppliers/1')->assertUnauthorized();
         $this->getJson('/api/v1/suppliers/'.str_repeat('9', 5000))->assertUnauthorized();
 
+        $this->assertCount(3, $log->getRecords());
         $this->assertLogged($log, ['path' => 'api/v1/suppliers', 'status' => 401, 'client_id' => null, 'company_id' => null, 'query' => []]);
         $this->assertLogged($log, ['path' => 'api/v1/suppliers/1', 'status' => 401, 'client_id' => null, 'company_id' => null, 'query' => []]);
         $this->assertLessThan(250, max(array_map(fn (LogRecord $record) => strlen($record->context['path']), $log->getRecords())));
@@ -105,6 +109,85 @@ class ApiRequestLogTest extends TestCase
         foreach (['certificates' => 403, 'suppliers/999999' => 404, 'suppliers' => 429, 'categories' => 403] as $path => $status) {
             $this->assertLogged($log, ['path' => "api/v1/{$path}", 'status' => $status, 'client_id' => $client->id, 'company_id' => $this->company->id]);
         }
+    }
+
+    /** No route answers these, so nothing of a route runs: not even the sign-in, so no client is named. */
+    public function test_calls_that_reach_no_endpoint_are_logged_too()
+    {
+        $headers = $this->headersFor($this->createApiClient());
+        $log = $this->captureApiLog();
+
+        $this->deleteJson('/api/v1/suppliers', [], $headers)->assertMethodNotAllowed();
+        $this->getJson('/api/v1/projects/9999999999999999999', $headers)->assertNotFound();
+        $this->getJson('/api/v1/nothing', $headers)->assertNotFound();
+        $this->getJson('/api/v1/someone@example.com', $headers)->assertNotFound();
+        $this->postJson('/api/v1/suppliers', ['name' => "a\0b"], $headers)->assertBadRequest();
+
+        $this->assertCount(5, $log->getRecords());
+        foreach ([['DELETE', 'suppliers', 405], ['GET', 'projects/9999999999999999999', 404], ['GET', 'nothing', 404], ['POST', 'suppliers', 400]] as [$method, $path, $status]) {
+            $this->assertLogged($log, ['method' => $method, 'path' => "api/v1/{$path}", 'status' => $status, 'client_id' => null]);
+        }
+        $this->assertLogged($log, ['path' => '(not logged)', 'status' => 404]);
+    }
+
+    public function test_only_the_api_is_logged_here()
+    {
+        $log = $this->captureApiLog();
+
+        $this->get('/login')->assertOk();
+
+        $this->assertCount(0, $log->getRecords());
+    }
+
+    /** The log is kept for 90 days, so nobody may fill the disk with calls that are refused anyway. */
+    public function test_refused_calls_stop_filling_the_log_once_there_are_many()
+    {
+        $client = $this->createApiClient();
+        $headers = $this->headersFor($client);
+        $log = $this->captureApiLog();
+
+        foreach (range(1, LogApiRequest::REFUSED_PER_MINUTE + 5) as $ignored) {
+            $this->getJson('/api/v1/suppliers/1')->assertUnauthorized();
+        }
+        $this->assertCount(LogApiRequest::REFUSED_PER_MINUTE, $log->getRecords());
+
+        // Another address has its own count, and so has a client over its limit; what it did before is all there.
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.7'])->getJson('/api/v1/suppliers/1')->assertUnauthorized();
+        $this->assertCount(LogApiRequest::REFUSED_PER_MINUTE + 1, $log->getRecords());
+        $log->clear();
+
+        foreach (range(1, ApiServiceProvider::REQUESTS_PER_MINUTE + LogApiRequest::REFUSED_PER_MINUTE + 5) as $ignored) {
+            $this->getJson('/api/v1/suppliers/999999', $headers);
+        }
+        $this->assertCount(ApiServiceProvider::REQUESTS_PER_MINUTE + LogApiRequest::REFUSED_PER_MINUTE, $log->getRecords());
+    }
+
+    /** Refused before the request limit counts it, for as long as its token lasts. */
+    public function test_a_suspended_companys_client_stops_filling_the_log_too()
+    {
+        $headers = $this->headersFor($this->createApiClient());
+        $this->company->forceFill(['suspended_at' => now()])->save();
+        $this->forgetRememberedClients();
+        $log = $this->captureApiLog();
+
+        foreach (range(1, LogApiRequest::REFUSED_PER_MINUTE + 5) as $ignored) {
+            $this->getJson('/api/v1/suppliers', $headers)->assertForbidden();
+        }
+
+        $this->assertCount(LogApiRequest::REFUSED_PER_MINUTE, $log->getRecords());
+    }
+
+    /** A refused value is whatever was typed; one that was accepted is an id, a number, a date or a fixed choice. */
+    public function test_the_filters_of_a_refused_call_are_logged_by_name_only()
+    {
+        $headers = $this->headersFor($this->createApiClient());
+        $log = $this->captureApiLog();
+
+        $this->getJson('/api/v1/suppliers?status=someone@example.com', $headers)->assertUnprocessable();
+        $this->getJson('/api/v1/certificates?status=someone@example.com', $headers)->assertForbidden();
+        $this->getJson('/api/v1/suppliers?status=active', $headers)->assertOk();
+
+        $this->assertSame([['status' => '(not logged)'], ['status' => '(not logged)'], ['status' => 'active']], array_map(fn (LogRecord $record) => $record->context['query'], $log->getRecords()));
     }
 
     private function captureApiLog(): TestHandler

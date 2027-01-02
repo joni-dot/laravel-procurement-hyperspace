@@ -2,7 +2,6 @@
 
 use App\Http\CheckRouteIds;
 use App\Http\Middleware\Api\AuthenticateApiClient;
-use App\Http\Middleware\Api\LogApiRequest;
 use App\Http\Middleware\Api\RequireApiScope;
 use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Http\Controllers\Api\V1\ChangePackageMilestonesController;
@@ -16,7 +15,7 @@ use Illuminate\Support\Facades\Route;
 Route::name('api.')->group(function () {
     Route::prefix('v1')
         ->name('v1.')
-        ->middleware([LogApiRequest::class, AuthenticateApiClient::class, 'throttle:api', 'cache.headers:no_store;private', RequireApiScope::for(ProjectApiAccess::SCOPE)])
+        ->middleware([AuthenticateApiClient::class, 'throttle:api', 'cache.headers:no_store;private', RequireApiScope::for(ProjectApiAccess::SCOPE)])
         ->where(['project' => CheckRouteIds::ID_PATTERN, 'package' => CheckRouteIds::ID_PATTERN])
         ->group(function () {
             Route::get('projects', [ProjectController::class, 'index'])->name('projects.index');

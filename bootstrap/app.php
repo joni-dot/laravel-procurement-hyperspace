@@ -22,7 +22,6 @@ use App\Http\Middleware\RefuseVisitorsWithTooManyFailedSignIns;
 use App\Http\Middleware\RequireSecondFactorForSignInChanges;
 use App\Http\Responses\ErrorAnswers;
 use App\Monitoring\SecurityEvents;
-use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -46,6 +45,8 @@ return Application::configure(basePath: dirname(__DIR__))
         then: fn () => Route::group([], __DIR__.'/../routes/health.php'),
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // After TrustProxies, so the logged address is the caller's, and before anything of the app refuses a call.
+        $middleware->append(LogApiRequest::class);
         $middleware->append([AddSecurityHeaders::class, AddContentSecurityPolicy::class, RefuseInvalidText::class]);
         // After TrustProxies, so the logged address is the visitor's (docs/monitoring.md).
         $middleware->append(AddRequestContext::class);
@@ -85,9 +86,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // EnsureUserIsActive marks the request as checked (SessionChecks).
         $middleware->prependToPriorityList(before: EnterCompany::class, prepend: EndOutdatedSessions::class);
         $middleware->prependToPriorityList(before: EnterCompany::class, prepend: EnsureUserIsActive::class);
-        // The API's log wraps everything that can refuse a call, so those are logged too. The scope is checked before
-        // the record is looked up, or a client without it could tell which records exist.
-        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: LogApiRequest::class);
+        // The scope is checked before the record is looked up, or a client without it could tell which records exist.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireApiScope::class);
 
         $middleware->web(append: [
