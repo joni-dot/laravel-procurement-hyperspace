@@ -724,7 +724,7 @@ class ApiDescriptionTest extends TestCase
             $this->assertDescribed($this->sendDescribed('PUT', $path, $url, ['amount' => $amount, 'currency_code' => 'SEK'], $headers)->assertOk(), $path, 'put');
         }
 
-        foreach (['1234,56', -1, '1.234'] as $amount) {
+        foreach (['1234,56', -1, '1.234', '+5', '5.', '.5', '-0'] as $amount) {
             try {
                 $this->validator()->validate($this->describedRequest('PUT', $url, ['amount' => $amount, 'currency_code' => 'EUR']), $path, 'put');
                 $this->fail('The description let the amount '.json_encode($amount).' through.');

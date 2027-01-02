@@ -9,6 +9,7 @@ use App\Models\ApiClient;
 use App\Models\Company;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Models\SupplierSpend;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -90,6 +91,8 @@ class SpendWriteApiTest extends TestCase
             'a number floats cannot hold' => ['1234567890123.45', '1234567890123.45'],
             'one decimal' => ['0.1', '0.10'],
             'zero' => ['0', '0.00'],
+            'minus zero as a number' => ['-0', '0.00'],
+            'cents as text' => ['"0.5"', '0.50'],
             'a number with an exponent' => ['1.25e3', '1250.00'],
         ];
     }
@@ -122,6 +125,10 @@ class SpendWriteApiTest extends TestCase
             'a list' => ['[1]'],
             'true' => ['true'],
             'a word' => ['"much"'],
+            'a plus sign' => ['"+5"'],
+            'no digit after the point' => ['"5."'],
+            'no digit before the point' => ['".5"'],
+            'minus zero as text' => ['"-0"'],
         ];
     }
 
@@ -217,8 +224,8 @@ class SpendWriteApiTest extends TestCase
     }
 
     /**
-     * Two requests for a new year wait for each other on the supplier, so the second finds the first's amount
-     * instead of adding the year again, which the database refuses.
+     * Two requests for a new year wait for each other on the supplier. The lock is the weaker one that lets the app's
+     * form add a record of the supplier meanwhile: with "for update" the two waited for each other for good.
      */
     public function test_the_supplier_is_locked_before_the_year_is_looked_up()
     {
@@ -227,11 +234,44 @@ class SpendWriteApiTest extends TestCase
         $queries = collect(DB::getQueryLog())->pluck('query');
         DB::disableQueryLog();
 
-        $lock = $queries->search(fn (string $sql) => str_contains($sql, 'from "suppliers"') && str_contains($sql, 'for update'));
+        $lock = $queries->search(fn (string $sql) => str_contains($sql, 'from "suppliers"') && str_ends_with($sql, 'for no key update'));
         $lookup = $queries->search(fn (string $sql) => str_contains($sql, 'from "supplier_spends"'));
         $this->assertNotFalse($lock);
         $this->assertNotFalse($lookup);
         $this->assertLessThan($lookup, $lock);
+        $this->assertFalse($queries->contains(fn (string $sql) => str_contains($sql, 'from "suppliers"') && str_ends_with($sql, 'for update')));
+    }
+
+    /**
+     * The app's form doesn't wait for the API, so it can add the year just after the API looked for it.
+     */
+    public function test_a_year_a_person_adds_meanwhile_is_replaced_or_left_when_it_is_the_same()
+    {
+        foreach ([2024 => ['amount' => '100.00', 'changed' => true], 2025 => ['amount' => '200.00', 'changed' => false]] as $year => $added) {
+            $entries = AuditEntry::query()->count();
+            $this->addAfterTheLookup($year, $added['amount']);
+
+            $this->send($year, ['amount' => 200, 'currency_code' => 'EUR'])->assertOk()->assertJsonPath('data.amount', '200.00');
+
+            $spend = $this->supplier->spends()->where('year', $year)->sole();
+            $this->assertSame('200.00', $spend->amount);
+            $this->assertSame($added['changed'], $spend->updated_at?->toDateString() !== '2026-01-01');
+            $this->assertSame($added['changed'] ? ['updated'] : [], AuditEntry::query()->orderBy('id')->skip($entries)->take(5)->pluck('event')->all());
+        }
+    }
+
+    private function addAfterTheLookup(int $year, string $amount): void
+    {
+        $added = false;
+        DB::listen(function (QueryExecuted $query) use (&$added, $year, $amount): void {
+            if (! $added && str_contains($query->sql, 'from "supplier_spends"') && in_array($year, $query->bindings)) {
+                $added = true;
+                DB::table('supplier_spends')->insert([
+                    'company_id' => $this->company->id, 'supplier_id' => $this->supplier->id, 'year' => $year,
+                    'amount' => $amount, 'currency_code' => 'EUR', 'created_at' => '2026-01-01', 'updated_at' => '2026-01-01',
+                ]);
+            }
+        });
     }
 
     /**

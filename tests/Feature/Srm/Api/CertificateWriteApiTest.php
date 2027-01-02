@@ -390,7 +390,7 @@ class CertificateWriteApiTest extends TestCase
      */
     private function supplierLock(Collection $queries): int
     {
-        $lock = $queries->search(fn (string $sql) => str_contains($sql, 'from "suppliers"') && str_contains($sql, 'for update'));
+        $lock = $queries->search(fn (string $sql) => str_contains($sql, 'from "suppliers"') && str_ends_with($sql, 'for no key update'));
         $this->assertIsInt($lock);
 
         return $lock;

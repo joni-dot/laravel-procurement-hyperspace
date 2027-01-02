@@ -20,8 +20,8 @@ class SaveSpend
         return DB::transaction(function () use ($supplierId, $year, $attributes): SupplierSpend {
             $supplier = WritableSupplier::lock($supplierId);
 
-            $spend = $supplier->spends()->lockForUpdate()->firstOrNew(['year' => $year]);
-            $spend->fill($attributes)->save();
+            // Also finds the year when a person adds it in the app between the lookup and the insert.
+            $spend = $supplier->spends()->lockForUpdate()->updateOrCreate(['year' => $year], $attributes);
 
             return $spend->setRelation('supplier', $supplier);
         });

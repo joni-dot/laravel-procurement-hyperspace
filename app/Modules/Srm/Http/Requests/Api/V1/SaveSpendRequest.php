@@ -25,7 +25,10 @@ class SaveSpendRequest extends JsonWriteRequest
      */
     public function rules(): array
     {
-        return Arr::only(SpendFields::rules(), self::WRITABLE);
+        $rules = Arr::only(SpendFields::rules(), self::WRITABLE);
+
+        // Laravel also takes "+5", "5.", ".5" and "-0" for numbers. Last, so a number below zero is told so.
+        return [...$rules, 'amount' => [...$rules['amount'], 'regex:/^[0-9]+(\.[0-9]+)?$/D']];
     }
 
     /**
@@ -52,7 +55,7 @@ class SaveSpendRequest extends JsonWriteRequest
     {
         $plainNumber = __('Send a number with a decimal point and at most 2 decimals, such as 1234.56.');
 
-        return ['amount.numeric' => $plainNumber, 'amount.decimal' => $plainNumber];
+        return array_fill_keys(['amount.numeric', 'amount.decimal', 'amount.regex'], $plainNumber);
     }
 
     /**
@@ -80,7 +83,8 @@ class SaveSpendRequest extends JsonWriteRequest
 
         // PHP writes a float as text with 14 digits, which would round a large amount; JSON keeps every digit.
         if (is_float($amount) && is_finite($amount)) {
-            $this->json()->set('amount', json_encode($amount, JSON_THROW_ON_ERROR));
+            // Adding zero turns the number -0 into 0.
+            $this->json()->set('amount', json_encode($amount + 0.0, JSON_THROW_ON_ERROR));
         }
     }
 }

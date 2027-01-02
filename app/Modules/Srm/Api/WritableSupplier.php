@@ -13,12 +13,15 @@ final class WritableSupplier
 {
     /**
      * Call inside the transaction that saves. Requests of one system that change the same supplier's records wait
-     * for each other here, so the second sees what the first saved. A record the app adds meanwhile waits too,
-     * because PostgreSQL checks its link to the supplier.
+     * for each other here, so the second sees what the first saved, and so does archiving the supplier.
+     *
+     * A record a person adds in the app meanwhile doesn't wait, so the caller must expect one. "For update" would
+     * make it wait, as PostgreSQL checks its link to the supplier after adding it: a request that then adds the same
+     * record waits for the person's, and the person's for the request, until the database ends one of them.
      */
     public static function lock(int $supplierId): Supplier
     {
-        $supplier = Supplier::query()->lockForUpdate()->findOrFail($supplierId);
+        $supplier = Supplier::query()->lock('for no key update')->findOrFail($supplierId);
         self::refuseArchived($supplier);
 
         return $supplier;
