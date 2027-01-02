@@ -148,7 +148,7 @@
     "Add member": "Add member",
     "Add milestone": "Add milestone",
     "Add package": "Add package",
-    "Add packages to the picked projects and change them: title, description, category, status, purchase type, quantity, reference in the other system and milestone dates. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.": "Add packages to the picked projects and change them: title, description, category, status, purchase type, quantity, reference in the other system and milestone dates. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.",
+    "Add packages to the picked projects and change them: title, description, category, status, purchase type, quantity, reference in the other system and milestone dates. With Read suppliers too, also add suppliers to packages and change their status. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.": "Add packages to the picked projects and change them: title, description, category, status, purchase type, quantity, reference in the other system and milestone dates. With Read suppliers too, also add suppliers to packages and change their status. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.",
     "Add passkey": "Add passkey",
     "Add rating": "Add rating",
     "Add reminder": "Add reminder",
