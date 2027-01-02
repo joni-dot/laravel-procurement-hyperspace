@@ -4,6 +4,8 @@ use App\Auth\SignedOutMessage;
 use App\Http\Middleware\AddContentSecurityPolicy;
 use App\Http\Middleware\AddRequestContext;
 use App\Http\Middleware\AddSecurityHeaders;
+use App\Http\Middleware\Api\LogApiRequest;
+use App\Http\Middleware\Api\RequireApiScope;
 use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\EndSessionsWithOldPassword;
 use App\Http\Middleware\EnsurePlatformAdmin;
@@ -20,6 +22,7 @@ use App\Http\Middleware\RefuseVisitorsWithTooManyFailedSignIns;
 use App\Http\Middleware\RequireSecondFactorForSignInChanges;
 use App\Http\Responses\ErrorAnswers;
 use App\Monitoring\SecurityEvents;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -82,6 +85,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // EnsureUserIsActive marks the request as checked (SessionChecks).
         $middleware->prependToPriorityList(before: EnterCompany::class, prepend: EndOutdatedSessions::class);
         $middleware->prependToPriorityList(before: EnterCompany::class, prepend: EnsureUserIsActive::class);
+        // The API's log wraps everything that can refuse a call, so those are logged too. The scope is checked before
+        // the record is looked up, or a client without it could tell which records exist.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: LogApiRequest::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireApiScope::class);
 
         $middleware->web(append: [
             // Signs out every other session once the password changes.

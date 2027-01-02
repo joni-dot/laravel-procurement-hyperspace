@@ -9,10 +9,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Reflector;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Keeps a record of who read what through the API, including refused requests.
+ * Keeps a record of who read or changed what through the API, including refused requests. It runs before everything
+ * that can refuse one (the priority list in bootstrap/app.php).
  */
 class LogApiRequest
 {
@@ -21,6 +23,11 @@ class LogApiRequest
      */
     private const array HIDDEN_QUERY_KEYS = ['access_token', 'client_secret', 'token'];
 
+    /**
+     * Real addresses are far shorter; one made of thousands of digits must not fill the log.
+     */
+    private const int MAX_PATH_LENGTH = 200;
+
     private const string NOT_LOGGED = '(not logged)';
 
     public function handle(Request $request, Closure $next): Response
@@ -28,13 +35,15 @@ class LogApiRequest
         $startedAt = hrtime(true);
 
         $response = $next($request);
+        $client = $request->attributes->get(ApiClient::class);
 
         Log::channel('api')->info('API request', [
-            'client_id' => $request->attributes->get(ApiClient::class)?->id,
-            'company_id' => $request->attributes->get(ApiClient::class)?->company_id,
+            'client_id' => $client?->id,
+            'company_id' => $client?->company_id,
             'method' => $request->method(),
-            'path' => $request->path(),
-            'query' => $this->query($request),
+            'path' => Str::limit($request->path(), self::MAX_PATH_LENGTH),
+            // Anyone can call without a token and put anything there, so then not even the names are kept.
+            'query' => $client === null ? [] : $this->query($request),
             'status' => $response->getStatusCode(),
             'ip' => $request->ip(),
             'duration_ms' => intdiv(hrtime(true) - $startedAt, 1_000_000),
