@@ -445,6 +445,7 @@ class ApiDescriptionTest extends TestCase
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'per_page' => 2]), $headers)->assertOk(), $packages);
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', $project), $headers)->assertOk()->assertJsonCount(4, 'data'), $packages);
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'status' => 'cancelled']), $headers)->assertOk(), $packages);
+        $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', [$project, 'external_reference' => 'PR-1']), $headers)->assertOk(), $packages);
         $this->assertDescribed($this->getJson(route('api.v1.projects.packages.index', $bare), $headers)->assertOk()->assertJsonCount(0, 'data'), $packages);
 
         $package = '/api/v1/projects/{project}/packages/{package}';
@@ -479,10 +480,21 @@ class ApiDescriptionTest extends TestCase
         $url = route('api.v1.projects.packages.update', [$project, $child]);
         $datesUrl = route('api.v1.projects.packages.milestones.update', [$project, $child]);
         $ids = $project->milestones()->pluck('id')->all();
+        $packages = '/api/v1/projects/{project}/packages';
+        $addUrl = route('api.v1.projects.packages.store', $project);
+
+        $this->assertDescribed($this->sendDescribed('POST', $packages, $addUrl, [
+            'title' => 'Windings', 'external_reference' => 'PR-2', 'parent_id' => $parent->id, 'category_id' => null, 'description' => 'Copper',
+            'status' => 'planned', 'purchase_type' => 'material', 'quantity' => 2.125, 'unit' => 'pcs',
+        ], $headers)->assertCreated(), $packages, 'post');
+        $this->assertDescribed($this->sendDescribed('POST', $packages, $addUrl, ['title' => 'Crane', 'external_reference' => 'PR-3', 'category_id' => $child->category_id], $headers)->assertCreated(), $packages, 'post');
+        $this->assertDescribed($this->postJson($addUrl, ['external_reference' => 'PR-3', 'notes' => 'Internal'], $headers)->assertUnprocessable(), $packages, 'post');
+        $this->assertDescribed($this->postJson(route('api.v1.projects.packages.store', $hidden), [], $headers)->assertNotFound(), $packages, 'post');
+        $this->assertDescribed($this->postJson($addUrl, ['title' => 'Part', 'external_reference' => 'PR-4', 'parent_id' => $cancelled->id], $headers)->assertConflict(), $packages, 'post');
 
         $this->assertDescribed($this->sendDescribed('PATCH', $package, $url, [
             'title' => 'Core T1', 'description' => null, 'category_id' => $child->category_id, 'status' => 'tendering',
-            'purchase_type' => 'material', 'quantity' => 2.125, 'unit' => 'pcs',
+            'purchase_type' => 'material', 'quantity' => 2.125, 'unit' => 'pcs', 'external_reference' => 'PR-1',
         ], $headers)->assertOk(), $package, 'patch');
         $this->assertDescribed($this->sendDescribed('PATCH', $package, $url, [], $headers)->assertOk(), $package, 'patch');
         $this->assertDescribed($this->sendDescribed('PATCH', $milestones, $datesUrl, ['milestones' => [
@@ -498,16 +510,22 @@ class ApiDescriptionTest extends TestCase
         $this->assertDescribed($this->patchJson(route('api.v1.projects.packages.milestones.update', [$project, $cancelled]), [], $headers)->assertConflict(), $milestones, 'patch');
 
         // Reading alone is not enough to write.
-        $this->assertRefusalsDescribed([$package => $url, $milestones => $datesUrl], ['projects:read'], [$package => 'patch', $milestones => 'patch']);
+        $this->assertRefusalsDescribed(
+            [$packages => $addUrl, $package => $url, $milestones => $datesUrl],
+            ['projects:read'],
+            [$packages => 'post', $package => 'patch', $milestones => 'patch'],
+        );
     }
 
     /** The statuses a system may set are all but the finished ones, which only people set. */
     public function test_the_described_statuses_a_package_can_be_given_are_the_unfinished_ones()
     {
-        $this->assertSame(
-            array_values(array_map(fn (PackageStatus $status) => $status->value, array_filter(PackageStatus::cases(), fn (PackageStatus $status) => ! $status->isFinished()))),
-            $this->description()['components']['schemas']['PackageFields']['properties']['status']['enum'],
-        );
+        foreach (['PackageFields', 'NewPackage'] as $schema) {
+            $this->assertSame(
+                array_values(array_map(fn (PackageStatus $status) => $status->value, array_filter(PackageStatus::cases(), fn (PackageStatus $status) => ! $status->isFinished()))),
+                $this->description()['components']['schemas'][$schema]['properties']['status']['enum'],
+            );
+        }
     }
 
     public function test_contract_answers_are_described()
@@ -779,6 +797,45 @@ class ApiDescriptionTest extends TestCase
         // Each of the two scopes alone is refused; the refusals helper then checks the rest with the other one.
         $this->assertDescribed($this->getJson(route('api.v1.projects.package-suppliers.index', $project), $this->headersFor(['projects:read']))->assertForbidden(), $path);
         $this->assertRefusalsDescribed([$path => route('api.v1.projects.package-suppliers.index', $project)], ['suppliers:read']);
+    }
+
+    public function test_package_supplier_write_answers_are_described()
+    {
+        $project = Project::factory()->create();
+        $hidden = Project::factory()->create();
+        $scopes = ['projects:read', 'suppliers:read', 'projects:write'];
+        $client = $this->createApiClient($scopes);
+        app(ProjectApiAccess::class)->replace($client, [$project->id]);
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($client)];
+        $package = Package::factory()->for($project)->create();
+        $cancelled = Package::factory()->for($project)->create(['status' => PackageStatus::Cancelled]);
+        $onCancelled = PackageSupplier::factory()->for($cancelled)->create();
+        [$first, $second] = Supplier::factory()->active()->count(2)->create()->all();
+        $list = '/api/v1/projects/{project}/package-suppliers';
+        $entry = $list.'/{packageSupplier}';
+        $addUrl = route('api.v1.projects.package-suppliers.store', $project);
+
+        $added = $this->sendDescribed('POST', $list, $addUrl, ['package_id' => $package->id, 'supplier_id' => $first->id, 'status' => 'chosen'], $headers)->assertCreated();
+        $this->assertDescribed($added, $list, 'post');
+        $this->assertDescribed($this->sendDescribed('POST', $list, $addUrl, ['package_id' => $package->id, 'supplier_id' => $second->id], $headers)->assertCreated(), $list, 'post');
+        $url = route('api.v1.projects.package-suppliers.update', [$project, $added->json('data.id')]);
+        $this->assertDescribed($this->sendDescribed('PATCH', $entry, $url, ['status' => 'declined'], $headers)->assertOk(), $entry, 'patch');
+        $this->assertDescribed($this->sendDescribed('PATCH', $entry, $url, [], $headers)->assertOk(), $entry, 'patch');
+
+        $this->assertDescribed($this->postJson($addUrl, ['package_id' => $package->id, 'supplier_id' => $first->id, 'note' => 'Internal'], $headers)->assertUnprocessable(), $list, 'post');
+        $this->assertDescribed($this->patchJson($url, ['status' => 'won'], $headers)->assertUnprocessable(), $entry, 'patch');
+        $this->assertDescribed($this->postJson(route('api.v1.projects.package-suppliers.store', $hidden), [], $headers)->assertNotFound(), $list, 'post');
+        $this->assertDescribed($this->patchJson(route('api.v1.projects.package-suppliers.update', [$project, 999999]), [], $headers)->assertNotFound(), $entry, 'patch');
+        $this->assertDescribed($this->postJson($addUrl, ['package_id' => $cancelled->id, 'supplier_id' => $first->id], $headers)->assertConflict(), $list, 'post');
+        $this->assertDescribed($this->patchJson(route('api.v1.projects.package-suppliers.update', [$project, $onCancelled]), [], $headers)->assertConflict(), $entry, 'patch');
+
+        // Any two of the three scopes are not enough; the refusals helper then checks the rest with two of them.
+        foreach ($scopes as $missing) {
+            $withoutOne = $this->headersFor(array_values(array_diff($scopes, [$missing])));
+            $this->assertDescribed($this->postJson($addUrl, [], $withoutOne)->assertForbidden(), $list, 'post');
+            $this->assertDescribed($this->patchJson($url, [], $withoutOne)->assertForbidden(), $entry, 'patch');
+        }
+        $this->assertRefusalsDescribed([$list => $addUrl, $entry => $url], ['projects:read', 'suppliers:read'], [$list => 'post', $entry => 'patch']);
     }
 
     public function test_category_answers_are_described()

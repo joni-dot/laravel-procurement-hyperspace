@@ -16,9 +16,10 @@ class ChangePackageRequest extends PackageWriteRequest
      */
     public function rules(): array
     {
-        $rules = PackageApiFields::rules($this->projectIfKnown(), isTopLevel: $this->packageIfKnown()?->parent_id === null);
+        $package = $this->packageIfKnown();
+        $rules = PackageApiFields::rules($this->projectIfKnown(), isTopLevel: $package?->parent_id === null, package: $package);
 
-        return $this->packageIfKnown() === null ? $rules : Arr::only($rules, array_keys($this->body()));
+        return $package === null ? $rules : Arr::only($rules, array_keys($this->body()));
     }
 
     /**
@@ -44,7 +45,7 @@ class ChangePackageRequest extends PackageWriteRequest
      */
     public function fields(): array
     {
-        return $this->validated();
+        return PackageApiFields::withWholeIds($this->validated());
     }
 
     protected function prepareForValidation(): void

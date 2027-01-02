@@ -25,7 +25,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class PackageResource extends JsonResource
 {
     public const array COLUMNS = [
-        'id', 'project_id', 'parent_id', 'number', 'category_id', 'title', 'description', 'status',
+        'id', 'project_id', 'parent_id', 'number', 'external_reference', 'category_id', 'title', 'description', 'status',
         'purchase_type', 'quantity', 'unit', 'created_at', 'updated_at',
     ];
 
@@ -86,6 +86,7 @@ class PackageResource extends JsonResource
         return [
             'id' => $package->id,
             'number' => $package->number,
+            'external_reference' => $package->external_reference,
             'parent_id' => $package->parent_id,
             'title' => $package->title,
             'description' => $package->description,

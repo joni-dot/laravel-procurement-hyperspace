@@ -5,12 +5,13 @@ namespace App\Modules\Sourcing\Actions;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Sourcing\Enums\QuoteStatus;
 use App\Modules\Sourcing\Models\PackageSupplier;
+use App\Modules\Sourcing\Suppliers\PackageSupplierChecks;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Adds a supplier to a package, or changes its status and note. Choosing a supplier moves the one chosen
+ * Adds a supplier to a package, or changes its status, its note or both. Choosing a supplier moves the one chosen
  * before back to "Offer received", so a package keeps at most one.
  */
 class SavePackageSupplier
@@ -22,47 +23,54 @@ class SavePackageSupplier
      *
      * A saved one is read again inside the lock: it was loaded before, and someone may have changed its status
      * meanwhile (choosing another supplier moves it back to "Offer received"). Saved from the old copy, choosing it
-     * again would look like no change and leave the package with no chosen supplier.
+     * again would look like no change and leave the package with no chosen supplier. Only the fields saved are read:
+     * the API changes the status without ever reading the note, and a note left out keeps what it says now.
      *
      * @param  PackageSupplier  $candidate  a new one with its package and supplier set, or one already saved
+     * @param  array{status?: QuoteStatus, note?: string|null}  $fields  the fields to save; a new one needs its status
      * @return QuoteStatus|null its status just before this save; null for a new one
      *
      * @throws ValidationException when someone else added the same supplier meanwhile
      * @throws ModelNotFoundException when someone else removed it meanwhile
      */
-    public function handle(PackageSupplier $candidate, QuoteStatus $status, ?string $note): ?QuoteStatus
+    public function handle(PackageSupplier $candidate, array $fields): ?QuoteStatus
     {
-        return DB::transaction(function () use ($candidate, $status, $note): ?QuoteStatus {
+        return DB::transaction(function () use ($candidate, $fields): ?QuoteStatus {
             Package::query()->whereKey($candidate->package_id)->lockForUpdate()->value('id');
 
-            if (! $candidate->exists && $this->isAlreadyOnThePackage($candidate)) {
+            if (! $candidate->exists && PackageSupplierChecks::isOnThePackage($candidate->supplier_id, $candidate->package_id)) {
                 throw ValidationException::withMessages(['supplier_id' => __('This supplier is already on the package.')]);
             }
 
-            $previousStatus = $candidate->exists ? $candidate->refresh()->status : null;
+            $previousStatus = $candidate->exists ? $this->readAgain($candidate, $fields)->status : null;
 
-            if ($status === QuoteStatus::Chosen) {
+            if (($fields['status'] ?? null) === QuoteStatus::Chosen) {
                 $this->unchooseOthers($candidate);
             }
 
-            $candidate->fill(['status' => $status, 'note' => $note])->save();
+            $candidate->fill($fields)->save();
 
             return $previousStatus;
         });
     }
 
-    private function isAlreadyOnThePackage(PackageSupplier $candidate): bool
+    /**
+     * @param  array{status?: QuoteStatus, note?: string|null}  $fields
+     */
+    private function readAgain(PackageSupplier $candidate, array $fields): PackageSupplier
     {
-        return PackageSupplier::query()
-            ->where('package_id', $candidate->package_id)
-            ->where('supplier_id', $candidate->supplier_id)
-            ->exists();
+        $current = PackageSupplier::query()
+            ->select(array_unique(['id', 'status', 'updated_at', ...array_keys($fields)]))
+            ->findOrFail($candidate->id);
+
+        return $candidate->setRawAttributes([...$candidate->getAttributes(), ...$current->getAttributes()], sync: true);
     }
 
     private function unchooseOthers(PackageSupplier $candidate): void
     {
         // Saved one by one (there is at most one), so the audit log records the change.
         PackageSupplier::query()
+            ->select(['id', 'package_id', 'supplier_id', 'status'])
             ->where('package_id', $candidate->package_id)
             ->where('status', QuoteStatus::Chosen)
             ->when($candidate->exists, fn ($others) => $others->whereKeyNot($candidate->id))

@@ -4,7 +4,7 @@ namespace App\Modules\Sourcing\Http\Requests;
 
 use App\Modules\Sourcing\Enums\QuoteStatus;
 use App\Modules\Sourcing\Models\PackageSupplier;
-use App\Modules\Srm\Enums\SupplierStatus;
+use App\Modules\Sourcing\Suppliers\PackageSupplierChecks;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -36,28 +36,19 @@ class UpdatePackageSupplierRequest extends FormRequest
     }
 
     /**
-     * A supplier archived or blocked after it was added stays listed, but can't become the chosen one.
-     * One already chosen keeps its status, so its note can still be changed.
-     *
      * @return list<Closure(Validator): void>
      */
     public function after(): array
     {
         return [function (Validator $validator): void {
-            $candidate = $this->candidate();
-
-            if ($validator->errors()->has('status')
-                || $this->enum('status', QuoteStatus::class) !== QuoteStatus::Chosen
-                || $candidate->status === QuoteStatus::Chosen) {
+            if ($validator->errors()->has('status') || $this->enum('status', QuoteStatus::class) !== QuoteStatus::Chosen) {
                 return;
             }
 
-            $supplier = $candidate->supplier;
+            $whyNot = PackageSupplierChecks::whyNotChosen($this->candidate());
 
-            if ($supplier->isArchived()) {
-                $validator->errors()->add('status', __('Archived suppliers cannot be chosen.'));
-            } elseif ($supplier->status === SupplierStatus::Blocked) {
-                $validator->errors()->add('status', __('Blocked suppliers cannot be chosen.'));
+            if ($whyNot !== null) {
+                $validator->errors()->add('status', $whyNot);
             }
         }];
     }

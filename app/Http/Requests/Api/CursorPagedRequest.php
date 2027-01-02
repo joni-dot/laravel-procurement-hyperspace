@@ -7,6 +7,10 @@ use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Enum;
+use Illuminate\Validation\Rules\In;
 
 /**
  * The paging every API list shares: per_page and the next_cursor of the previous page. Each list pages by
@@ -42,6 +46,27 @@ abstract class CursorPagedRequest extends FormRequest
             $fail(__('Use the next_cursor of the previous page.'));
         }
     }
+
+    /**
+     * The filters whose value the API log may keep: ids, numbers, dates and fixed choices. A filter that takes free
+     * text, and any rule not known here, is left out, so the log keeps only its name (LogApiRequest).
+     *
+     * @return list<string>
+     */
+    public function filtersToLog(): array
+    {
+        $filters = Arr::where($this->rules(), fn (array $rules) => Arr::some($rules, fn (mixed $rule) => $rule instanceof Enum
+            || $rule instanceof In
+            || (is_string($rule) && in_array(Str::before($rule, ':'), ['integer', 'date', 'date_format'], true))));
+
+        // A cursor is made by the app and holds a record's id.
+        return [...array_keys($filters), 'cursor'];
+    }
+
+    /**
+     * @return array<string, array<mixed>>
+     */
+    abstract public function rules(): array;
 
     /**
      * A moment with its offset, such as 2026-11-01T10:00:00+02:00. Days before 1900 are refused, as the database

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
     title: Procurement Hyperspace API
     version: '1'
-    summary: Read suppliers, ratings, certificates, contracts, spend, projects and packages from other systems, such as an ERP or a reporting tool, add or change suppliers and certificates, set spend, and change packages and their dates.
+    summary: Read suppliers, ratings, certificates, contracts, spend, projects and packages from other systems, such as an ERP or a reporting tool, add or change suppliers and certificates, set spend, and add or change packages, their dates and the suppliers on them.
     description: |
         Every request needs an access token. An admin adds your system on the **API clients** page of the
         company and ticks what it may read or change; you get a client ID and a secret (shown once).
@@ -60,7 +60,8 @@ tags:
           Needs the scope `projects:read` ("Read projects"). A client reads only the projects an admin picked
           for it; a new project is never readable until picked, and a project taken away answers 404 at once.
 
-          Changing packages needs `projects:write` ("Write projects") as well, and reaches the same picked projects.
+          Adding and changing packages needs `projects:write` ("Write projects") as well, and reaches the same picked projects.
+          Adding suppliers to packages and changing their status needs `suppliers:read` besides, as the answers name suppliers.
           Owners, buyers, notes, risk flags, moving a planned date that is set, and closing or cancelling a package
           stay decisions made in the app. Every change is recorded in the audit log under the API client's name.
 security:
@@ -1243,6 +1244,13 @@ paths:
                   in: query
                   schema:
                       $ref: '#/components/schemas/PackageStatus'
+                - name: external_reference
+                  in: query
+                  description: Only the package with exactly this reference in your system, upper and lower case told apart. An empty list when there is none; sent empty, it is refused with 422.
+                  schema:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
                 - $ref: '#/components/parameters/PerPage'
                 - $ref: '#/components/parameters/Cursor'
             responses:
@@ -1274,6 +1282,67 @@ paths:
                     $ref: '#/components/responses/Forbidden'
                 '404':
                     $ref: '#/components/responses/NotFound'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+        post:
+            tags: [Projects]
+            operationId: addProjectPackage
+            summary: Add a package
+            description: |
+                `title` and `external_reference` are required, and so is `category_id` for a top-level package when the
+                project's package numbers show the category. The app gives the package its number, which is never reused
+                or changed. With `parent_id` it becomes a sub-package; it then gets its parent's category unless
+                `category_id` is sent (`null` for none). Nothing is added below a finished package (409). Without
+                `status` the package starts as `draft`.
+
+                After a timeout, simply send the same request again: if the first one went through, the second is refused
+                with 422 on `external_reference`, and `GET /api/v1/projects/{project}/packages?external_reference=...`
+                finds the package.
+            security:
+                - oauth2: ['projects:read', 'projects:write']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NewPackage'
+                        example:
+                            title: Main transformer
+                            external_reference: PR-4711
+                            category_id: 5
+                            quantity: 2
+                            unit: pcs
+            responses:
+                '201':
+                    description: The package was added. The answer is the package as `GET /api/v1/projects/{project}/packages/{package}` gives it.
+                    headers:
+                        Location:
+                            description: The new package's address in this API.
+                            required: true
+                            schema:
+                                type: string
+                                format: uri
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PackageData'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    $ref: '#/components/responses/ParentFinished'
                 '422':
                     $ref: '#/components/responses/ValidationFailed'
                 '429':
@@ -1490,6 +1559,103 @@ paths:
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
 
+        post:
+            tags: [Projects]
+            operationId: addProjectPackageSupplier
+            summary: Add a supplier to a package
+            description: |
+                An archived or blocked supplier can't be added. Adding one as `chosen` moves the supplier chosen before
+                back to `offer_received`. The note people write about a supplier on a package can't be set: `note`, like
+                any other key, is refused with 422, never ignored.
+
+                **Sending again after a timeout** is safe: a supplier is on a package only once, so the second time is
+                refused (422 on `supplier_id`).
+            security:
+                - oauth2: ['projects:read', 'suppliers:read', 'projects:write']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NewPackageSupplier'
+                        example:
+                            package_id: 1201
+                            supplier_id: 12
+                            status: asked
+            responses:
+                '201':
+                    description: The supplier was added. The answer is the entry as `GET` lists it.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PackageSupplierData'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    $ref: '#/components/responses/PackageFinished'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
+    /api/v1/projects/{project}/package-suppliers/{packageSupplier}:
+        patch:
+            tags: [Projects]
+            operationId: changeProjectPackageSupplier
+            summary: Change where a supplier stands on a package
+            description: |
+                Only the status changes; the entry stays with its package and supplier, and the note people wrote is
+                kept. Choosing a supplier moves the one chosen before back to `offer_received`; one archived or blocked
+                since it was added can't be chosen. Taking a supplier off a package is done in the app.
+            security:
+                - oauth2: ['projects:read', 'suppliers:read', 'projects:write']
+            parameters:
+                - $ref: '#/components/parameters/Project'
+                - $ref: '#/components/parameters/PackageSupplier'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PackageSupplierFields'
+                        example:
+                            status: offer_received
+            responses:
+                '200':
+                    description: The entry after the change, as `GET /api/v1/projects/{project}/package-suppliers` lists it.
+                    headers:
+                        X-RateLimit-Limit:
+                            $ref: '#/components/headers/X-RateLimit-Limit'
+                        X-RateLimit-Remaining:
+                            $ref: '#/components/headers/X-RateLimit-Remaining'
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PackageSupplierData'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    $ref: '#/components/responses/PackageFinished'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+
 components:
     securitySchemes:
         oauth2:
@@ -1508,7 +1674,7 @@ components:
                         'spend:read': "Read spend (restricted data: only buyers and admins see it in the app): each supplier's spend per year, with its currency."
                         'spend:write': "Write spend (needs spend:read too; restricted data: only buyers and admins see it in the app): set each supplier's spend per year, with its currency. Not delete it."
                         'projects:read': 'Read projects: the projects an admin picked for the client, with their packages; with suppliers:read too, also the suppliers asked for a quote on each package and their status. No names of people, notes or the reasons typed for risk flags.'
-                        'projects:write': 'Write projects (needs projects:read too): change the packages of the picked projects: title, description, category, status, purchase type, quantity and milestone dates. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.'
+                        'projects:write': 'Write projects (needs projects:read too): add packages to the picked projects and change them: title, description, category, status, purchase type, quantity, reference in the other system and milestone dates. With suppliers:read too, also add suppliers to packages and change their status. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.'
 
     parameters:
         PerPage:
@@ -1539,6 +1705,13 @@ components:
             in: path
             required: true
             description: The package's id. A package of another project answers 404.
+            schema:
+                type: integer
+        PackageSupplier:
+            name: packageSupplier
+            in: path
+            required: true
+            description: The id of a supplier's entry on a package, as in `GET /api/v1/projects/{project}/package-suppliers`. An entry of another project answers 404.
             schema:
                 type: integer
 
@@ -1622,6 +1795,14 @@ components:
                         $ref: '#/components/schemas/Message'
                     example:
                         message: 'This package is finished: it, or a package above it, is closed or cancelled. Open it again in the app to make changes.'
+        ParentFinished:
+            description: 'The package sent as `parent_id` is finished (`finished` is true): it, or a package above it, is closed or cancelled. A person opens it again in the app first.'
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Message'
+                    example:
+                        message: 'Nothing can be added below package P100-ELE-0007: it, or a package above it, is closed or cancelled. Open it again in the app first.'
 
         TooManyRequests:
             description: More than 120 requests in a minute from this client, or more than 30 to the package endpoints. Wait `Retry-After` seconds.
@@ -2541,6 +2722,7 @@ components:
             required:
                 - id
                 - number
+                - external_reference
                 - parent_id
                 - title
                 - description
@@ -2566,6 +2748,9 @@ components:
                 number:
                     type: string
                     description: The package number, never reused in the project.
+                external_reference:
+                    type: [string, 'null']
+                    description: The package's number in another system, unique in the project. Set only through the API.
                 parent_id:
                     type: [integer, 'null']
                     description: The package this one is a sub-package of.
@@ -2629,6 +2814,7 @@ components:
             example:
                 id: 41
                 number: P100-ELE-0007.01
+                external_reference: PR-4711
                 parent_id: 40
                 title: Main transformer
                 description: null
@@ -2706,6 +2892,54 @@ components:
                 unit:
                     type: [string, 'null']
                     maxLength: 20
+                external_reference:
+                    type: [string, 'null']
+                    description: The package's number in your system. No other package of the project may have the same one.
+                    maxLength: 100
+
+        NewPackage:
+            type: object
+            description: |
+                A package to add. Texts are trimmed, and an empty text counts as `null`. Owner, buyer, notes and risk
+                flags can't be set through the API.
+            additionalProperties: false
+            required: [title, external_reference]
+            properties:
+                title:
+                    type: string
+                    minLength: 1
+                    maxLength: 200
+                external_reference:
+                    type: string
+                    description: The package's number in your system. No other package of the project may have the same one.
+                    minLength: 1
+                    maxLength: 100
+                parent_id:
+                    type: [integer, 'null']
+                    description: The package of the same project this one is a sub-package of. It can't be changed later.
+                category_id:
+                    type: [integer, 'null']
+                    description: One of the project's categories (`GET /api/v1/projects/{project}`).
+                description:
+                    type: [string, 'null']
+                    maxLength: 5000
+                status:
+                    type: string
+                    description: '`closed` and `cancelled` are set only in the app.'
+                    enum: [draft, planned, tendering, ordered, delivered]
+                    default: draft
+                purchase_type:
+                    oneOf:
+                        - $ref: '#/components/schemas/PurchaseType'
+                        - type: 'null'
+                quantity:
+                    type: [number, 'null']
+                    description: At most 3 decimals.
+                    exclusiveMinimum: 0
+                    maximum: 99999999999
+                unit:
+                    type: [string, 'null']
+                    maxLength: 20
 
         PackageMilestoneChanges:
             type: object
@@ -2744,6 +2978,38 @@ components:
                 Where a supplier stands on a package: `asked` for a quote, `offer_received`, `declined`, or `chosen`
                 (the supplier the package is bought from; at most one per package).
             enum: [asked, offer_received, declined, chosen]
+
+        NewPackageSupplier:
+            type: object
+            additionalProperties: false
+            required: [package_id, supplier_id]
+            properties:
+                package_id:
+                    type: integer
+                    description: A package of the project (`GET /api/v1/projects/{project}/packages`).
+                    minimum: 1
+                supplier_id:
+                    type: integer
+                    description: The supplier's id (`GET /api/v1/suppliers`).
+                    minimum: 1
+                status:
+                    $ref: '#/components/schemas/QuoteStatus'
+                    description: '`asked` when left out.'
+
+        PackageSupplierFields:
+            type: object
+            additionalProperties: false
+            properties:
+                status:
+                    $ref: '#/components/schemas/QuoteStatus'
+
+        PackageSupplierData:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data:
+                    $ref: '#/components/schemas/PackageSupplier'
 
         PackageSupplier:
             type: object

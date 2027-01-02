@@ -6,12 +6,14 @@ use App\Actions\ApiClients\RegenerateApiClientSecret;
 use App\Actions\ApiClients\RevokeApiClient;
 use App\Actions\ApiClients\UpdateApiClient;
 use App\Http\Middleware\Api\GuardTokenEndpoint;
+use App\Http\Requests\Api\CursorPagedRequest;
 use App\Models\ApiClient;
 use App\Models\User;
 use App\Modules\Srm\Models\Supplier;
 use App\Providers\ApiServiceProvider;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route as Router;
 use Laravel\Passport\Passport;
 use Mockery;
 use Psr\Log\LoggerInterface;
@@ -235,6 +237,39 @@ class ApiAuthenticationTest extends TestCase
             && $context['status'] === 200
             && $context['query'] === ['status' => 'active']
             && ! str_contains(json_encode($context), $token));
+    }
+
+    /** A misspelled filter is ignored, but what was typed for it could be anything. */
+    public function test_a_query_key_that_is_no_filter_is_logged_by_name_only()
+    {
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($this->createApiClient())];
+        $log = Mockery::spy(LoggerInterface::class);
+        Log::shouldReceive('channel')->with('api')->andReturn($log);
+
+        $this->getJson(route('api.v1.suppliers.index', ['nmae' => 'Example Ltd', 'updated_since' => '2026-11-01', 'per_page' => 5]), $headers)->assertOk();
+        $this->getJson(route('api.v1.categories.index', ['status' => 'Example Ltd']), $headers)->assertOk();
+
+        $log->shouldHaveReceived('info')->withArgs(fn (string $message, array $context) => $context['query'] === ['nmae' => '(not logged)', 'updated_since' => '2026-11-01', 'per_page' => '5']);
+        $log->shouldHaveReceived('info')->withArgs(fn (string $message, array $context) => $context['query'] === ['status' => '(not logged)']);
+    }
+
+    /** Only ids, numbers, dates and fixed choices are logged with their value, so a new free-text filter never is. */
+    public function test_the_filters_logged_by_name_only_are_the_free_text_ones()
+    {
+        $byNameOnly = [];
+        $lists = 0;
+
+        foreach (Router::getRoutes()->getRoutes() as $route) {
+            foreach (str_starts_with($route->uri(), 'api/v1/') ? $route->signatureParameters(CursorPagedRequest::class) : [] as $parameter) {
+                $class = (string) $parameter->getType();
+                $request = new $class;
+                array_push($byNameOnly, ...array_diff(array_keys($request->rules()), $request->filtersToLog()));
+                $lists++;
+            }
+        }
+
+        $this->assertGreaterThan(5, $lists);
+        $this->assertSame(['external_reference'], $byNameOnly);
     }
 
     public function test_failed_token_requests_are_logged_without_the_secret()
