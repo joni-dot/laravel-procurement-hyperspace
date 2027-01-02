@@ -3,7 +3,7 @@
 namespace App\Modules\Sourcing\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Ppr\Http\Controllers\Api\V1\FindsPickedProjects;
+use App\Modules\Ppr\Api\FindsPickedProjects;
 use App\Modules\Sourcing\Http\Requests\Api\V1\ListPackageSuppliersRequest;
 use App\Modules\Sourcing\Http\Resources\Api\V1\PackageSupplierResource;
 use App\Modules\Sourcing\Models\PackageSupplier;

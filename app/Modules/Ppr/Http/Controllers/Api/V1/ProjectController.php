@@ -3,6 +3,7 @@
 namespace App\Modules\Ppr\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Ppr\Api\FindsPickedProjects;
 use App\Modules\Ppr\Http\Requests\Api\V1\ListProjectsRequest;
 use App\Modules\Ppr\Http\Resources\Api\V1\ProjectResource;
 use App\Modules\Ppr\Models\Project;

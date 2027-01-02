@@ -3,7 +3,9 @@
 namespace App\Modules\Ppr\Http\Resources\Api\V1;
 
 use App\Modules\Ppr\Models\Package;
+use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Risk\PackageRisk;
+use App\Modules\Ppr\Risk\ProjectRisks;
 use App\Modules\Ppr\Risk\RiskReason;
 use App\Modules\Ppr\Scheduling\ProjectSchedules;
 use App\Modules\Ppr\Scheduling\ScheduledMilestone;
@@ -43,6 +45,33 @@ class PackageResource extends JsonResource
         $packages->select(self::COLUMNS)
             ->selectRaw('risk_flag_reason is not null as flagged')
             ->with('category:id,code,name');
+    }
+
+    /**
+     * One package as the API answers with it, read fresh.
+     */
+    public static function read(Project $project, int $packageId): self
+    {
+        $today = now('UTC')->toDateString();
+        $package = $project->packages()->tap(self::selectWhatItShows(...))->findOrFail($packageId);
+        [$schedules, $risks] = self::workOut($project, $today);
+
+        return (new self($package, $schedules, $risks[$package->id]))->additional(['as_of' => $today]);
+    }
+
+    /**
+     * Dates and risk are worked out for every package of the project, however few are returned: a package's
+     * expected need date and float roll up from all the packages below it. A constant number of queries.
+     *
+     * @param  string  $today  "YYYY-MM-DD" in UTC, read once per request
+     * @return array{ProjectSchedules, array<int, PackageRisk>}
+     */
+    public static function workOut(Project $project, string $today): array
+    {
+        $rows = ProjectRisks::packageRows($project)->get();
+        $schedules = ProjectSchedules::for($project, $rows, $today);
+
+        return [$schedules, ProjectRisks::fromRows($project, $rows, $schedules)];
     }
 
     /**

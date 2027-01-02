@@ -9,10 +9,10 @@ use App\Http\DecimalText;
 use App\Http\SeparatorMeaning;
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Enums\ProjectRole;
-use App\Modules\Ppr\Enums\PurchaseType;
 use App\Modules\Ppr\Forms\PackageEditForm;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
+use App\Modules\Ppr\Packages\PackageFields;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,31 +23,18 @@ class UpdatePackageRequest extends FormRequest
 {
     use AcceptsDecimalComma, ReportsOutdatedFormFirst;
 
-    private const int MAX_QUANTITY = 99_999_999_999;
-
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
-        $project = $this->project();
-
         return [
-            'title' => ['required', 'string', 'max:200'],
-            'category_id' => [
-                Rule::requiredIf($project->number_includes_category && $this->package()->parent_id === null),
-                'nullable',
-                'integer',
-                Rule::exists('project_categories', 'id')->where('project_id', $project->id),
-            ],
+            ...PackageFields::rules($this->project(), isTopLevel: $this->package()->parent_id === null),
             'status' => ['required', Rule::enum(PackageStatus::class)],
-            'purchase_type' => ['nullable', Rule::enum(PurchaseType::class)],
             'owner_id' => $this->personRules('owner_id', ProjectRole::owningPackages()),
             'buyer_id' => $this->personRules('buyer_id', ProjectRole::buyingPackages()),
-            'quantity' => ['nullable', 'numeric', $this->thousandsToldApart(), 'decimal:0,3', 'gt:0', 'max:'.self::MAX_QUANTITY],
+            'quantity' => ['nullable', 'numeric', $this->thousandsToldApart(), 'decimal:0,'.PackageFields::QUANTITY_DECIMALS, 'gt:0', 'max:'.PackageFields::MAX_QUANTITY],
             'quantity_meaning' => ['nullable', Rule::enum(SeparatorMeaning::class)],
-            'unit' => ['nullable', 'string', 'max:20'],
-            'description' => ['nullable', 'string', 'max:5000'],
             'notes' => ['nullable', 'string', 'max:5000'],
             FormVersion::FIELD => FormVersion::RULES,
         ];
@@ -58,17 +45,12 @@ class UpdatePackageRequest extends FormRequest
      */
     public function messages(): array
     {
-        // One message for both limits, so whichever was crossed, the person sees the whole range.
-        $quantityRange = __('Enter a quantity above 0, at most :max.', ['max' => number_format(self::MAX_QUANTITY)]);
-
         return [
-            'category_id.required' => __('Choose a category. It is part of the package number.'),
+            ...PackageFields::messages(),
             'category_id.exists' => __('This category was removed. Choose another one.'),
             'owner_id.exists' => __('Choose a project member who may own packages.'),
             'buyer_id.exists' => __('Choose a project member who is a buyer or project manager.'),
-            ...$this->decimalCommaMessages(3, 'quantity'),
-            'quantity.gt' => $quantityRange,
-            'quantity.max' => $quantityRange,
+            ...$this->decimalCommaMessages(PackageFields::QUANTITY_DECIMALS, 'quantity'),
             ...FormVersion::messages(PackageEditForm::outdatedMessage()),
         ];
     }

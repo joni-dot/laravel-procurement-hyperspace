@@ -196,8 +196,10 @@ class RouteProtectionTest extends TestCase
 
         foreach ($apiRoutes as $route) {
             foreach ($this->methods($route) as $method) {
-                // An empty change is a valid one, so a write route answers like a read.
-                $this->json($method, $this->url($route, $records), [], $headers)->assertOk();
+                // An empty change is a valid one, so a PATCH answers like a read. POST and PUT need their fields: an
+                // empty one is refused for those, which shows the record itself was found.
+                $this->json($method, $this->url($route, $records), [], $headers)
+                    ->assertStatus(in_array($method, ['POST', 'PUT'], true) ? 422 : 200);
 
                 foreach ($route->parameterNames() as $parameter) {
                     foreach (self::IMPOSSIBLE_IDS as $id) {

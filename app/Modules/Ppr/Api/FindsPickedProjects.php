@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Modules\Ppr\Http\Controllers\Api\V1;
+namespace App\Modules\Ppr\Api;
 
 use App\Models\ApiClient;
 use App\Modules\Ppr\Models\Project;

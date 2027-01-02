@@ -3,20 +3,16 @@
 namespace App\Modules\Ppr\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Ppr\Actions\Packages\ChangeOpenPackage;
+use App\Modules\Ppr\Api\FindsPickedProjects;
+use App\Modules\Ppr\Http\Requests\Api\V1\ChangePackageRequest;
 use App\Modules\Ppr\Http\Requests\Api\V1\ListPackagesRequest;
 use App\Modules\Ppr\Http\Resources\Api\V1\PackageResource;
+use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Package;
-use App\Modules\Ppr\Models\Project;
-use App\Modules\Ppr\Risk\PackageRisk;
-use App\Modules\Ppr\Risk\ProjectRisks;
-use App\Modules\Ppr\Scheduling\ProjectSchedules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/**
- * Dates and risk are worked out for every package of the project, however few are returned: a package's
- * expected need date and float roll up from all the packages below it. A constant number of queries.
- */
 class PackageController extends Controller
 {
     use FindsPickedProjects;
@@ -37,7 +33,7 @@ class PackageController extends Controller
             ->when($request->validated('status'), fn ($query, $status) => $query->where('status', $status))
             ->orderBy('id')
             ->cursorPaginate($request->perPage());
-        [$schedules, $risks] = $this->workOut($project, $today);
+        [$schedules, $risks] = PackageResource::workOut($project, $today);
 
         return response()->json([
             'data' => $packages->getCollection()->map(fn (Package $package) => new PackageResource($package, $schedules, $risks[$package->id])),
@@ -48,23 +44,19 @@ class PackageController extends Controller
 
     public function show(Request $request, int $project, int $package): PackageResource
     {
-        $project = $this->pickedProject($request, $project);
-        $today = now('UTC')->toDateString();
-        $package = $project->packages()->tap(PackageResource::selectWhatItShows(...))->findOrFail($package);
-        [$schedules, $risks] = $this->workOut($project, $today);
-
-        return (new PackageResource($package, $schedules, $risks[$package->id]))->additional(['as_of' => $today]);
+        return PackageResource::read($this->pickedProject($request, $project), $package);
     }
 
     /**
-     * @param  string  $today  "YYYY-MM-DD" in UTC, read once per request
-     * @return array{ProjectSchedules, array<int, PackageRisk>}
+     * The fields a system may set; the milestone dates have an address of their own (ChangePackageMilestonesController).
+     * Nobody in the app made the change, so the risk check leaves nobody out of its notifications.
      */
-    private function workOut(Project $project, string $today): array
+    public function update(ChangePackageRequest $request, int $project, int $package, ChangeOpenPackage $changeOpenPackage): PackageResource
     {
-        $rows = ProjectRisks::packageRows($project)->get();
-        $schedules = ProjectSchedules::for($project, $rows, $today);
+        if ($changeOpenPackage->handle($request->package(), $request->fields())) {
+            CheckProjectRisks::dispatch($project, savedPackageIds: [$package]);
+        }
 
-        return [$schedules, ProjectRisks::fromRows($project, $rows, $schedules)];
+        return PackageResource::read($request->project(), $package);
     }
 }

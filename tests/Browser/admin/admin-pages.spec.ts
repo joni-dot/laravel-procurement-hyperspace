@@ -132,7 +132,9 @@ test('an admin picks the projects an API client may read', async ({ page }) => {
     const form = page.getByRole('dialog');
     await form.getByLabel('Name').fill('Browser Projects Integration');
     await expect(form.getByRole('group', { name: 'Projects' })).toHaveCount(0);
-    await form.getByLabel('Read projects').check();
+    // Changing packages needs reading them, so ticking it opens the list of projects too.
+    await form.getByLabel('Write projects').check();
+    await expect(form.getByLabel('Read projects')).toBeChecked();
     await form.getByLabel('Responsible person').selectOption({ index: 1 });
 
     // Ticked with nothing picked is refused.
