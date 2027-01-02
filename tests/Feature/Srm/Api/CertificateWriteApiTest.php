@@ -334,7 +334,7 @@ class CertificateWriteApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.certificate_type.id', $other->id)
             ->assertJsonPath('data.supplier.id', $this->supplier->id);
-        $this->assertSame([null, $other->id], AuditEntry::query()->where('subject_id', $added->json('data.id'))->where('event', 'created')->sole()->changes['certificate_type_id']);
+        $this->assertSame([null, $other->id], AuditEntry::query()->where('subject_type', Certificate::auditDefinition()->subjectType)->where('subject_id', $added->json('data.id'))->where('event', 'created')->sole()->changes['certificate_type_id']);
     }
 
     /**
