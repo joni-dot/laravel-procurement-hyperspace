@@ -13,6 +13,7 @@ use App\Modules\Srm\Models\CertificateReminder;
 use App\Modules\Srm\Notifications\CertificateExpiringNotifications;
 use App\Modules\Srm\Notifications\CertificatesExpiring;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -39,17 +40,13 @@ class SendCertificateReminders extends Command
 
     private function sendFor(Company $company): void
     {
-        $dueReminders = $this->dueReminders();
+        $dueReminders = $this->dueReminders()->get();
 
         if ($dueReminders->isEmpty()) {
             return;
         }
 
-        $this->loadRecipientsMemberships($company, $dueReminders);
-
-        [$forPeople, $forTheCompany] = $dueReminders->partition(
-            fn (CertificateReminder $reminder) => $this->responsiblePersonFor($company, $reminder->certificate) !== null,
-        );
+        [$forPeople, $forTheCompany] = $this->splitByRecipient($company, $dueReminders);
 
         $this->notifyInTheBell($company, $forPeople);
         $this->emailTheReminderAddress($company, $forTheCompany);
@@ -58,9 +55,9 @@ class SendCertificateReminders extends Command
     /**
      * Unsent reminders whose day has come, for certificates that have not expired yet.
      *
-     * @return Collection<int, CertificateReminder>
+     * @return Builder<CertificateReminder>
      */
-    private function dueReminders(): Collection
+    private function dueReminders(): Builder
     {
         return CertificateReminder::query()
             ->whereNull('sent_at')
@@ -72,8 +69,36 @@ class SendCertificateReminders extends Command
                 'certificate.type:id,name',
                 'certificate.supplier:id,name,responsible_user_id',
                 'certificate.supplier.responsibleUser:id,email,deactivated_at',
-            ])
-            ->get();
+            ]);
+    }
+
+    /**
+     * @param  Collection<int, CertificateReminder>  $reminders
+     * @return array{Collection<int, CertificateReminder>, Collection<int, CertificateReminder>} those for a person, and those for the reminder email
+     */
+    private function splitByRecipient(Company $company, Collection $reminders): array
+    {
+        $this->loadRecipientsMemberships($company, $reminders);
+        [$forPeople, $forTheCompany] = $reminders->partition(
+            fn (CertificateReminder $reminder) => $this->responsiblePersonFor($company, $reminder->certificate) !== null,
+        );
+
+        return [$forPeople, $forTheCompany];
+    }
+
+    /**
+     * The reminders again as they are now. Since the list was read, someone may have moved, ended or deleted one, and
+     * marking it as sent would lose the reminder for its new day. The certificates are locked before their reminders, as
+     * a save does, and stay locked until these are marked. Must run inside a database transaction.
+     *
+     * @param  Collection<int, CertificateReminder>  $reminders
+     * @return Collection<int, CertificateReminder>
+     */
+    private function stillDue(Collection $reminders): Collection
+    {
+        Certificate::query()->whereKey($reminders->pluck('certificate_id')->unique())->orderBy('id')->lockForUpdate()->pluck('id');
+
+        return $this->dueReminders()->whereKey($reminders->pluck('id'))->get();
     }
 
     /**
@@ -110,22 +135,25 @@ class SendCertificateReminders extends Command
             return;
         }
 
-        $notifications = $reminders
-            ->unique(fn (CertificateReminder $reminder) => $reminder->certificate_id)
-            ->map(fn (CertificateReminder $reminder) => [
-                'user' => $this->responsiblePersonFor($company, $reminder->certificate) ?? throw new LogicException('The reminder has no responsible person.'),
-                'type' => CertificateExpiringNotifications::TYPE,
-                'data' => CertificateExpiringNotifications::about($reminder->certificate),
-            ])
-            ->values()
-            ->all();
+        $notified = DB::transaction(function () use ($company, $reminders): int {
+            [$forPeople] = $this->splitByRecipient($company, $this->stillDue($reminders));
+            $notifications = $forPeople
+                ->unique(fn (CertificateReminder $reminder) => $reminder->certificate_id)
+                ->map(fn (CertificateReminder $reminder) => [
+                    'user' => $this->responsiblePersonFor($company, $reminder->certificate) ?? throw new LogicException('The reminder has no responsible person.'),
+                    'type' => CertificateExpiringNotifications::TYPE,
+                    'data' => CertificateExpiringNotifications::about($reminder->certificate),
+                ])
+                ->values()
+                ->all();
 
-        DB::transaction(function () use ($reminders, $notifications) {
-            CertificateReminder::query()->whereKey($reminders->pluck('id'))->update(['sent_at' => now()]);
+            CertificateReminder::query()->whereKey($forPeople->pluck('id'))->update(['sent_at' => now()]);
             BellNotification::storeMany($notifications);
+
+            return count($notifications);
         });
 
-        $this->components->info('Notified '.count($notifications)." responsible buyer(s) of {$company->name} about expiring certificates.");
+        $this->components->info('Notified '.$notified." responsible buyer(s) of {$company->name} about expiring certificates.");
     }
 
     /**
@@ -158,14 +186,20 @@ class SendCertificateReminders extends Command
      */
     private function send(Company $company, string $recipient, Collection $reminders): void
     {
-        $certificates = $reminders->map(fn (CertificateReminder $reminder) => $reminder->certificate)->unique('id');
+        $sent = DB::transaction(function () use ($company, $recipient, $reminders): int {
+            [, $forTheCompany] = $this->splitByRecipient($company, $this->stillDue($reminders));
 
-        DB::transaction(function () use ($company, $recipient, $reminders, $certificates) {
-            CertificateReminder::query()->whereKey($reminders->pluck('id'))->update(['sent_at' => now()]);
+            if ($forTheCompany->isEmpty()) {
+                return 0;
+            }
 
+            $certificates = $forTheCompany->map(fn (CertificateReminder $reminder) => $reminder->certificate)->unique('id');
+            CertificateReminder::query()->whereKey($forTheCompany->pluck('id'))->update(['sent_at' => now()]);
             Notification::route('mail', $recipient)->notify(new CertificatesExpiring($company->name, $certificates));
+
+            return $certificates->count();
         });
 
-        $this->components->info("Sent {$certificates->count()} certificate reminder(s) of {$company->name} to {$recipient}.");
+        $this->components->info("Sent {$sent} certificate reminder(s) of {$company->name} to {$recipient}.");
     }
 }

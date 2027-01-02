@@ -14,6 +14,7 @@ use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Notifications\ContractsNeedAction;
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -252,6 +253,44 @@ class ContractJobsTest extends TestCase
         $this->assertSame([30], $contract->reminders()->pluck('days_before')->all());
     }
 
+    /** Someone saves a new end date after the job read its list: that reminder is for the new date now. */
+    public function test_a_reminder_moved_while_the_job_runs_is_kept_for_its_new_day()
+    {
+        Setting::put(SettingKey::ReminderEmail, 'procurement@example.com');
+        $owner = User::factory()->buyer()->create();
+
+        foreach ([$owner->id, null] as $ownerId) {
+            $moved = $this->contractWithReminderDueToday(['owner_user_id' => $ownerId]);
+            $other = $this->contractWithReminderDueToday(['owner_user_id' => $ownerId]);
+            $this->whenTheJobFirstReadsAReminder(fn () => app(SaveContract::class)->handle($moved, ['ends_on' => today()->addYear()->toDateString()], [14]));
+
+            $this->artisan('app:send-contract-reminders')->assertSuccessful();
+
+            $reminder = $moved->reminders()->sole();
+            $this->assertNull($reminder->sent_at);
+            $this->assertTrue($reminder->remind_on->isAfter(today()));
+            $this->assertNotNull($other->reminders()->sole()->sent_at);
+        }
+
+        $this->assertCount(1, $this->bellNotifications());
+        Notification::assertSentOnDemandTimes(ContractsNeedAction::class, 1);
+    }
+
+    public function test_a_reminder_whose_recipient_changed_while_the_job_runs_waits_for_the_next_run()
+    {
+        Setting::put(SettingKey::ReminderEmail, 'procurement@example.com');
+        $owner = User::factory()->buyer()->create();
+        $contract = $this->contractWithReminderDueToday(['owner_user_id' => $owner->id]);
+        $this->beforeTheJobLocks('"contracts"', fn () => DB::table('contracts')->where('id', $contract->id)->update(['owner_user_id' => null]));
+
+        $this->artisan('app:send-contract-reminders')->assertSuccessful();
+        $this->assertSame([], $this->bellNotifications());
+        $this->assertNull($contract->reminders()->value('sent_at'));
+
+        $this->artisan('app:send-contract-reminders')->assertSuccessful();
+        Notification::assertSentOnDemandTimes(ContractsNeedAction::class, 1);
+    }
+
     public function test_a_contract_that_fails_to_renew_is_reported_and_the_others_still_renew()
     {
         Exceptions::fake();
@@ -285,6 +324,29 @@ class ContractJobsTest extends TestCase
             if (! $saved) {
                 $saved = true;
                 $save();
+            }
+        });
+    }
+
+    private function whenTheJobFirstReadsAReminder(callable $save): void
+    {
+        $saved = false;
+
+        ContractReminder::retrieved(function () use ($save, &$saved): void {
+            if (! $saved) {
+                $saved = true;
+                $save();
+            }
+        });
+    }
+
+    private function beforeTheJobLocks(string $table, callable $change): void
+    {
+        $done = false;
+        DB::beforeExecuting(function (string $sql) use (&$done, $table, $change): void {
+            if (! $done && str_contains($sql, "from {$table}") && str_contains($sql, 'for update')) {
+                $done = true;
+                $change();
             }
         });
     }
