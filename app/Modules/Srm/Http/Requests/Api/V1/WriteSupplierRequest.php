@@ -3,27 +3,23 @@
 namespace App\Modules\Srm\Http\Requests\Api\V1;
 
 use App\Concerns\ShortensLongLists;
+use App\Http\Requests\Api\JsonWriteRequest;
 use App\Modules\Srm\Models\Category;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Suppliers\SupplierFields;
 use App\Modules\Srm\Suppliers\SupplierRecordChecks;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
-use stdClass;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
- * A supplier another system adds (POST) or changes (PATCH). Only the writable fields may be sent: any other key
- * is refused, never ignored, so the system learns that its change didn't happen. The fields are checked as in
- * the supplier form (SupplierFields and SupplierRecordChecks). A change is checked as the supplier will be, its
- * current values with the sent ones over them, so a business ID is checked against the country it will have; but
- * only the fields sent are checked, so an old value that a rule no longer allows doesn't block other changes. Only
- * the JSON body counts: fields in the address are refused, as they would end up in logs.
+ * A supplier another system adds (POST) or changes (PATCH). The fields are checked as in the supplier form
+ * (SupplierFields and SupplierRecordChecks). A change is checked as the supplier will be, its current values with
+ * the sent ones over them, so a business ID is checked against the country it will have; but only the fields sent
+ * are checked, so an old value that a rule no longer allows doesn't block other changes.
  */
-class WriteSupplierRequest extends FormRequest
+class WriteSupplierRequest extends JsonWriteRequest
 {
     use ShortensLongLists;
 
@@ -36,6 +32,11 @@ class WriteSupplierRequest extends FormRequest
 
     /** @var Collection<int, Category>|null the chosen categories; null when none were sent */
     private ?Collection $categories = null;
+
+    protected function writableFields(): array
+    {
+        return self::WRITABLE;
+    }
 
     /**
      * @return array<string, array<mixed>>
@@ -53,15 +54,7 @@ class WriteSupplierRequest extends FormRequest
     public function after(): array
     {
         return [
-            function (Validator $validator): void {
-                foreach (array_diff(array_keys($this->body()), self::WRITABLE) as $key) {
-                    $validator->errors()->add((string) $key, __("This field can't be set through the API."));
-                }
-
-                foreach (array_keys($this->query()) as $key) {
-                    $validator->errors()->add((string) $key, __('Send the fields in the JSON body, not in the address.'));
-                }
-            },
+            ...parent::after(),
             function (Validator $validator): void {
                 if (array_key_exists('category_ids', $this->body())) {
                     $this->categories = SupplierRecordChecks::chosenCategories($validator, $this->body()['category_ids']);
@@ -101,7 +94,7 @@ class WriteSupplierRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->refuseArchivedSupplier();
-        $this->refuseBodyThatIsNotAnObject();
+        parent::prepareForValidation();
         $this->shortenLongLists(['category_ids' => SupplierRecordChecks::MAX_CATEGORIES]);
 
         // Only what was sent is tidied: tidy() also fills in fields that were left out.
@@ -124,16 +117,6 @@ class WriteSupplierRequest extends FormRequest
     public function categories(): ?Collection
     {
         return $this->categories;
-    }
-
-    /**
-     * The fields of the JSON body; never the address.
-     *
-     * @return array<array-key, mixed>
-     */
-    private function body(): array
-    {
-        return $this->isJson() ? $this->json()->all() : [];
     }
 
     /**
@@ -171,20 +154,6 @@ class WriteSupplierRequest extends FormRequest
     {
         if ($this->supplier()?->isArchived()) {
             throw new ConflictHttpException(__('This supplier is archived. Restore it in the app to make changes.'));
-        }
-    }
-
-    /**
-     * A body Laravel can't read as JSON would otherwise count as an empty change, and the change would seem made.
-     * Many JSON libraries write an empty object as [].
-     */
-    private function refuseBodyThatIsNotAnObject(): void
-    {
-        $content = $this->getContent();
-        $body = $this->isJson() ? json_decode($content) : null;
-
-        if ($content !== '' && ! ($body instanceof stdClass || $body === [])) {
-            throw ValidationException::withMessages(['body' => __('The body must be a JSON object.')]);
         }
     }
 }

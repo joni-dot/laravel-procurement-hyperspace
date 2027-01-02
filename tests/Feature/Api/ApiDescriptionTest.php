@@ -186,7 +186,7 @@ class ApiDescriptionTest extends TestCase
                 $this->assertFalse($body['additionalProperties'], $where);
                 $this->assertEqualsCanonicalizing(array_keys($rules), array_keys($body['properties']), $where);
                 $this->assertEqualsCanonicalizing(
-                    $method === 'post' ? array_keys(array_filter($rules, fn (array $fieldRules) => in_array('required', $fieldRules, true))) : [],
+                    $method !== 'patch' ? array_keys(array_filter($rules, fn (array $fieldRules) => in_array('required', $fieldRules, true))) : [],
                     $body['required'],
                     $where,
                 );
@@ -196,7 +196,7 @@ class ApiDescriptionTest extends TestCase
 
                     $this->assertSame(
                         $max === null ? null : (int) substr($max, 4),
-                        $property['maxLength'] ?? $property['maxItems'] ?? null,
+                        $property['maxLength'] ?? $property['maxItems'] ?? $property['maximum'] ?? null,
                         "{$where}: the limit of {$field}",
                     );
                 }
