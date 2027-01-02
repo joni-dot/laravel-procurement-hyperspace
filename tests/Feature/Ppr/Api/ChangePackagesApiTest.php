@@ -19,11 +19,13 @@ use App\Modules\Ppr\Models\PackageMilestone;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
 use App\Modules\Ppr\Models\ProjectMember;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Concerns\IssuesApiTokens;
@@ -442,15 +444,82 @@ class ChangePackagesApiTest extends TestCase
             ['id' => $this->pump->id, 'category_id' => $this->electrical->id, 'milestones' => [['milestone_id' => $this->milestoneId('Order placed'), 'lead_days' => 3]]],
             ['id' => $this->transformer->id, 'title' => 'New'],
         ]);
-        $locks = array_values(array_filter($queries, fn (string $sql) => preg_match('/ for (update|share)$/', $sql) === 1));
+        $locks = array_values(array_filter($queries, fn (string $sql) => preg_match('/ for (update|share|key share)$/', $sql) === 1));
         $firstChange = array_find_key($queries, fn (string $sql) => str_starts_with($sql, 'update "package') || str_starts_with($sql, 'insert into "package'));
 
-        $this->assertCount(3, $locks);
-        $this->assertMatchesRegularExpression('/from "packages" .* in \(.*\) .*order by "(packages"\.")?id" asc for update$/', $locks[0]);
-        $this->assertMatchesRegularExpression('/from "project_categories" .* order by "id" asc for share$/', $locks[1]);
-        $this->assertMatchesRegularExpression('/from "project_milestones" .* for share$/', $locks[2]);
+        $this->assertCount(4, $locks);
+        $this->assertMatchesRegularExpression('/from "projects" .* for key share$/', $locks[0]);
+        $this->assertMatchesRegularExpression('/from "packages" .* in \(.*\) .*order by "(packages"\.")?id" asc for update$/', $locks[1]);
+        $this->assertMatchesRegularExpression('/from "project_categories" .* order by "id" asc for share$/', $locks[2]);
+        $this->assertMatchesRegularExpression('/from "project_milestones" .* for share$/', $locks[3]);
         $this->assertNotNull($firstChange);
-        $this->assertGreaterThan(array_search($locks[2], $queries, true), $firstChange);
+        $this->assertGreaterThan(array_search($locks[3], $queries, true), $firstChange);
+    }
+
+    /**
+     * PostgreSQL checks a row's foreign keys again when the same transaction changes it a second time. That locks the
+     * project and the parent while many packages are locked, and adding a sub-package holds those the other way round.
+     */
+    public function test_a_package_is_written_once_however_long_saving_its_dates_takes()
+    {
+        $row = fn (Package $package) => ['id' => $package->id, 'title' => 'New', 'milestones' => [['milestone_id' => $this->milestoneId('Order placed'), 'forecast_date' => '2027-05-01']]];
+        // Registered after the ids were read, as the clock moves on with every record saved.
+        $rows = [$row($this->transformer), $row($this->pump)];
+        Package::updated(fn () => $this->travel(1)->seconds());
+        PackageMilestone::saved(fn () => $this->travel(1)->seconds());
+
+        $updates = array_filter($this->queriesOf($rows), fn (string $sql) => str_starts_with($sql, 'update "packages"'));
+
+        $this->assertCount(2, $updates);
+        $this->assertTrue($this->pump->fresh()?->updated_at?->isAfter($this->pump->updated_at));
+    }
+
+    /** Two requests that take the same references in another order would each wait for the other. */
+    public function test_references_are_taken_in_their_own_order_and_refusals_stay_in_the_order_sent()
+    {
+        $rows = [
+            ['id' => $this->pump->id, 'external_reference' => 'PR-2'],
+            ['id' => $this->transformer->id, 'external_reference' => 'PR-1'],
+        ];
+        $last = (int) AuditEntry::query()->max('id');
+        $this->change($rows)->assertOk()->assertJsonPath('data.0.id', $this->pump->id);
+        $this->assertSame(
+            [$this->transformer->id, $this->pump->id],
+            AuditEntry::query()->where('id', '>', $last)->where('subject_type', 'ppr.package')->orderBy('id')->pluck('subject_id')->all(),
+        );
+
+        $first = ['milestones' => [['milestone_id' => $this->milestoneId('Specification ready'), 'lead_days' => 3]]];
+        $errors = $this->change([
+            [...$rows[0], ...$first, 'external_reference' => 'PR-4'],
+            [...$rows[1], ...$first, 'external_reference' => 'PR-3'],
+        ])->assertUnprocessable()->json('errors');
+        $this->assertSame(['packages.0.milestones.0.lead_days', 'packages.1.milestones.0.lead_days'], array_keys($errors));
+    }
+
+    /** Another save can still take a lock in the other order; the database then ends one of the two. */
+    public function test_a_save_that_ends_in_a_deadlock_starts_over_and_keeps_nothing_of_the_first_try()
+    {
+        $last = (int) AuditEntry::query()->max('id');
+        $rows = [
+            ['id' => $this->transformer->id, 'fields' => ['title' => 'New'], 'milestones' => [['milestone_id' => $this->milestoneId('Order placed'), 'forecast_date' => '2027-05-01']]],
+            ['id' => $this->pump->id, 'fields' => ['title' => 'Pump'], 'milestones' => []],
+        ];
+        $connection = DB::connection();
+        $database = Mockery::mock(DB::getFacadeRoot());
+        // The test's own transaction is open, and Laravel starts over only when none is.
+        $database->shouldReceive('transaction')->once()->with(Mockery::type(Closure::class), 3)->andReturnUsing(function (Closure $save) use ($connection) {
+            $connection->beginTransaction();
+            $save();
+            $connection->rollBack();
+
+            return $connection->transaction($save);
+        });
+        DB::swap($database);
+
+        $this->assertSame([$this->transformer->id], app(ChangeOpenPackages::class)->handle($this->project, $rows));
+        $this->assertSame('New', $this->transformer->fresh()?->title);
+        $this->assertSame(1, PackageMilestone::query()->count());
+        $this->assertSame(2, AuditEntry::query()->where('id', '>', $last)->count());
     }
 
     /**

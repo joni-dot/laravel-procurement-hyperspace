@@ -11,7 +11,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  * LockOpenPackage for many packages of one project at once, in two queries. They are locked in the order of their
  * ids, so two requests that name the same packages in another order don't each wait for the other.
  *
- * Must run inside a database transaction, before anything else in it is locked.
+ * Must run inside a database transaction, before anything but the project is locked in it.
  */
 class LockOpenPackages
 {

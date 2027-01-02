@@ -16,6 +16,7 @@ use Illuminate\Validation\ValidationException;
 class ChangeOpenPackageMilestones
 {
     public function __construct(
+        private readonly KeepProjectInPlace $keepProjectInPlace,
         private readonly LockOpenPackage $lockOpenPackage,
         private readonly UpdatePackageMilestones $updatePackageMilestones,
     ) {}
@@ -30,38 +31,48 @@ class ChangeOpenPackageMilestones
      */
     public function handle(Package $package, array $changes, string $field = 'milestones', ?LockedMilestoneDates $dates = null): bool
     {
-        return DB::transaction(function () use ($package, $changes, $field, $dates): bool {
-            if ($dates === null) {
-                $package = $this->lockOpenPackage->handle($package);
-                $dates = LockedMilestoneDates::of($package->project_id, [$package->id]);
-            }
+        if ($dates !== null) {
+            return $this->save($package, $changes, $field, $dates);
+        }
 
-            $milestoneIds = array_values($dates->projectMilestones->keys()->all());
-            $rows = [];
-            $refused = [];
+        return DB::transaction(function () use ($package, $changes, $field): bool {
+            $this->keepProjectInPlace->handle($package->project_id);
+            $package = $this->lockOpenPackage->handle($package);
 
-            foreach ($changes as $index => $change) {
-                $entry = $dates->entry($package->id, $change['milestone_id']);
-                $row = $this->withChange($entry, $change);
-                $refused += $this->refusals("{$field}.{$index}", $entry, $row, $milestoneIds);
-
-                if ($row !== $this->withChange($entry, ['milestone_id' => $change['milestone_id']])) {
-                    $rows[] = $row;
-                }
-            }
-
-            if ($refused !== []) {
-                throw ValidationException::withMessages($refused);
-            }
-
-            if ($rows === []) {
-                return false;
-            }
-
-            $this->updatePackageMilestones->handle($package, $rows, mayChangePlannedDates: false, dates: $dates);
-
-            return true;
+            return $this->save($package, $changes, $field, LockedMilestoneDates::of($package->project_id, [$package->id]));
         });
+    }
+
+    /**
+     * @param  list<array{milestone_id: int, planned_date?: string|null, forecast_date?: string|null, actual_date?: string|null, lead_days?: int|null}>  $changes
+     */
+    private function save(Package $package, array $changes, string $field, LockedMilestoneDates $dates): bool
+    {
+        $milestoneIds = array_values($dates->projectMilestones->keys()->all());
+        $rows = [];
+        $refused = [];
+
+        foreach ($changes as $index => $change) {
+            $entry = $dates->entry($package->id, $change['milestone_id']);
+            $row = $this->withChange($entry, $change);
+            $refused += $this->refusals("{$field}.{$index}", $entry, $row, $milestoneIds);
+
+            if ($row !== $this->withChange($entry, ['milestone_id' => $change['milestone_id']])) {
+                $rows[] = $row;
+            }
+        }
+
+        if ($refused !== []) {
+            throw ValidationException::withMessages($refused);
+        }
+
+        if ($rows === []) {
+            return false;
+        }
+
+        $this->updatePackageMilestones->handle($package, $rows, mayChangePlannedDates: false, dates: $dates);
+
+        return true;
     }
 
     /**

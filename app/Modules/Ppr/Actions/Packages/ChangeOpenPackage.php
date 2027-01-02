@@ -26,14 +26,21 @@ class ChangeOpenPackage
      */
     public function handle(Package $package, array $fields, bool $isLocked = false): bool
     {
-        return DB::transaction(function () use ($package, $fields, $isLocked): bool {
-            $current = $isLocked ? $package : $this->lock($package, $fields);
-            $current->fill($fields);
-            $changes = $current->isDirty();
-            $current->save();
+        return $isLocked
+            ? $this->save($package, $fields)
+            : DB::transaction(fn () => $this->save($this->lock($package, $fields), $fields));
+    }
 
-            return $changes;
-        });
+    /**
+     * @param  array<string, mixed>  $fields
+     */
+    private function save(Package $package, array $fields): bool
+    {
+        $package->fill($fields);
+        $changes = $package->isDirty();
+        $package->save();
+
+        return $changes;
     }
 
     /**

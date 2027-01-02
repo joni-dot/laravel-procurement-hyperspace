@@ -18,6 +18,7 @@ use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\PackageMilestone;
 use App\Modules\Ppr\Models\Project;
 use App\Modules\Ppr\Models\ProjectCategory;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
@@ -472,6 +473,21 @@ class PackageWriteApiTest extends TestCase
 
         $this->patchJson($this->packageUrl(), ['status' => 'ordered'], $this->headers)->assertOk();
         Queue::assertPushed(CheckProjectRisks::class, 2);
+    }
+
+    /** Moving a milestone locks the project and then the milestones, so here the project comes first too. */
+    public function test_saving_dates_locks_the_project_then_the_package_then_the_milestones()
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->patchJson($this->milestonesUrl(), $this->dates('Order placed', ['forecast_date' => '2027-05-01']), $this->headers)->assertOk();
+        DB::disableQueryLog();
+
+        $locks = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql) => preg_match('/ for (update|share|key share)$/', $sql) === 1));
+        $this->assertCount(3, $locks);
+        $this->assertMatchesRegularExpression('/from "projects" .* for key share$/', $locks[0]);
+        $this->assertMatchesRegularExpression('/from "packages" .* for update$/', $locks[1]);
+        $this->assertMatchesRegularExpression('/from "project_milestones" .* for share$/', $locks[2]);
     }
 
     public function test_the_audit_log_names_the_api_client()

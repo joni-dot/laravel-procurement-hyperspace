@@ -17,7 +17,14 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  */
 class ChangeOpenPackages
 {
+    /**
+     * Two saves that each wait for the other, such as for a reference the other has just taken, are found by the
+     * database, which ends one of them. Starting over, it sees what the other saved.
+     */
+    private const int ATTEMPTS = 3;
+
     public function __construct(
+        private readonly KeepProjectInPlace $keepProjectInPlace,
         private readonly LockOpenPackages $lockOpenPackages,
         private readonly ChangeOpenPackage $changeOpenPackage,
         private readonly ChangeOpenPackageMilestones $changeOpenPackageMilestones,
@@ -34,13 +41,14 @@ class ChangeOpenPackages
     {
         return $rows === [] ? [] : DB::transaction(function () use ($project, $rows): array {
             $packageIds = array_column($rows, 'id');
+            $this->keepProjectInPlace->handle($project->id);
             $packages = $this->lockOpenPackages->handle($project, $packageIds);
             $this->lockChosenCategories($project, $rows);
             $dates = LockedMilestoneDates::of($project->id, $packageIds);
             $changed = [];
             $refused = [];
 
-            foreach ($rows as $index => ['id' => $id, 'fields' => $fields, 'milestones' => $milestones]) {
+            foreach ($this->inOrderOfReference($rows) as $index => ['id' => $id, 'fields' => $fields, 'milestones' => $milestones]) {
                 $package = $packages[$id];
                 $fieldsChanged = TakenReference::refuse(
                     fn () => $this->changeOpenPackage->handle($package, $fields, isLocked: true),
@@ -48,10 +56,10 @@ class ChangeOpenPackages
                 );
 
                 try {
-                    $datesChanged = $this->changeOpenPackageMilestones->handle($package, $milestones, "packages.{$index}.milestones", $dates);
+                    $datesChanged = $milestones !== [] && $this->changeOpenPackageMilestones->handle($package, $milestones, "packages.{$index}.milestones", $dates);
                 } catch (ValidationException $exception) {
                     // The other packages are still looked at, so the system hears about every date at once.
-                    $refused += $exception->errors();
+                    $refused[$index] = $exception->errors();
 
                     continue;
                 }
@@ -61,8 +69,26 @@ class ChangeOpenPackages
                 }
             }
 
-            return $refused === [] ? $changed : throw ValidationException::withMessages($refused);
-        });
+            ksort($refused);
+
+            return $refused === [] ? $changed : throw ValidationException::withMessages(array_merge(...$refused));
+        }, self::ATTEMPTS);
+    }
+
+    /**
+     * Saving a reference waits for another request that is saving the same one. Both take them in this order,
+     * whatever order they were sent in, so the two never wait for each other.
+     *
+     * @template TRow of array{fields: array<string, mixed>, ...}
+     *
+     * @param  list<TRow>  $rows
+     * @return array<int, TRow> by their place in the request
+     */
+    private function inOrderOfReference(array $rows): array
+    {
+        uasort($rows, fn (array $a, array $b) => strcmp($a['fields']['external_reference'] ?? '', $b['fields']['external_reference'] ?? ''));
+
+        return $rows;
     }
 
     /**
