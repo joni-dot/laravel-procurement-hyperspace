@@ -255,6 +255,44 @@ class CertificateTest extends TestCase
         });
     }
 
+    /** Another system may have sent the same certificate a moment ago, or the person pressed Save twice. */
+    public function test_a_certificate_the_supplier_already_has_is_not_added_again()
+    {
+        $add = fn (array $changes = []) => $this->post(route('suppliers.certificates.store', $this->supplier), [...$this->validInput(), ...$changes]);
+        $add()->assertSessionHasNoErrors();
+
+        $add(['file' => UploadedFile::fake()->create('iso-9001.pdf', 200, 'application/pdf')])
+            ->assertSessionHasErrors(['reference' => 'This supplier already has a certificate of this type with this number and expiry date.']);
+        $this->assertSame(1, Certificate::count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+
+        // A renewed certificate often keeps its number, and without a number nothing tells two apart.
+        $add(['expires_on' => today()->addYears(3)->toDateString()])->assertSessionHasNoErrors();
+        $add(['certificate_type_id' => CertificateType::factory()->create()->id])->assertSessionHasNoErrors();
+        $add(['reference' => ''])->assertSessionHasNoErrors();
+        $add(['reference' => ''])->assertSessionHasNoErrors();
+        $this->assertSame(5, Certificate::count());
+
+        // Changing one that is there is no second one.
+        $this->put(route('suppliers.certificates.update', [$this->supplier, Certificate::query()->oldest('id')->firstOrFail()]), $this->validInput())
+            ->assertSessionHasNoErrors();
+    }
+
+    /** The API locks the supplier too, so of a person and a system adding the same one, the second sees the first's. */
+    public function test_the_supplier_is_locked_before_looking_for_the_same_certificate()
+    {
+        DB::enableQueryLog();
+        $this->post(route('suppliers.certificates.store', $this->supplier), $this->validInput())->assertSessionHasNoErrors();
+        $queries = collect(DB::getQueryLog())->pluck('query')->values();
+        DB::disableQueryLog();
+
+        $lock = $queries->search(fn (string $sql) => str_contains($sql, 'from "suppliers"') && str_ends_with($sql, 'for no key update'));
+        $look = $queries->search(fn (string $sql) => str_contains($sql, 'from "certificates"') && str_contains($sql, '"reference" ='));
+        $this->assertIsInt($lock);
+        $this->assertIsInt($look);
+        $this->assertLessThan($look, $lock);
+    }
+
     public function test_certificates_without_an_expiry_date_have_no_reminders()
     {
         $this->post(route('suppliers.certificates.store', $this->supplier), [
