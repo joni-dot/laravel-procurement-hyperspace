@@ -94,7 +94,7 @@ class PackageSupplierManagementTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(SavePackageSupplier::class)->handle($late, QuoteStatus::Asked, null);
+        app(SavePackageSupplier::class)->handle($late, ['status' => QuoteStatus::Asked, 'note' => null]);
     }
 
     public function test_choosing_from_a_page_opened_before_someone_else_chose_still_wins()
@@ -103,9 +103,9 @@ class PackageSupplierManagementTest extends TestCase
         $second = PackageSupplier::factory()->for($this->package)->for(Supplier::factory()->active()->create())->create(['status' => QuoteStatus::OfferReceived]);
         // A's page still shows the first as chosen while B chooses the second.
         $seenByA = PackageSupplier::query()->findOrFail($first->id);
-        app(SavePackageSupplier::class)->handle($second, QuoteStatus::Chosen, null);
+        app(SavePackageSupplier::class)->handle($second, ['status' => QuoteStatus::Chosen, 'note' => null]);
 
-        $previous = app(SavePackageSupplier::class)->handle($seenByA, QuoteStatus::Chosen, 'Best offer');
+        $previous = app(SavePackageSupplier::class)->handle($seenByA, ['status' => QuoteStatus::Chosen, 'note' => 'Best offer']);
 
         $this->assertSame(QuoteStatus::OfferReceived, $previous);
         $this->assertSame(QuoteStatus::Chosen, $first->fresh()->status);
