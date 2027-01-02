@@ -38,7 +38,7 @@ final class ProjectApiAccess implements ApiScopeRecords
         return new ApiScope(
             self::WRITE_SCOPE,
             fn () => __('Write projects'),
-            fn () => __('Change the packages of the picked projects: title, description, category, status, purchase type, quantity and milestone dates. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.'),
+            fn () => __('Change the packages of the picked projects: title, description, category, status, purchase type, quantity and milestone dates. With Read suppliers too, also add suppliers to packages and change their status. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.'),
             // A client answers with the package it changed, and finds packages to change by reading them.
             requires: [self::SCOPE],
         );

@@ -4,8 +4,7 @@ namespace App\Modules\Sourcing\Http\Requests;
 
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Sourcing\Enums\QuoteStatus;
-use App\Modules\Sourcing\Models\PackageSupplier;
-use App\Modules\Srm\Enums\SupplierStatus;
+use App\Modules\Sourcing\Suppliers\PackageSupplierChecks;
 use App\Modules\Srm\Models\Supplier;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -44,9 +43,6 @@ class StorePackageSupplierRequest extends FormRequest
     }
 
     /**
-     * Only the company's own suppliers that may be bought from, each once per package. Another company's
-     * supplier gets the same answer as one that doesn't exist, so nothing about it is revealed.
-     *
      * @return list<Closure(Validator): void>
      */
     public function after(): array
@@ -56,17 +52,13 @@ class StorePackageSupplierRequest extends FormRequest
                 return;
             }
 
+            /** @var Package $package */
+            $package = $this->route('package');
             $this->supplier = Supplier::query()->find($this->integer('supplier_id'));
-            $errors = $validator->errors();
+            $whyNot = PackageSupplierChecks::whyNotAdded($this->supplier, $package->id);
 
-            if ($this->supplier === null) {
-                $errors->add('supplier_id', __('Choose a supplier from the list.'));
-            } elseif ($this->supplier->isArchived()) {
-                $errors->add('supplier_id', __('Archived suppliers cannot be added.'));
-            } elseif ($this->supplier->status === SupplierStatus::Blocked) {
-                $errors->add('supplier_id', __('Blocked suppliers cannot be added.'));
-            } elseif ($this->isAlreadyOnThePackage($this->supplier)) {
-                $errors->add('supplier_id', __('This supplier is already on the package.'));
+            if ($whyNot !== null) {
+                $validator->errors()->add('supplier_id', $whyNot);
             }
         }];
     }
@@ -77,13 +69,5 @@ class StorePackageSupplierRequest extends FormRequest
     public function supplier(): Supplier
     {
         return $this->supplier ??= Supplier::query()->findOrFail($this->integer('supplier_id'));
-    }
-
-    private function isAlreadyOnThePackage(Supplier $supplier): bool
-    {
-        /** @var Package $package */
-        $package = $this->route('package');
-
-        return PackageSupplier::query()->where('package_id', $package->id)->where('supplier_id', $supplier->id)->exists();
     }
 }

@@ -38,8 +38,16 @@ abstract class PackageWriteRequest extends JsonWriteRequest
             $this->package = $this->project->packages()->findOrFail((int) $this->route('package'));
         }
 
+        $this->findNamedRecord();
+
         parent::prepareForValidation();
     }
+
+    /**
+     * For a request whose address names one more record: looked up here, before the body is read, so a malformed body
+     * gets the same "not found" as any other.
+     */
+    protected function findNamedRecord(): void {}
 
     /** Null only when the rules are read without a request, to list the fields. */
     protected function projectIfKnown(): ?Project

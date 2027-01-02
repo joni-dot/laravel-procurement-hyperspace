@@ -3,10 +3,9 @@
 namespace App\Modules\Sourcing\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
-use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
+use App\Modules\Sourcing\Actions\CheckRisksWhenChosenSupplierChanges;
 use App\Modules\Sourcing\Actions\SavePackageSupplier;
 use App\Modules\Sourcing\Enums\QuoteStatus;
 use App\Modules\Sourcing\Http\Requests\StorePackageSupplierRequest;
@@ -22,6 +21,8 @@ use Inertia\Inertia;
  */
 class PackageSupplierController extends Controller
 {
+    public function __construct(private readonly CheckRisksWhenChosenSupplierChanges $checkRisks) {}
+
     public function store(StorePackageSupplierRequest $request, Project $project, Package $package, SavePackageSupplier $savePackageSupplier): RedirectResponse
     {
         $supplier = $request->supplier();
@@ -30,8 +31,8 @@ class PackageSupplierController extends Controller
         $candidate->setRelation('package', $package)->setRelation('supplier', $supplier);
         $status = $request->enum('status', QuoteStatus::class) ?? QuoteStatus::Asked;
 
-        $savePackageSupplier->handle($candidate, $status, $request->validated('note'));
-        $this->checkRisksIfChosenChanged($project, $package, $request->user(), [$status]);
+        $savePackageSupplier->handle($candidate, ['status' => $status, 'note' => $request->validated('note')]);
+        $this->checkRisks->handle($package, null, $status, $request->user()->id);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':name added.', ['name' => $supplier->name])]);
 
@@ -43,8 +44,8 @@ class PackageSupplierController extends Controller
         $status = $request->enum('status', QuoteStatus::class) ?? $packageSupplier->status;
 
         // The status it had just before the save, read under the package's lock, not when the page was opened.
-        $previousStatus = $savePackageSupplier->handle($packageSupplier, $status, $request->validated('note'));
-        $this->checkRisksIfChosenChanged($project, $package, $request->user(), $status === $previousStatus ? [] : array_values(array_filter([$previousStatus, $status])));
+        $previousStatus = $savePackageSupplier->handle($packageSupplier, ['status' => $status, 'note' => $request->validated('note')]);
+        $this->checkRisks->handle($package, $previousStatus, $status, $request->user()->id);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Supplier saved.')]);
 
@@ -60,23 +61,10 @@ class PackageSupplierController extends Controller
 
             return $packageSupplier->status;
         });
-        $this->checkRisksIfChosenChanged($project, $package, $request->user(), [$removedStatus]);
+        $this->checkRisks->handle($package, $removedStatus, null, $request->user()->id);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Supplier removed from the package.')]);
 
         return to_route('projects.packages.show', [$project, $package]);
-    }
-
-    /**
-     * The chosen supplier is part of the package's risk (SupplierAtRisk), so a change to it is checked like any
-     * other save of the package.
-     *
-     * @param  list<QuoteStatus>  $changedStatuses  the statuses the save took away or gave
-     */
-    private function checkRisksIfChosenChanged(Project $project, Package $package, User $savedBy, array $changedStatuses): void
-    {
-        if (in_array(QuoteStatus::Chosen, $changedStatuses, true)) {
-            CheckProjectRisks::dispatch($project->id, $savedBy->id, savedPackageIds: [$package->id]);
-        }
     }
 }

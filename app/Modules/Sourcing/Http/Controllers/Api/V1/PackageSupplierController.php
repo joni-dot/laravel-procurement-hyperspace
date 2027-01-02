@@ -4,21 +4,27 @@ namespace App\Modules\Sourcing\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Ppr\Api\FindsPickedProjects;
+use App\Modules\Sourcing\Actions\SaveSupplierOnOpenPackage;
+use App\Modules\Sourcing\Http\Requests\Api\V1\AddPackageSupplierRequest;
+use App\Modules\Sourcing\Http\Requests\Api\V1\ChangePackageSupplierRequest;
 use App\Modules\Sourcing\Http\Requests\Api\V1\ListPackageSuppliersRequest;
 use App\Modules\Sourcing\Http\Resources\Api\V1\PackageSupplierResource;
 use App\Modules\Sourcing\Models\PackageSupplier;
 use Illuminate\Http\JsonResponse;
 
 /**
- * The suppliers on every package of a project picked for the client, archived and blocked suppliers and
- * cancelled and closed packages included, as the package page keeps them. Ordered by id with a cursor, so a
- * system reading page after page never skips or repeats one.
+ * The suppliers on the packages of a project picked for the client, and where each stands. Taking one off a package
+ * is done only by people, in the app.
  */
-class ListPackageSuppliersController extends Controller
+class PackageSupplierController extends Controller
 {
     use FindsPickedProjects;
 
-    public function __invoke(ListPackageSuppliersRequest $request, int $project): JsonResponse
+    /**
+     * Archived and blocked suppliers and cancelled and closed packages are included, as the package page keeps
+     * them. Ordered by id with a cursor, so a system reading page after page never skips or repeats one.
+     */
+    public function index(ListPackageSuppliersRequest $request, int $project): JsonResponse
     {
         $project = $this->pickedProject($request, $project);
         $packageSuppliers = PackageSupplier::query()
@@ -35,5 +41,21 @@ class ListPackageSuppliersController extends Controller
             'data' => $packageSuppliers->getCollection()->map(fn (PackageSupplier $each) => new PackageSupplierResource($each)),
             'next_cursor' => $packageSuppliers->nextCursor()?->encode(),
         ]);
+    }
+
+    public function store(AddPackageSupplierRequest $request, SaveSupplierOnOpenPackage $saveSupplier): JsonResponse
+    {
+        $packageSupplier = $request->candidate();
+        $saveSupplier->handle($packageSupplier, $request->status());
+
+        return (new PackageSupplierResource($packageSupplier))->response()->setStatusCode(201);
+    }
+
+    public function update(ChangePackageSupplierRequest $request, SaveSupplierOnOpenPackage $saveSupplier): PackageSupplierResource
+    {
+        $packageSupplier = $request->candidate();
+        $saveSupplier->handle($packageSupplier, $request->status());
+
+        return new PackageSupplierResource($packageSupplier);
     }
 }
