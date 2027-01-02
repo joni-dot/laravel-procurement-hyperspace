@@ -37,6 +37,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -78,9 +79,14 @@ class PackageController extends Controller
     {
         $package = DB::transaction(function () use ($request, $project, $createPackage, $lockChosenCategory): Package {
             // The project first and the category last, in the order every save takes them, so none wait for each other.
-            Project::query()->whereKey($project->id)->lockForUpdate()->value('id');
+            $numberIncludesCategory = Project::query()->lockForUpdate()->findOrFail($project->id)->number_includes_category;
             $parent = $request->filled('parent_id') ? $project->packages()->lockForUpdate()->findOrFail($request->integer('parent_id')) : null;
             $categoryId = $this->chosenCategoryId($request, $parent);
+
+            // The form was checked before the lock, and the project's numbering may have been changed in between.
+            if ($numberIncludesCategory && $parent === null && $categoryId === null) {
+                throw ValidationException::withMessages(['category_id' => PackageFields::messages()['category_id.required']]);
+            }
 
             return $createPackage->handle(
                 project: $project,

@@ -318,6 +318,18 @@ class PackageManagementTest extends TestCase
         $this->assertSame($this->electrical->id, $package->refresh()->category_id);
     }
 
+    /** A package keeps its number, so one without its category's code could never be put right. */
+    public function test_a_category_needed_since_the_check_is_asked_for()
+    {
+        $this->project->forceFill(['number_includes_category' => false])->save();
+        $this->justBeforeLocking('"projects"', fn () => DB::table('projects')->where('id', $this->project->id)->update(['number_includes_category' => true]));
+
+        $this->actingAs($this->manager)->post(route('projects.packages.store', $this->project), ['title' => 'Late'])
+            ->assertSessionHasErrors(['category_id' => 'Choose a category. It is part of the package number.']);
+
+        $this->assertDatabaseCount('packages', 0);
+    }
+
     public function test_a_sub_package_gets_the_category_its_parent_has_when_it_is_added()
     {
         $parent = $this->addPackage('Transformer');
