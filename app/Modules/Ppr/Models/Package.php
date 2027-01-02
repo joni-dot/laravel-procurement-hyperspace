@@ -39,6 +39,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $quantity
  * @property string|null $unit
  * @property string|null $notes
+ * @property string|null $external_reference
  * @property string|null $risk_flag_reason
  * @property int|null $risk_flagged_by_id
  * @property Carbon|null $risk_flagged_at
@@ -56,9 +57,10 @@ class Package extends Model implements HasAuditDefinition
     public const string AUDIT_TYPE = 'ppr.package';
 
     /**
-     * The number, its place in the tree, project and parent are set only by CreatePackage.
+     * The number, its place in the tree, project and parent are set only by CreatePackage. The reference in another
+     * system is set only through the API.
      */
-    protected $fillable = ['category_id', 'title', 'description', 'status', 'purchase_type', 'quantity', 'unit', 'notes'];
+    protected $fillable = ['category_id', 'title', 'description', 'status', 'purchase_type', 'quantity', 'unit', 'notes', 'external_reference'];
 
     protected $attributes = [
         'status' => 'draft',
@@ -100,6 +102,7 @@ class Package extends Model implements HasAuditDefinition
             ->enum('purchase_type', __('Purchase type'), PurchaseType::class)
             ->number('quantity', __('Quantity'))
             ->text('unit', __('Unit'))
+            ->text('external_reference', __('Reference in another system'))
             ->member('owner_id', __('Package owner'))
             ->member('buyer_id', __('Responsible buyer'))
             ->private('description', __('Description'))
