@@ -9,6 +9,7 @@ use App\Modules\Ppr\Actions\Packages\CreatePackage;
 use App\Modules\Ppr\Api\ProjectApiAccess;
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Enums\PurchaseType;
+use App\Modules\Ppr\Http\Requests\Api\V1\ChangePackagesRequest;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\PackageMilestone;
 use App\Modules\Ppr\Models\Project;
@@ -515,6 +516,44 @@ class ApiDescriptionTest extends TestCase
             ['projects:read'],
             [$packages => 'post', $package => 'patch', $milestones => 'patch'],
         );
+    }
+
+    public function test_answers_to_changing_many_packages_are_described()
+    {
+        $project = Project::factory()->withDefaultMilestones()->create(['code' => 'P100']);
+        $hidden = Project::factory()->create();
+        $client = $this->createApiClient(['projects:read', 'projects:write']);
+        app(ProjectApiAccess::class)->replace($client, [$project->id]);
+        $headers = ['Authorization' => 'Bearer '.$this->accessTokenFor($client)];
+        [, $child, $empty, $cancelled] = $this->packagesIn($project);
+        $packages = '/api/v1/projects/{project}/packages';
+        $url = route('api.v1.projects.packages.update-many', $project);
+        $ids = $project->milestones()->pluck('id')->all();
+
+        $this->assertDescribed($this->sendDescribed('PATCH', $packages, $url, ['packages' => [
+            ['id' => $empty->id],
+            [
+                'id' => $child->id, 'title' => 'Core T2', 'description' => null, 'category_id' => $child->category_id, 'status' => 'ordered',
+                'purchase_type' => null, 'quantity' => 2.5, 'unit' => null, 'external_reference' => 'PR-1',
+                'milestones' => [['milestone_id' => $ids[1], 'forecast_date' => '2027-01-20']],
+            ],
+        ]], $headers)->assertOk()->assertJsonCount(2, 'data'), $packages, 'patch');
+        $this->assertDescribed($this->sendDescribed('PATCH', $packages, $url, [], $headers)->assertOk(), $packages, 'patch');
+        $this->assertDescribed($this->patchJson($url, ['packages' => [['id' => 0, 'notes' => 'Internal'], 'x']], $headers)->assertUnprocessable(), $packages, 'patch');
+        $this->assertDescribed($this->patchJson(route('api.v1.projects.packages.update-many', $hidden), [], $headers)->assertNotFound(), $packages, 'patch');
+        $this->assertDescribed($this->patchJson($url, ['packages' => [['id' => $cancelled->id]]], $headers)->assertConflict(), $packages, 'patch');
+        $this->assertRefusalsDescribed([$packages => $url], ['projects:read'], [$packages => 'patch']);
+    }
+
+    /** Many packages at once take, for each, what the addresses for one package take. */
+    public function test_a_row_of_many_packages_is_described_with_the_fields_of_one_package()
+    {
+        $schemas = $this->description()['components']['schemas'];
+        $row = $schemas['PackageChange']['properties'];
+
+        $this->assertSame($schemas['PackageFields']['properties'], Arr::except($row, ['id', 'milestones']));
+        $this->assertSame($schemas['PackageMilestoneChanges']['properties']['milestones'], $row['milestones']);
+        $this->assertStringContainsString(' '.ChangePackagesRequest::MAX_MILESTONE_ROWS.' rows ', $schemas['PackageChanges']['properties']['packages']['description']);
     }
 
     /** The statuses a system may set are all but the finished ones, which only people set. */

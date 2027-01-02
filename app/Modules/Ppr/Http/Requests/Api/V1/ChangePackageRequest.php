@@ -3,11 +3,9 @@
 namespace App\Modules\Ppr\Http\Requests\Api\V1;
 
 use App\Modules\Ppr\Packages\PackageApiFields;
-use Illuminate\Support\Arr;
 
 /**
- * The fields of a package another system changes. Only the fields sent are checked, so an old value that a rule no
- * longer allows doesn't block other changes.
+ * The fields of a package another system changes.
  */
 class ChangePackageRequest extends PackageWriteRequest
 {
@@ -17,9 +15,10 @@ class ChangePackageRequest extends PackageWriteRequest
     public function rules(): array
     {
         $package = $this->packageIfKnown();
-        $rules = PackageApiFields::rules($this->projectIfKnown(), isTopLevel: $package?->parent_id === null, package: $package);
 
-        return $package === null ? $rules : Arr::only($rules, array_keys($this->body()));
+        return $package === null
+            ? PackageApiFields::rules($this->projectIfKnown(), isTopLevel: true)
+            : PackageApiFields::rulesForChange($this->projectIfKnown(), $package, array_keys($this->body()));
     }
 
     /**

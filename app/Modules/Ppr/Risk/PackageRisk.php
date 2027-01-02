@@ -60,6 +60,18 @@ final readonly class PackageRisk
         return in_array($reason, $this->reasons, true);
     }
 
+    /** What the dashboard's "overdue" number counts, and the API's "overdue" filter finds. */
+    public function isOverdue(): bool
+    {
+        return $this->has(RiskReason::Overdue);
+    }
+
+    /** What the dashboard's "red" and "amber" numbers count together, and the API's "at_risk" filter finds. */
+    public function isAtRisk(): bool
+    {
+        return $this->level !== RiskLevel::None;
+    }
+
     /**
      * @param  list<RiskLevel>  $levels
      */

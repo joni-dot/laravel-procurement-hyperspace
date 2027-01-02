@@ -4,6 +4,7 @@ namespace Tests\Feature\Ppr\Packages;
 
 use App\Models\User;
 use App\Modules\Ppr\Actions\Packages\CreatePackage;
+use App\Modules\Ppr\Actions\Packages\UpdatePackageMilestones;
 use App\Modules\Ppr\Enums\PackageStatus;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Models\Package;
@@ -115,6 +116,27 @@ class PackageScheduleTest extends TestCase
             'lead_days' => 30,
         ]);
         $this->assertDatabaseHas('package_milestones', ['project_milestone_id' => $this->milestoneId('Specification ready'), 'actual_date' => '2026-09-01']);
+    }
+
+    /** Systems that sync ask for what changed since, and the dates are part of the package. */
+    public function test_saving_dates_counts_as_an_update_of_the_package_also_after_a_save_of_its_own()
+    {
+        $this->travelTo('2027-03-11 08:00:00');
+        $package = $this->addPackage('Transformer');
+        $package->update(['title' => 'New name']);
+        $row = fn (?string $forecast) => $this->row('Order placed', forecast: $forecast);
+
+        $this->travelTo('2027-03-11 09:00:00');
+        app(UpdatePackageMilestones::class)->handle($package, [$row('2027-04-01')], mayChangePlannedDates: false);
+        $this->assertSame('2027-03-11 09:00:00', $package->fresh()?->updated_at?->toDateTimeString());
+
+        foreach (['10:00:00' => '2027-04-02', '11:00:00' => null] as $time => $forecast) {
+            $this->travelTo("2027-03-11 {$time}");
+            $this->actingAs($this->manager)
+                ->put($this->updateUrl($package), [...$this->packageDatesFormVersion($package), 'milestones' => [$row($forecast)]])
+                ->assertSessionHasNoErrors();
+            $this->assertSame("2027-03-11 {$time}", $package->fresh()?->updated_at?->toDateTimeString());
+        }
     }
 
     public function test_rows_that_become_empty_are_deleted()

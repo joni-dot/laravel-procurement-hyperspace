@@ -7,6 +7,7 @@ use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
 use App\Rules\NotBoolean;
 use Closure;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 /**
@@ -25,21 +26,33 @@ final class PackageApiFields
     /**
      * @param  Project|null  $project  null only to list the fields, without the checks that need the project
      * @param  Package|null  $package  the package being changed, which may keep its own reference
+     * @param  PackageRowLookups|null  $lookups  what the checks need from the project, when read before for many packages
      * @return array<string, list<mixed>>
      */
-    public static function rules(?Project $project, bool $isTopLevel, ?Package $package = null): array
+    public static function rules(?Project $project, bool $isTopLevel, ?Package $package = null, ?PackageRowLookups $lookups = null): array
     {
         // A package added before the numbers showed a category may have none, and may be sent back as it is.
         $hasNone = $package !== null && $package->category_id === null;
-        $fields = PackageFields::rules($project, $isTopLevel && ! $hasNone);
+        $fields = PackageFields::rules($project, $isTopLevel && ! $hasNone, $lookups?->categoryIds);
 
         return [
             ...$fields,
             'category_id' => ['bail', new NotBoolean, ...$fields['category_id']],
             'status' => ['bail', 'required', ...self::statusRules()],
             'quantity' => ['nullable', 'numeric', 'decimal:0,'.PackageFields::QUANTITY_DECIMALS, 'gt:0', 'max:'.PackageFields::MAX_QUANTITY],
-            'external_reference' => ['nullable', ...self::referenceRules($project, $package)],
+            'external_reference' => ['nullable', ...self::referenceRules($project, $package, $lookups)],
         ];
+    }
+
+    /**
+     * Only the fields sent are checked, so an old value that a rule no longer allows doesn't block other changes.
+     *
+     * @param  list<array-key>  $sent  the fields sent
+     * @return array<string, list<mixed>>
+     */
+    public static function rulesForChange(?Project $project, Package $package, array $sent, ?PackageRowLookups $lookups = null): array
+    {
+        return Arr::only(self::rules($project, $package->parent_id === null, $package, $lookups), $sent);
     }
 
     /**
@@ -132,13 +145,24 @@ final class PackageApiFields
     /**
      * @return list<mixed>
      */
-    private static function referenceRules(?Project $project, ?Package $package = null): array
+    private static function referenceRules(?Project $project, ?Package $package = null, ?PackageRowLookups $lookups = null): array
     {
         return [
             'string',
             'max:'.self::MAX_REFERENCE_LENGTH,
-            Rule::unique('packages', 'external_reference')->where('project_id', $project?->id)->ignore($package?->id),
+            $lookups === null
+                ? Rule::unique('packages', 'external_reference')->where('project_id', $project?->id)->ignore($package?->id)
+                : self::isNotTaken($lookups, $package),
         ];
+    }
+
+    private static function isNotTaken(PackageRowLookups $lookups, ?Package $package): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($lookups, $package): void {
+            if (is_string($value) && $lookups->isTakenByAnother($value, $package)) {
+                $fail(self::referenceTakenMessage());
+            }
+        };
     }
 
     private static function isNotFinished(): Closure

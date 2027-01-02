@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Something a project buys, such as "Main transformer". A package can be divided into
@@ -213,19 +214,36 @@ class Package extends Model implements HasAuditDefinition
      */
     public function isBelowAFinishedPackage(): bool
     {
-        $paths = array_map(fn (array $path) => '{'.implode(',', $path).'}', $this->ancestorNumberPaths());
+        return self::idsBelowAFinishedPackage([$this]) !== [];
+    }
+
+    /**
+     * Which of these packages have a closed or cancelled one above them. One query, however many packages.
+     *
+     * @param  array<array-key, self>  $packages  of one project
+     * @return list<int>
+     */
+    public static function idsBelowAFinishedPackage(array $packages): array
+    {
+        // As the database writes number paths, such as "{3,2}".
+        $pathsAbove = (new Collection($packages))->mapWithKeys(fn (self $package) => [
+            $package->id => array_map(fn (array $path) => '{'.implode(',', $path).'}', $package->ancestorNumberPaths()),
+        ]);
+        $paths = $pathsAbove->flatten()->unique()->values()->all();
 
         if ($paths === []) {
-            return false;
+            return [];
         }
 
         $placeholders = implode(', ', array_fill(0, count($paths), '?::integer[]'));
-
-        return self::query()
-            ->where('project_id', $this->project_id)
+        $finishedPaths = self::query()
+            ->where('project_id', array_first($packages)->project_id)
             ->whereRaw("number_path in ({$placeholders})", $paths)
             ->whereIn('status', PackageStatus::finished())
-            ->exists();
+            ->toBase()
+            ->pluck('number_path')->all();
+
+        return array_values($pathsAbove->filter(fn (array $above) => array_intersect($above, $finishedPaths) !== [])->keys()->all());
     }
 
     /**

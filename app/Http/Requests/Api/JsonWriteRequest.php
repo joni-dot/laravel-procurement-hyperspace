@@ -27,9 +27,7 @@ abstract class JsonWriteRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                foreach (array_diff(array_keys($this->body()), $this->writableFields()) as $key) {
-                    $validator->errors()->add((string) $key, __("This field can't be set through the API."));
-                }
+                $this->refuseOtherKeys($validator, $this->body(), $this->writableFields());
 
                 foreach (array_keys($this->query()) as $key) {
                     $validator->errors()->add((string) $key, __('Send the fields in the JSON body, not in the address.'));
@@ -49,6 +47,18 @@ abstract class JsonWriteRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->refuseBodyThatIsNotAnObject();
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $fields  the body, or an object inside it
+     * @param  list<string>  $writable
+     * @param  string  $prefix  where the object is in the body, such as "packages.3."
+     */
+    protected function refuseOtherKeys(Validator $validator, array $fields, array $writable, string $prefix = ''): void
+    {
+        foreach (array_diff(array_keys($fields), $writable) as $key) {
+            $validator->errors()->add($prefix.$key, __("This field can't be set through the API."));
+        }
     }
 
     /**

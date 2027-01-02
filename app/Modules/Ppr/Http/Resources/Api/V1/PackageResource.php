@@ -60,6 +60,29 @@ class PackageResource extends JsonResource
     }
 
     /**
+     * Several packages, in the order of the ids, each as the API answers with it alone.
+     *
+     * @param  list<int>  $packageIds
+     * @return array{data: list<self>, as_of: string}
+     */
+    public static function readMany(Project $project, array $packageIds): array
+    {
+        $today = now('UTC')->toDateString();
+
+        if ($packageIds === []) {
+            return ['data' => [], 'as_of' => $today];
+        }
+
+        $packages = $project->packages()->tap(self::selectWhatItShows(...))->findOrFail($packageIds)->keyBy('id');
+        [$schedules, $risks] = self::workOut($project, $today);
+
+        return [
+            'data' => array_map(fn (int $id) => new self($packages[$id], $schedules, $risks[$id]), $packageIds),
+            'as_of' => $today,
+        ];
+    }
+
+    /**
      * Dates and risk are worked out for every package of the project, however few are returned: a package's
      * expected need date and float roll up from all the packages below it. A constant number of queries.
      *

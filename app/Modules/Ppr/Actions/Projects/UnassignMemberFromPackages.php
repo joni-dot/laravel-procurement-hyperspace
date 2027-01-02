@@ -6,6 +6,7 @@ use App\Audit\AuditLog;
 use App\Modules\Ppr\Enums\ProjectRole;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\ProjectMember;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
@@ -19,10 +20,14 @@ class UnassignMemberFromPackages
     public function __construct(private readonly AuditLog $auditLog) {}
 
     /**
+     * Must run inside a database transaction.
+     *
      * @param  ProjectRole|null  $newRole  null when the member leaves the project
      */
     public function handle(ProjectMember $member, ?ProjectRole $newRole): void
     {
+        $this->lockPackages($member);
+
         if (! in_array($newRole, ProjectRole::owningPackages(), true)) {
             $this->unassign($member, 'owner_id');
         }
@@ -30,6 +35,20 @@ class UnassignMemberFromPackages
         if (! in_array($newRole, ProjectRole::buyingPackages(), true)) {
             $this->unassign($member, 'buyer_id');
         }
+    }
+
+    /**
+     * In the order of their ids, as in LockOpenPackages: the updates below lock them in any order, so this and a
+     * system changing the same packages could each wait for the other.
+     */
+    private function lockPackages(ProjectMember $member): void
+    {
+        Package::query()
+            ->where('project_id', $member->project_id)
+            ->where(fn (Builder $query) => $query->where('owner_id', $member->user_id)->orWhere('buyer_id', $member->user_id))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id');
     }
 
     /**

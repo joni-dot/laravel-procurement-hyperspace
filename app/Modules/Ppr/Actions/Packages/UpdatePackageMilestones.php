@@ -6,6 +6,7 @@ use App\Audit\AuditLog;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\PackageMilestone;
 use App\Modules\Ppr\Models\ProjectMilestone;
+use App\Modules\Ppr\Packages\LockedMilestoneDates;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -20,39 +21,64 @@ class UpdatePackageMilestones
     /**
      * @param  list<array{id: int, planned_date: string|null, forecast_date: string|null, actual_date: string|null, lead_days: int|null}>  $rows
      * @param  bool  $mayChangePlannedDates  false keeps every planned date that is already set
+     * @param  LockedMilestoneDates|null  $dates  given when the caller has read the package under a lock, and its dates since
      */
-    public function handle(Package $package, array $rows, bool $mayChangePlannedDates): void
+    public function handle(Package $package, array $rows, bool $mayChangePlannedDates, ?LockedMilestoneDates $dates = null): void
     {
+        if ($dates !== null) {
+            $changed = $this->save($package, $rows, $mayChangePlannedDates, $dates->filledIn($package->id), $dates->projectMilestones);
+
+            // The caller may have saved the package's own fields just before, which gave it its time. Writing the
+            // row a second time would make PostgreSQL lock its project and parent, which someone adding a
+            // sub-package holds while waiting for this package.
+            if ($changed && ! $package->wasChanged()) {
+                $package->touchQuietly();
+            }
+
+            return;
+        }
+
         DB::transaction(function () use ($package, $rows, $mayChangePlannedDates) {
             // Two people saving the same package at once would otherwise both add the same row, and the
             // planned-date rule must see the dates as they are when this save writes.
             Package::query()->whereKey($package->id)->lockForUpdate()->value('id');
 
+            $milestoneIds = array_column($rows, 'id');
             $existing = $package->milestones()
-                ->whereIn('project_milestone_id', array_column($rows, 'id'))
+                ->whereIn('project_milestone_id', $milestoneIds)
                 ->get()
                 ->keyBy('project_milestone_id');
             // Loaded once for the audit log, which names each row after its milestone.
             $projectMilestones = ProjectMilestone::query()
                 ->where('project_id', $package->project_id)
-                ->whereKey(array_column($rows, 'id'))
+                ->whereKey($milestoneIds)
                 ->get(['id', 'name'])
                 ->keyBy('id');
 
-            $changed = false;
-
-            foreach ($rows as $row) {
-                $milestone = $existing->get($row['id']) ?? $this->newMilestone($package, $row['id']);
-                $this->knowsItsRecords($milestone, $package, $projectMilestones);
-                $this->fill($milestone, $row, $mayChangePlannedDates);
-                $changed = $this->saveOrDelete($milestone) || $changed;
-            }
-
-            // The dates are rows of their own, but for a system that syncs by updated_at they are part of the package.
-            if ($changed) {
+            if ($this->save($package, $rows, $mayChangePlannedDates, $existing, $projectMilestones)) {
                 $package->touchQuietly();
             }
         });
+    }
+
+    /**
+     * @param  list<array{id: int, planned_date: string|null, forecast_date: string|null, actual_date: string|null, lead_days: int|null}>  $rows
+     * @param  Collection<int, PackageMilestone>  $existing  per project milestone
+     * @param  Collection<int, ProjectMilestone>  $projectMilestones
+     * @return bool whether anything changed: for a system that syncs by updated_at, the dates are part of the package
+     */
+    private function save(Package $package, array $rows, bool $mayChangePlannedDates, Collection $existing, Collection $projectMilestones): bool
+    {
+        $changed = false;
+
+        foreach ($rows as $row) {
+            $milestone = $existing->get($row['id']) ?? $this->newMilestone($package, $row['id']);
+            $this->knowsItsRecords($milestone, $package, $projectMilestones);
+            $this->fill($milestone, $row, $mayChangePlannedDates);
+            $changed = $this->saveOrDelete($milestone) || $changed;
+        }
+
+        return $changed;
     }
 
     private function newMilestone(Package $package, int $projectMilestoneId): PackageMilestone

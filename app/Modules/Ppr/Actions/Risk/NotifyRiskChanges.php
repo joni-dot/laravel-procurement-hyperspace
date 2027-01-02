@@ -173,6 +173,8 @@ class NotifyRiskChanges
     /**
      * Stores the new levels in one statement. A row changes only if it still has the level this run read,
      * so when two checks run at once only one of them gets the row back, and only that one tells people.
+     * The rows are locked in the order of their ids, as every save that locks several packages does
+     * (LockOpenPackages): in any other order the two could each wait for the other.
      *
      * @param  list<array{id: int, previous: string|null, level: string}>  $changes
      * @return array<int, RiskLevel> the level people were told before, per package id; first checks are left out
@@ -180,12 +182,19 @@ class NotifyRiskChanges
     private function storeLevels(array $changes): array
     {
         $stored = DB::select(<<<'SQL'
+            with locked as materialized (
+                select packages.id, changes.previous, changes.level
+                from packages
+                join json_to_recordset(?::json) as changes(id bigint, previous text, level text) on changes.id = packages.id
+                where packages.notified_risk_level is not distinct from changes.previous
+                order by packages.id
+                for no key update of packages
+            )
             update packages
-            set notified_risk_level = changes.level
-            from json_to_recordset(?::json) as changes(id bigint, previous text, level text)
-            where packages.id = changes.id
-                and packages.notified_risk_level is not distinct from changes.previous
-            returning packages.id, changes.previous
+            set notified_risk_level = locked.level
+            from locked
+            where packages.id = locked.id
+            returning packages.id, locked.previous
             SQL, [json_encode($changes, JSON_THROW_ON_ERROR)], useReadPdo: false);
 
         $previousLevels = [];

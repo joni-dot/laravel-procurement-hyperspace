@@ -12,12 +12,9 @@ use App\Modules\Ppr\Http\Requests\Api\V1\ListPackagesRequest;
 use App\Modules\Ppr\Http\Resources\Api\V1\PackageResource;
 use App\Modules\Ppr\Jobs\CheckProjectRisks;
 use App\Modules\Ppr\Models\Package;
-use App\Modules\Ppr\Packages\PackageApiFields;
-use Closure;
-use Illuminate\Database\UniqueConstraintViolationException;
+use App\Modules\Ppr\Packages\TakenReference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 class PackageController extends Controller
 {
@@ -35,13 +32,19 @@ class PackageController extends Controller
         $project = $this->pickedProject($request, $project);
         $today = now('UTC')->toDateString();
         $reference = $request->validated('external_reference');
+        // Risk is never stored, so filtering by it means working it out first.
+        $workedOut = $request->filtersByRisk() ? PackageResource::workOut($project, $today) : null;
         $packages = $project->packages()
             ->tap(PackageResource::selectWhatItShows(...))
             ->when($request->validated('status'), fn ($query, $status) => $query->where('status', $status))
             ->when($reference !== null, fn ($query) => $query->where('external_reference', $reference))
+            ->when($request->validated('category_id') !== null, fn ($query) => $query->where('category_id', $request->integer('category_id')))
+            ->when($request->updatedSince(), fn ($query, $since) => $query->where('updated_at', '>=', $since))
+            ->when($workedOut !== null, fn ($query) => $query->whereIntegerInRaw('id', array_keys(array_filter($workedOut[1], $request->findsRisk(...)))))
             ->orderBy('id')
             ->cursorPaginate($request->perPage());
-        [$schedules, $risks] = PackageResource::workOut($project, $today);
+        // After the page, so a package added in between has its risk too.
+        [$schedules, $risks] = $workedOut ?? PackageResource::workOut($project, $today);
 
         return response()->json([
             'data' => $packages->getCollection()->map(fn (Package $package) => new PackageResource($package, $schedules, $risks[$package->id])),
@@ -60,7 +63,7 @@ class PackageController extends Controller
      */
     public function store(AddPackageRequest $request, int $project, AddOpenPackage $addOpenPackage): JsonResponse
     {
-        $package = $this->refusingATakenReference(fn () => $addOpenPackage->handle($request->project(), $request->fields()));
+        $package = TakenReference::refuse(fn () => $addOpenPackage->handle($request->project(), $request->fields()));
         CheckProjectRisks::dispatch($project, savedPackageIds: [$package->id]);
 
         return PackageResource::read($request->project(), $package->id)
@@ -75,32 +78,10 @@ class PackageController extends Controller
      */
     public function update(ChangePackageRequest $request, int $project, int $package, ChangeOpenPackage $changeOpenPackage): PackageResource
     {
-        if ($this->refusingATakenReference(fn () => $changeOpenPackage->handle($request->package(), $request->fields()))) {
+        if (TakenReference::refuse(fn () => $changeOpenPackage->handle($request->package(), $request->fields()))) {
             CheckProjectRisks::dispatch($project, savedPackageIds: [$package]);
         }
 
         return PackageResource::read($request->project(), $package);
-    }
-
-    /**
-     * The reference is checked before saving, but another request (a system retrying after a timeout) can save the
-     * same one in between. The database refuses it; the system gets the same answer as for any taken reference.
-     *
-     * @template TResult
-     *
-     * @param  Closure(): TResult  $save
-     * @return TResult
-     */
-    private function refusingATakenReference(Closure $save): mixed
-    {
-        try {
-            return $save();
-        } catch (UniqueConstraintViolationException $exception) {
-            if ($exception->index !== 'packages_external_reference_unique') {
-                throw $exception;
-            }
-
-            throw ValidationException::withMessages(['external_reference' => PackageApiFields::referenceTakenMessage()]);
-        }
     }
 }
