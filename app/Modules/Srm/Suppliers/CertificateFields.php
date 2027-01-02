@@ -8,7 +8,6 @@ use App\Modules\Srm\Models\CertificateType;
 use App\Rules\NotBoolean;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -69,6 +68,24 @@ final class CertificateFields
     }
 
     /**
+     * The certificate's own fields among the checked ones. The type's id may have arrived as text ("2", "+2"), which
+     * would count as another type than 2.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    public static function from(array $validated): array
+    {
+        $fields = Arr::only($validated, self::KEYS);
+
+        if (array_key_exists('certificate_type_id', $fields)) {
+            $fields['certificate_type_id'] = (int) $fields['certificate_type_id'];
+        }
+
+        return $fields;
+    }
+
+    /**
      * Call inside the transaction that saves: nobody can remove the type before the certificate is saved with it,
      * and one removed since the fields were checked is refused like an unknown one.
      */
@@ -80,13 +97,17 @@ final class CertificateFields
     }
 
     /**
-     * For a change that sends only one of the dates: the two are checked as the certificate will have them.
+     * The expiry date is not before the issue date, as the certificate will have them: a change may send only one of
+     * the two. Dates stored before this was checked block no other change.
      */
-    public static function checkDatesOf(Certificate $certificate): void
+    public static function checkDateOrder(Certificate $certificate): void
     {
-        Validator::validate([
-            'issued_on' => $certificate->issued_on?->toDateString(),
-            'expires_on' => $certificate->expires_on?->toDateString(),
-        ], Arr::only(self::rules(), 'expires_on'), attributes: self::attributes());
+        if (! $certificate->isDirty(['issued_on', 'expires_on']) || $certificate->issued_on === null || $certificate->expires_on === null) {
+            return;
+        }
+
+        if ($certificate->expires_on->isBefore($certificate->issued_on)) {
+            throw ValidationException::withMessages(['expires_on' => trans('validation.after_or_equal', ['attribute' => __('expiry date'), 'date' => __('issue date')])]);
+        }
     }
 }

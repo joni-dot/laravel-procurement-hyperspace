@@ -4,11 +4,13 @@ namespace App\Modules\Srm\Http\Requests\Api\V1;
 
 use App\Concerns\DateValidationRules;
 use App\Http\Requests\Api\JsonWriteRequest;
+use App\Modules\Srm\Models\Certificate;
 use App\Modules\Srm\Suppliers\CertificateFields;
 
 /**
- * The fields of a certificate another system changes, never its supplier. Only what was sent is checked;
- * ChangeCertificate compares a date sent alone with the other one as it is stored.
+ * The fields of a certificate another system changes, never its supplier. Only what was sent is checked, and a date
+ * sent back as it is stored is no change, so an older one that today's rules refuse is accepted. SaveCertificate
+ * compares a date sent alone with the other one as it is stored.
  */
 class UpdateCertificateRequest extends JsonWriteRequest
 {
@@ -24,7 +26,15 @@ class UpdateCertificateRequest extends JsonWriteRequest
      */
     public function rules(): array
     {
-        return array_map(fn (array $rules) => ['sometimes', ...$rules], CertificateFields::apiRules());
+        $rules = array_map(fn (array $rules) => ['sometimes', ...$rules], CertificateFields::apiRules());
+
+        foreach (['issued_on', 'expires_on'] as $date) {
+            if ($this->wasSent($date) && $this->isStoredDate($date)) {
+                $rules[$date] = ['sometimes'];
+            }
+        }
+
+        return $rules;
     }
 
     /**
@@ -40,7 +50,15 @@ class UpdateCertificateRequest extends JsonWriteRequest
      */
     public function certificateAttributes(): array
     {
-        return $this->validated();
+        return CertificateFields::from($this->validated());
+    }
+
+    private function isStoredDate(string $field): bool
+    {
+        $certificate = $this->route('certificate');
+        $sent = $this->body()[$field];
+
+        return $sent !== null && $certificate instanceof Certificate && $certificate->getAttribute($field)?->toDateString() === $sent;
     }
 
     protected function prepareForValidation(): void

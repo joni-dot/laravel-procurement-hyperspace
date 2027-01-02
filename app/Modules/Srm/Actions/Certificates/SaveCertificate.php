@@ -8,6 +8,7 @@ use App\Files\UploadedFileName;
 use App\Files\Uploads;
 use App\Modules\Srm\Actions\Reminders\SyncReminders;
 use App\Modules\Srm\Models\Certificate;
+use App\Modules\Srm\Suppliers\CertificateFields;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -22,17 +23,20 @@ class SaveCertificate
     ) {}
 
     /**
-     * @param  array<string, mixed>  $attributes
-     * @param  list<int>  $reminderDays
+     * @param  array<string, mixed>  $attributes  saved over the certificate as it is now
+     * @param  list<int>|null  $reminderDays  null keeps the days it has; they move with a new expiry date
      */
-    public function handle(Certificate $certificate, array $attributes, array $reminderDays, ?UploadedFile $file): Certificate
+    public function handle(Certificate $certificate, array $attributes, ?array $reminderDays, ?UploadedFile $file): Certificate
     {
-        $replacedFilePath = $file ? $certificate->file_path : null;
+        $replacedFilePath = null;
         $storedFilePath = $file?->store($this->folderFor($certificate), Uploads::diskName());
 
         try {
-            DB::transaction(function () use ($certificate, $attributes, $reminderDays, $file, $storedFilePath) {
+            DB::transaction(function () use ($certificate, $attributes, $reminderDays, $file, $storedFilePath, &$replacedFilePath) {
+                $this->lockAsItIsNow($certificate);
+                $replacedFilePath = $file ? $certificate->file_path : null;
                 $certificate->fill($attributes);
+                CertificateFields::checkDateOrder($certificate);
 
                 if ($file && $storedFilePath) {
                     $certificate->file_path = $storedFilePath;
@@ -41,7 +45,9 @@ class SaveCertificate
                     $certificate->file_size = $file->getSize() ?: null;
                 }
 
-                $reminders = [$this->savedReminderDays($certificate), $certificate->expires_on === null ? [] : array_map(strval(...), $reminderDays)];
+                $savedDays = $this->savedReminderDays($certificate);
+                $reminderDays ??= $savedDays;
+                $reminders = [array_map(strval(...), $savedDays), $certificate->expires_on === null ? [] : array_map(strval(...), $reminderDays)];
 
                 $this->auditLog->withListChanges($certificate, ['reminders' => $reminders], function () use ($certificate, $reminderDays) {
                     $certificate->save();
@@ -66,13 +72,25 @@ class SaveCertificate
     }
 
     /**
+     * Two saves at once wait for each other on the certificate, before either touches its reminders, so the second
+     * works from what the first saved. One that was deleted meanwhile is not found.
+     */
+    private function lockAsItIsNow(Certificate $certificate): void
+    {
+        if ($certificate->exists) {
+            $current = Certificate::query()->lockForUpdate()->findOrFail($certificate->id);
+            $certificate->setRawAttributes($current->getAttributes(), sync: true);
+        }
+    }
+
+    /**
      * The days before expiry its reminders are set for now, for the audit log: no reminder without an expiry date.
      *
-     * @return list<string>
+     * @return list<int>
      */
     private function savedReminderDays(Certificate $certificate): array
     {
-        return $certificate->exists ? array_values(array_map(strval(...), $certificate->reminders()->pluck('days_before')->all())) : [];
+        return $certificate->exists ? array_values($certificate->reminders()->pluck('days_before')->all()) : [];
     }
 
     /**

@@ -7,7 +7,6 @@ use App\Http\Requests\Api\JsonWriteRequest;
 use App\Modules\Srm\Models\Supplier;
 use App\Modules\Srm\Suppliers\CertificateFields;
 use App\Rules\NotBoolean;
-use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 /**
@@ -39,7 +38,7 @@ class StoreCertificateRequest extends JsonWriteRequest
      */
     public function attributes(): array
     {
-        return CertificateFields::attributes();
+        return ['supplier_id' => __('supplier'), ...CertificateFields::attributes()];
     }
 
     public function supplierId(): int
@@ -52,7 +51,7 @@ class StoreCertificateRequest extends JsonWriteRequest
      */
     public function certificateAttributes(): array
     {
-        return Arr::only($this->validated(), CertificateFields::KEYS);
+        return CertificateFields::from($this->validated());
     }
 
     protected function prepareForValidation(): void

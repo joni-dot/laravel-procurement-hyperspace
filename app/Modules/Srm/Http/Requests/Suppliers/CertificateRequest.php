@@ -73,7 +73,7 @@ class CertificateRequest extends FormRequest
      */
     public function certificateAttributes(): array
     {
-        return $this->safe()->only(CertificateFields::KEYS);
+        return CertificateFields::from($this->validated());
     }
 
     /**

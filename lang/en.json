@@ -1149,6 +1149,7 @@
     "Suspend :name": "Suspend :name",
     "Suspend :name?": "Suspend :name?",
     "Suspended": "Suspended",
+    "supplier": "supplier",
     "switch company": "switch company",
     "System": "System",
     "Systems that read company data on their own and, if allowed, add and change suppliers. Each one trades its secret for an access token that lasts :minutes minutes.": "Systems that read company data on their own and, if allowed, add and change suppliers. Each one trades its secret for an access token that lasts :minutes minutes.",

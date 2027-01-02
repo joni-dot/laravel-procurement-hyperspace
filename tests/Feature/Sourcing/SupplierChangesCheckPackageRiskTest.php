@@ -201,6 +201,7 @@ class SupplierChangesCheckPackageRiskTest extends TestCase
 
         $url = route('api.v1.certificates.update', Certificate::query()->sole());
         $this->assertSame(1, $checks(fn () => $this->patchJson($url, ['expires_on' => today()->subDay()->toDateString()], $headers)->assertOk()));
+        $this->assertSame(0, $checks(fn () => $this->patchJson($url, ['certificate_type_id' => "+{$type->id}"], $headers)->assertOk()));
         $this->assertSame(0, $checks(fn () => $this->patchJson($url, ['reference' => 'NEW', 'expires_on' => today()->subDay()->toDateString()], $headers)->assertOk()));
     }
 

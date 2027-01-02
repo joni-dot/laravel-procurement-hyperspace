@@ -24,7 +24,7 @@ class AddCertificate
     {
         return DB::transaction(function () use ($supplierId, $attributes): Certificate {
             $supplier = $this->lockSupplier($supplierId);
-            CertificateFields::keepType((int) $attributes['certificate_type_id']);
+            CertificateFields::keepType($attributes['certificate_type_id']);
             $this->refuseOneAddedBefore($supplier, $attributes);
 
             return $this->saveCertificate->handle($supplier->certificates()->make(), $attributes, CertificateFields::DEFAULT_REMINDER_DAYS, null);
@@ -40,12 +40,13 @@ class AddCertificate
         try {
             return WritableSupplier::lock($supplierId);
         } catch (ModelNotFoundException) {
-            throw ValidationException::withMessages(['supplier_id' => trans('validation.exists', ['attribute' => 'supplier id'])]);
+            throw ValidationException::withMessages(['supplier_id' => trans('validation.exists', ['attribute' => __('supplier')])]);
         }
     }
 
     /**
-     * A system that got no answer sends the same certificate again. Only a number tells that it is the same one; a
+     * A system that got no answer sends the same certificate again. The supplier is locked, so the first request has
+     * either saved its certificate by now or not started. Only a number tells that it is the same one; a
      * renewed certificate may keep its number, but not its expiry date.
      *
      * @param  array<string, mixed>  $attributes

@@ -22,25 +22,12 @@ class ChangeCertificate
     {
         return DB::transaction(function () use ($certificate, $attributes): Certificate {
             WritableSupplier::lock($certificate->supplier_id);
-            $current = Certificate::query()->lockForUpdate()->findOrFail($certificate->id);
 
             if (array_key_exists('certificate_type_id', $attributes)) {
-                CertificateFields::keepType((int) $attributes['certificate_type_id']);
+                CertificateFields::keepType($attributes['certificate_type_id']);
             }
 
-            if (array_key_exists('issued_on', $attributes) || array_key_exists('expires_on', $attributes)) {
-                CertificateFields::checkDatesOf($current->fill($attributes));
-            }
-
-            return $this->saveCertificate->handle($current, $attributes, $this->reminderDaysOf($current), null);
+            return $this->saveCertificate->handle($certificate, $attributes, null, null);
         });
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function reminderDaysOf(Certificate $certificate): array
-    {
-        return array_values($certificate->reminders()->pluck('days_before')->all());
     }
 }

@@ -150,7 +150,7 @@ class CertificateWriteApiTest extends TestCase
         $removeDuringCheck('suppliers', $supplier->id);
         $this->add($this->body(['supplier_id' => $supplier->id]))
             ->assertUnprocessable()
-            ->assertOnlyJsonValidationErrors(['supplier_id' => 'The selected supplier id is invalid.']);
+            ->assertOnlyJsonValidationErrors(['supplier_id' => 'The selected supplier is invalid.']);
 
         $this->assertSame([$this->type->id], Certificate::query()->pluck('certificate_type_id')->all());
     }
@@ -257,6 +257,10 @@ class CertificateWriteApiTest extends TestCase
             $changed->search(fn (string $sql) => str_contains($sql, 'from "certificates"') && str_contains($sql, 'for update')),
             $this->supplierLock($changed),
         );
+        // One lock on the certificate, before its reminders, as in the app's form.
+        $certificateLocks = $changed->filter(fn (string $sql) => str_contains($sql, 'from "certificates"') && str_ends_with($sql, 'for update'));
+        $this->assertCount(1, $certificateLocks);
+        $this->assertLessThan($changed->search(fn (string $sql) => str_contains($sql, '"certificate_reminders"')), $certificateLocks->keys()->sole());
     }
 
     public function test_another_companys_or_an_unknown_record_is_never_reached()
@@ -291,6 +295,83 @@ class CertificateWriteApiTest extends TestCase
         }
 
         $this->assertSame(['OLD'], Certificate::query()->pluck('reference')->all());
+    }
+
+    public function test_a_certificate_deleted_meanwhile_is_not_found()
+    {
+        config(['app.debug' => false]);
+        $certificate = $this->certificate();
+        $deleted = false;
+        DB::listen(function (QueryExecuted $query) use (&$deleted, $certificate): void {
+            if (! $deleted && str_contains($query->sql, 'from "certificates"')) {
+                $deleted = true;
+                DB::table('certificates')->delete($certificate->id);
+            }
+        });
+
+        $this->change($certificate, ['expires_on' => '2030-01-01'])->assertNotFound()->assertExactJson(['message' => 'Not found.']);
+    }
+
+    /**
+     * Laravel's "integer" takes "+2" for a number, and Eloquent then takes it for another value than 2.
+     */
+    public function test_a_type_id_sent_as_text_is_the_same_type()
+    {
+        $certificate = $this->certificate(['updated_at' => '2026-01-01 00:00:00']);
+        $entries = AuditEntry::query()->count();
+
+        foreach (["+{$this->type->id}", (string) $this->type->id] as $sameType) {
+            $this->change($certificate, ['certificate_type_id' => $sameType])->assertOk()->assertJsonPath('data.certificate_type.id', $this->type->id);
+        }
+        $this->assertSame($entries, AuditEntry::query()->count());
+        $this->assertSame('2026-01-01', $certificate->fresh()?->updated_at?->toDateString());
+
+        $other = CertificateType::factory()->create();
+        $this->change($certificate, ['certificate_type_id' => "+{$other->id}"])->assertOk()->assertJsonPath('data.certificate_type.id', $other->id);
+        $this->assertSame([$this->type->id, $other->id], AuditEntry::query()->latest('id')->firstOrFail()->changes['certificate_type_id']);
+
+        $added = $this->add($this->body(['certificate_type_id' => "+{$other->id}", 'supplier_id' => "+{$this->supplier->id}"]))
+            ->assertCreated()
+            ->assertJsonPath('data.certificate_type.id', $other->id)
+            ->assertJsonPath('data.supplier.id', $this->supplier->id);
+        $this->assertSame([null, $other->id], AuditEntry::query()->where('subject_id', $added->json('data.id'))->where('event', 'created')->sole()->changes['certificate_type_id']);
+    }
+
+    /**
+     * Systems often send back everything they have read, also dates stored before a rule was tightened.
+     */
+    public function test_older_dates_that_todays_rules_refuse_block_no_other_change()
+    {
+        $wrongOrder = $this->certificate(['issued_on' => '2026-05-01', 'expires_on' => '2026-01-01']);
+        $tooOld = $this->certificate(['issued_on' => '1899-01-01', 'expires_on' => '2030-01-01']);
+
+        foreach ([[$wrongOrder, '2026-05-01', '2026-01-01'], [$tooOld, '1899-01-01', '2030-01-01']] as [$certificate, $issuedOn, $expiresOn]) {
+            $this->change($certificate, ['issued_on' => $issuedOn])->assertOk();
+            $this->change($certificate, ['expires_on' => $expiresOn])->assertOk();
+            $this->change($certificate, ['issued_on' => $issuedOn, 'expires_on' => $expiresOn, 'reference' => 'NEW'])->assertOk()->assertJsonPath('data.reference', 'NEW');
+        }
+
+        // A date that really changes is checked against the other one.
+        foreach ([['expires_on' => '2026-02-01'], ['issued_on' => '2026-02-01'], ['issued_on' => '2026-02-01', 'expires_on' => '2026-01-01']] as $dates) {
+            $this->change($wrongOrder, $dates)->assertUnprocessable()->assertOnlyJsonValidationErrors(['expires_on']);
+        }
+        $this->change($tooOld, ['issued_on' => '1898-01-01'])->assertUnprocessable()->assertOnlyJsonValidationErrors(['issued_on']);
+        $this->change($tooOld, ['expires_on' => '2031-01-01'])->assertOk()->assertJsonPath('data.issued_on', '1899-01-01');
+
+        $this->change($tooOld, ['expires_on' => null])->assertOk()->assertJsonPath('data.issued_on', '1899-01-01');
+        $this->change($wrongOrder, ['issued_on' => null])->assertOk()->assertJsonPath('data.expires_on', '2026-01-01');
+    }
+
+    public function test_emptying_the_expiry_date_removes_the_reminders_and_a_later_date_gets_none()
+    {
+        $id = $this->add($this->body(['expires_on' => '2029-01-14']))->assertCreated()->json('data.id');
+        $certificate = Certificate::query()->findOrFail($id);
+        $this->assertCount(2, $this->remindersOf($certificate));
+
+        $this->change($certificate, ['expires_on' => null])->assertOk();
+        $this->change($certificate, ['expires_on' => '2030-01-14'])->assertOk();
+
+        $this->assertSame([], $this->remindersOf($certificate));
     }
 
     public function test_changes_are_recorded_under_the_api_client_and_an_unchanged_certificate_is_not()
