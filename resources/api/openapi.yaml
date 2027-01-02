@@ -1280,6 +1280,10 @@ paths:
                       packages, the project's settings or the chosen supplier, without the package itself changing. Neither does it see a renamed category or
                       a milestone added to, moved in or removed from the project. So also read the whole list now and then, or ask
                       for `at_risk=true` and `overdue=true` when you need today's risk.
+
+                      A change gets its time when it is saved, but is visible only when the whole request is done, for a large
+                      one a second or two later. So ask from a minute before your previous read started; getting a package twice
+                      does no harm. Sent empty, this filter counts as not sent.
                   schema:
                       type: string
                   example: '2026-11-01T00:00:00+00:00'
