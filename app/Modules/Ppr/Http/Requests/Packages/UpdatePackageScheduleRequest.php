@@ -9,7 +9,7 @@ use App\Forms\ReportsOutdatedFormFirst;
 use App\Modules\Ppr\Forms\PackageDatesForm;
 use App\Modules\Ppr\Models\Package;
 use App\Modules\Ppr\Models\Project;
-use App\Modules\Ppr\Scheduling\Days;
+use App\Modules\Ppr\Packages\MilestoneDateFields;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -18,8 +18,6 @@ use Illuminate\Validation\Validator;
 class UpdatePackageScheduleRequest extends FormRequest
 {
     use AcceptsWholeNumbers, ReportsOutdatedFormFirst, ShortensLongLists;
-
-    private const int MAX_LEAD_DAYS = 3650;
 
     /**
      * The project's milestone names by id, in order, read once for the whole request.
@@ -34,7 +32,10 @@ class UpdatePackageScheduleRequest extends FormRequest
     public function rules(): array
     {
         $milestoneIds = $this->projectMilestoneIds();
-        $dateRules = ['present', 'nullable', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'];
+        // The form sends every field of a row.
+        $fields = collect(MilestoneDateFields::rules())
+            ->mapWithKeys(fn (array $rules, string $field) => ["milestones.*.{$field}" => ['present', ...$rules]])
+            ->all();
 
         return [
             // Milestones left out keep their dates.
@@ -42,10 +43,7 @@ class UpdatePackageScheduleRequest extends FormRequest
             'milestones.*' => ['array:id,planned_date,forecast_date,actual_date,lead_days'],
             // Checked against the ids read above, so the rows cost no query each.
             'milestones.*.id' => ['required', 'integer', 'distinct', Rule::in($milestoneIds)],
-            'milestones.*.planned_date' => $dateRules,
-            'milestones.*.forecast_date' => $dateRules,
-            'milestones.*.actual_date' => [...$dateRules, 'before_or_equal:'.Days::latestToday()],
-            'milestones.*.lead_days' => ['present', 'nullable', 'integer', 'between:0,'.self::MAX_LEAD_DAYS],
+            ...$fields,
             FormVersion::FIELD => FormVersion::RULES,
         ];
     }
@@ -55,21 +53,14 @@ class UpdatePackageScheduleRequest extends FormRequest
      */
     public function messages(): array
     {
-        $dateRange = __('Enter a date between the years 2000 and 2100.');
-
         return [
             'milestones.max' => __('Each milestone can be saved only once.'),
             'milestones.*.id.distinct' => __('Each milestone can be saved only once.'),
             'milestones.*.id.in' => __('This milestone is not part of the project.'),
-            // Before the general date messages, because the first matching message is used.
-            'milestones.*.actual_date.before_or_equal' => __('An actual date can’t be in the future.'),
-            'milestones.*.*.date_format' => $dateRange,
-            'milestones.*.*.after_or_equal' => $dateRange,
-            'milestones.*.*.before_or_equal' => $dateRange,
+            ...MilestoneDateFields::messages(),
             // Each row's own messages come before the general ones, because the first matching message is used.
             ...$this->leadTimeMessages(),
-            'milestones.*.lead_days.integer' => __('Enter the lead time as whole days.'),
-            'milestones.*.lead_days.between' => __('Enter a lead time between 0 and :max days.', ['max' => number_format(self::MAX_LEAD_DAYS)]),
+            ...MilestoneDateFields::leadTimeMessages(),
             ...FormVersion::messages(PackageDatesForm::outdatedMessage()),
         ];
     }
@@ -92,7 +83,7 @@ class UpdatePackageScheduleRequest extends FormRequest
                 $messages["milestones.{$index}.lead_days.integer"] = __(':milestone: enter the lead time as whole days.', ['milestone' => $name]);
                 $messages["milestones.{$index}.lead_days.between"] = __(':milestone: enter a lead time between 0 and :max days.', [
                     'milestone' => $name,
-                    'max' => number_format(self::MAX_LEAD_DAYS),
+                    'max' => number_format(MilestoneDateFields::MAX_LEAD_DAYS),
                 ]);
             }
         }
