@@ -15,6 +15,10 @@ use App\Modules\Ppr\Risk\ProjectRisks;
 use App\Modules\Ppr\Scheduling\ProjectSchedules;
 use App\Modules\Ppr\Scheduling\ScheduledMilestone;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use Tests\Concerns\IssuesApiTokens;
 use Tests\Concerns\RefreshDatabase;
 use Tests\TestCase;
@@ -59,6 +63,7 @@ class PackageApiTest extends TestCase
             'purchase_type' => PurchaseType::Equipment,
             'quantity' => '2.5',
             'unit' => 'pcs',
+            'external_reference' => 'PR-4711',
             'notes' => 'Internal: supplier is slow',
             'owner_id' => $owner->id,
             'buyer_id' => $buyer->id,
@@ -74,6 +79,7 @@ class PackageApiTest extends TestCase
             ->assertJsonPath('as_of', '2027-03-10')
             ->assertJsonPath('data.id', $transformer->id)
             ->assertJsonPath('data.number', $transformer->number)
+            ->assertJsonPath('data.external_reference', 'PR-4711')
             ->assertJsonPath('data.parent_id', null)
             ->assertJsonPath('data.title', 'Main transformer')
             ->assertJsonPath('data.description', 'Oil-filled')
@@ -94,7 +100,7 @@ class PackageApiTest extends TestCase
 
         $this->assertSame(['data', 'as_of'], array_keys($response->json()));
         $this->assertSame([
-            'id', 'number', 'parent_id', 'title', 'description', 'category', 'status', 'purchase_type', 'quantity', 'unit',
+            'id', 'number', 'external_reference', 'parent_id', 'title', 'description', 'category', 'status', 'purchase_type', 'quantity', 'unit',
             'flagged', 'finished', 'risk', 'need_date', 'expected_need_date', 'float_days',
             'expected_need_date_with_sub_packages', 'float_days_with_sub_packages', 'milestones', 'created_at', 'updated_at',
         ], array_keys($response->json('data')));
@@ -230,9 +236,50 @@ class PackageApiTest extends TestCase
             ->assertJsonPath('data.*.id', [$ordered->id]);
     }
 
+    public function test_the_list_finds_a_package_by_its_exact_reference_in_the_other_system()
+    {
+        $wanted = $this->addPackage('Wanted');
+        $wanted->forceFill(['external_reference' => 'PR-1'])->save();
+        $this->addPackage('Longer')->forceFill(['external_reference' => 'PR-10'])->save();
+        $zero = $this->addPackage('Zero');
+        $zero->forceFill(['external_reference' => '0'])->save();
+        $this->addPackage('Without');
+        $elsewhere = Project::factory()->create();
+        Package::factory()->for($elsewhere)->create(['external_reference' => 'PR-1']);
+
+        foreach ([['PR-1', [$wanted->id]], [' PR-1 ', [$wanted->id]], ['0', [$zero->id]], ['pr-1', []], ['PR-%', []], ['PR-2', []]] as [$reference, $found]) {
+            $this->assertSame($found, $this->getJson(route('api.v1.projects.packages.index', ['project' => $this->project->id, 'external_reference' => $reference]), $this->headers)
+                ->assertOk()
+                ->json('data.*.id'));
+        }
+    }
+
+    /** What a system typed stays out of the log, whatever the answer. */
+    public function test_the_reference_looked_for_is_never_logged()
+    {
+        $noAccess = ['Authorization' => 'Bearer '.$this->accessTokenFor($this->createApiClient())];
+        $log = new TestHandler;
+        Log::extend('kept-for-the-test', fn () => new Logger('api', [$log]));
+        config(['logging.channels.api' => ['driver' => 'kept-for-the-test']]);
+        Log::forgetChannel('api');
+        $list = fn (int $project, array $more = []) => route('api.v1.projects.packages.index', ['project' => $project, 'status' => 'ordered', 'external_reference' => 'Typed text', ...$more]);
+
+        $this->getJson($list($this->project->id), $this->headers)->assertOk();
+        $this->getJson($list($this->project->id, ['per_page' => 0]), $this->headers)->assertUnprocessable();
+        $this->getJson($list(999999), $this->headers)->assertNotFound();
+        $this->getJson($list($this->project->id), $noAccess)->assertForbidden();
+
+        $contexts = array_map(fn (LogRecord $record) => $record->context, $log->getRecords());
+        $this->assertSame([200, 422, 404, 403], array_column($contexts, 'status'));
+        foreach ($contexts as $context) {
+            $this->assertSame(['ordered', '(not logged)'], [$context['query']['status'], $context['query']['external_reference']]);
+            $this->assertStringNotContainsString('Typed text', (string) json_encode($context));
+        }
+    }
+
     public function test_invalid_filters_and_paging_are_rejected()
     {
-        foreach ([['status' => 'nope'], ['status' => ['ordered']], ['per_page' => 0], ['per_page' => 201], ['cursor' => 'garbage']] as $query) {
+        foreach ([['status' => 'nope'], ['status' => ['ordered']], ['external_reference' => ['PR-1']], ['external_reference' => str_repeat('a', 101)], ['external_reference' => ''], ['external_reference' => ' '], ['per_page' => 0], ['per_page' => 201], ['cursor' => 'garbage']] as $query) {
             $this->getJson(route('api.v1.projects.packages.index', ['project' => $this->project->id, ...$query]), $this->headers)
                 ->assertUnprocessable();
         }

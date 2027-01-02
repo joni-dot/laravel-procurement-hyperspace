@@ -20,7 +20,7 @@ final class ProjectApiAccess implements ApiScopeRecords
 {
     public const string SCOPE = 'projects:read';
 
-    /** Changes packages of the same picked projects: a client never writes to a project it can't read. */
+    /** Adds and changes packages of the same picked projects: a client never writes to a project it can't read. */
     public const string WRITE_SCOPE = 'projects:write';
 
     public function scope(): ApiScope
@@ -38,7 +38,7 @@ final class ProjectApiAccess implements ApiScopeRecords
         return new ApiScope(
             self::WRITE_SCOPE,
             fn () => __('Write projects'),
-            fn () => __('Change the packages of the picked projects: title, description, category, status, purchase type, quantity and milestone dates. With Read suppliers too, also add suppliers to packages and change their status. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.'),
+            fn () => __('Add packages to the picked projects and change them: title, description, category, status, purchase type, quantity, reference in the other system and milestone dates. With Read suppliers too, also add suppliers to packages and change their status. Not owners, buyers, notes, risk flags or planned dates already set, and never close or cancel a package.'),
             // A client answers with the package it changed, and finds packages to change by reading them.
             requires: [self::SCOPE],
         );

@@ -216,6 +216,49 @@ class PackageWriteApiTest extends TestCase
         $this->patchJson($this->packageUrl($sub), ['category_id' => null], $this->headers)->assertOk();
     }
 
+    /** The project can start showing the category in its numbers after packages were added without one. */
+    public function test_a_missing_category_may_be_sent_back_as_it_is_but_an_existing_one_not_emptied()
+    {
+        $this->project->forceFill(['number_includes_category' => true])->save();
+        $without = $this->addPackage('Cables', category: null);
+
+        $this->patchJson($this->packageUrl($without), ['category_id' => null, 'title' => 'Power cables'], $this->headers)
+            ->assertOk()->assertJsonPath('data.title', 'Power cables')->assertJsonPath('data.category', null);
+        $this->patchJson($this->packageUrl(), ['category_id' => null, 'title' => 'New'], $this->headers)
+            ->assertUnprocessable()->assertOnlyJsonValidationErrors(['category_id' => 'Choose a category. It is part of the package number.']);
+        $this->assertSame('Main transformer', $this->package->fresh()?->title);
+    }
+
+    public function test_the_reference_in_another_system_is_set_changed_and_emptied()
+    {
+        $this->addPackage('Pump')->forceFill(['external_reference' => 'PR-2'])->save();
+
+        $this->patchJson($this->packageUrl(), ['external_reference' => 'PR-1'], $this->headers)->assertOk()->assertJsonPath('data.external_reference', 'PR-1');
+        // Its own reference sent again is no clash.
+        $this->patchJson($this->packageUrl(), ['external_reference' => 'PR-1', 'unit' => 'pcs'], $this->headers)->assertOk();
+        foreach (['PR-2' => 'PR-2', 'too long' => str_repeat('a', 101), 'a number' => 7] as $reference) {
+            $this->patchJson($this->packageUrl(), ['external_reference' => $reference], $this->headers)->assertUnprocessable()->assertOnlyJsonValidationErrors(['external_reference']);
+        }
+        $this->assertSame('PR-1', $this->package->fresh()?->external_reference);
+
+        $this->patchJson($this->packageUrl(), ['external_reference' => null], $this->headers)->assertOk()->assertJsonPath('data.external_reference', null);
+    }
+
+    public function test_a_reference_taken_while_saving_is_refused_like_any_taken_reference()
+    {
+        $pump = $this->addPackage('Pump');
+        Package::updating(function (Package $package) use ($pump): void {
+            if ($package->is($this->package)) {
+                Package::query()->whereKey($pump->id)->update(['external_reference' => 'PR-1']);
+            }
+        });
+
+        $this->patchJson($this->packageUrl(), ['external_reference' => 'PR-1'], $this->headers)
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors(['external_reference' => 'Another package of this project already has this reference.']);
+        $this->assertNull($this->package->fresh()?->external_reference);
+    }
+
     public function test_closing_and_cancelling_stay_in_the_app()
     {
         foreach (['closed', 'cancelled'] as $status) {
@@ -350,6 +393,26 @@ class PackageWriteApiTest extends TestCase
             ->assertUnprocessable()->assertOnlyJsonValidationErrors(['milestones.0.lead_days' => $message]);
         $this->patchJson($this->milestonesUrl(), ['milestones' => [['milestone_id' => true]]], $this->headers)
             ->assertUnprocessable()->assertOnlyJsonValidationErrors(['milestones.0.milestone_id' => $message]);
+    }
+
+    /** Laravel's integer rule takes "+2" too, which the model would see as another value than 2. */
+    public function test_an_id_sent_as_text_is_the_same_id()
+    {
+        Queue::fake();
+        $mechanical = ProjectCategory::factory()->for($this->project)->create(['code' => 'MEC']);
+        $before = $this->package->fresh()?->updated_at;
+        $last = (int) AuditEntry::query()->max('id');
+        $this->travel(1)->hours();
+
+        foreach (["+{$this->electrical->id}", " {$this->electrical->id} "] as $same) {
+            $this->patchJson($this->packageUrl(), ['category_id' => $same], $this->headers)->assertOk()->assertJsonPath('data.category.id', $this->electrical->id);
+        }
+        Queue::assertNotPushed(CheckProjectRisks::class);
+        $this->assertEquals($before, $this->package->fresh()?->updated_at);
+        $this->assertSame(0, AuditEntry::query()->where('id', '>', $last)->count());
+
+        $this->patchJson($this->packageUrl(), ['category_id' => "+{$mechanical->id}"], $this->headers)->assertOk()->assertJsonPath('data.category.id', $mechanical->id);
+        $this->assertSame(['category_id' => [$this->electrical->id, $mechanical->id]], AuditEntry::query()->where('id', '>', $last)->sole()->changes);
     }
 
     /** A project manager can move a milestone with a lead time to the front; the value stays stored and GET shows it. */
