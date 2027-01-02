@@ -14,6 +14,7 @@ use App\Modules\Sourcing\Enums\QuoteStatus;
 use App\Modules\Sourcing\Models\PackageSupplier;
 use App\Modules\Srm\Enums\SupplierStatus;
 use App\Modules\Srm\Models\Supplier;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\RefreshDatabase;
@@ -95,6 +96,45 @@ class PackageSupplierManagementTest extends TestCase
         $this->expectException(ValidationException::class);
 
         app(SavePackageSupplier::class)->handle($late, ['status' => QuoteStatus::Asked, 'note' => null]);
+    }
+
+    /** The form is checked before the package is locked, so someone may archive or block the supplier in between. */
+    public function test_a_supplier_archived_or_blocked_during_the_save_is_not_added_or_chosen()
+    {
+        $supplier = Supplier::factory()->active()->create();
+        $candidate = PackageSupplier::factory()->for($this->package)->for(Supplier::factory()->active())->create();
+
+        foreach ([[['archived_at' => now()], 'Archived'], [['status' => 'blocked'], 'Blocked']] as [$change, $word]) {
+            $this->justBeforeThePackageIsLocked(fn () => DB::table('suppliers')->where('id', $supplier->id)->update($change));
+            $this->post($this->url('store'), ['supplier_id' => $supplier->id, 'status' => 'chosen'])
+                ->assertSessionHasErrors(['supplier_id' => "{$word} suppliers cannot be added."]);
+
+            $this->justBeforeThePackageIsLocked(fn () => DB::table('suppliers')->where('id', $candidate->supplier_id)->update($change));
+            $this->put($this->url('update', $candidate), ['status' => 'chosen', 'note' => 'Best offer'])
+                ->assertSessionHasErrors(['status' => "{$word} suppliers cannot be chosen."]);
+        }
+
+        $this->assertSame(1, PackageSupplier::query()->count());
+        $this->assertSame([QuoteStatus::Asked, null], [$candidate->refresh()->status, $candidate->note]);
+        Queue::assertNotPushed(CheckProjectRisks::class);
+    }
+
+    /** Without the lock, someone could still archive or block the supplier between the check and the save. */
+    public function test_the_supplier_stays_locked_from_the_check_to_the_save()
+    {
+        $candidate = PackageSupplier::factory()->for($this->package)->for(Supplier::factory()->active())->create();
+
+        foreach ([
+            fn () => $this->post($this->url('store'), ['supplier_id' => Supplier::factory()->active()->create()->id, 'status' => 'asked']),
+            fn () => $this->put($this->url('update', $candidate), ['status' => 'chosen']),
+        ] as $save) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $save()->assertSessionHasNoErrors();
+            $reads = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql) => str_contains($sql, 'from "suppliers"'));
+
+            $this->assertStringEndsWith('for share', (string) $reads->last());
+        }
     }
 
     public function test_choosing_from_a_page_opened_before_someone_else_chose_still_wins()
@@ -220,6 +260,17 @@ class PackageSupplierManagementTest extends TestCase
         Queue::assertPushed(CheckProjectRisks::class, 1);
 
         return Queue::pushed(CheckProjectRisks::class)->sole();
+    }
+
+    private function justBeforeThePackageIsLocked(callable $change): void
+    {
+        $done = false;
+        DB::beforeExecuting(function (string $sql) use (&$done, $change): void {
+            if (! $done && str_contains($sql, '"packages"') && str_contains($sql, 'for update')) {
+                $done = true;
+                $change();
+            }
+        });
     }
 
     private function url(string $action, ?PackageSupplier $candidate = null): string
