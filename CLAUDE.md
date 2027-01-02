@@ -53,7 +53,7 @@ The projects module (PPR) uses the same layout under `Ppr`/`ppr`. Core never use
 - Never commit to `main`. GitHub refuses direct pushes, and the `ci` check must pass before a merge.
 - Use one branch per change, from an up-to-date `main`, named `<type>/<short-name>` (for example `feat/audit-log` or `fix/reminder-date`).
 - Use Conventional Commits: `type(optional scope): short imperative summary`, signed off with `git commit -s` (the DCO in CONTRIBUTING.md).
-- Commit, push and open pull requests only when asked. The user merges pull requests.
+- Commit, push and open pull requests only when asked. A request to build or ship something includes the commits, the pull request and the merge, once all testing has passed (skill `ship-step`).
 - Before committing, check that no secrets are staged.
 
 ## Rules for every change
